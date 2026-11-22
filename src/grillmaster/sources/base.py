@@ -2,8 +2,9 @@
 
 A platform turns a video ID into the URL yt-dlp is given, says whether
 downloads send the configured cookies, fetches the metadata yt-dlp does not
-read (talents, the raw on-air label, the original air time) and resolves the
-broadcast date announcements use. Extras and dates are best-effort: a
+read (talents, the raw on-air label, the original air time, the titles and
+lengths a flat playlist listing lacks) and resolves the broadcast date
+announcements use. Extras and dates are best-effort: a
 platform API failure is logged and yields nothing, so missing metadata never
 blocks a run.
 """
@@ -17,6 +18,7 @@ from typing import TYPE_CHECKING, Protocol
 from grillmaster.core.source_id import source_url
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from datetime import date
 
     from grillmaster.core.source_id import Platform
@@ -46,6 +48,14 @@ class SourceExtras:
     on_air_epoch: int | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class ListedVideo:
+    """A playlist video's title and length (seconds) from the platform API."""
+
+    title: str
+    duration: float
+
+
 class SourcePlatform(Protocol):
     """Implementations subclass this protocol explicitly (one instance each)."""
 
@@ -70,6 +80,15 @@ class SourcePlatform(Protocol):
     ) -> date | None:
         """The platform-local date the show was announced as aired/published."""
         ...
+
+    def describe_playlist(
+        self,
+        url: str,  # noqa: ARG002 - the default describes nothing
+        http: JsonHttp,  # noqa: ARG002
+    ) -> Mapping[str, ListedVideo]:
+        """Titles and lengths by video ID for a playlist whose flat yt-dlp
+        listing leaves them out (default: none); never raises."""
+        return {}
 
     def before_download(self) -> None:
         """Prepare yt-dlp's process-wide state for a download (default: nothing)."""

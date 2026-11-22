@@ -192,7 +192,9 @@ different manifest is refused, a bare-ID run resumes). Metadata fetches each ent
 fetches each into `parts/<NN>/` (preferring VP9, `ENTRY_FORMAT_SORT`, so the join can stream-copy), writes `state.segments` (its own `clear_state`) before the
 join; prompts get them via `SourceContext.segments`. Refused: `--parts`, `--chat`,
 `--start/--to`; `date_research` never applies. `grill plan <playlist>` cuts a playlist (flat
-listing, in order, least-squares balanced groups of ≥2) into manifests, never overwriting one.
+listing, in order, least-squares balanced groups of ≥2) into manifests, never overwriting one;
+titles/lengths the flat entries lack come from `SourcePlatform.describe_playlist` (TVer: the
+series API, since yt-dlp lists a series as bare URLs).
 
 ## Project (`project/`)
 

@@ -96,6 +96,7 @@ def plan_command(
         write_plan,
     )
     from grillmaster.sources.compilation import CompilationError
+    from grillmaster.sources.http import UrllibJsonHttp
     from grillmaster.sources.ytdlp import YtDlpLibrary
 
     loaded = load_or_exit()
@@ -111,7 +112,9 @@ def plan_command(
         items=items,
     )
     try:
-        planned = plan_compilation(loaded, request, ytdlp=YtDlpLibrary())
+        planned = plan_compilation(
+            loaded, request, ytdlp=YtDlpLibrary(), http=UrllibJsonHttp()
+        )
         _print_plan(planned)
         if dry_run:
             return

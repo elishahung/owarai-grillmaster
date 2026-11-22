@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from grillmaster.config.load import LoadedConfig
     from grillmaster.core.source_id import Platform
     from grillmaster.sources.compilation import CompilationManifest, PlaylistEntry
+    from grillmaster.sources.http import JsonHttp
     from grillmaster.sources.ytdlp import YtDlp
 
 _ONE_SIZE = "Give exactly one of --episodes and --minutes"
@@ -79,7 +80,7 @@ class PlannedEpisode:
 
 
 def plan_compilation(
-    loaded: LoadedConfig, request: PlanRequest, *, ytdlp: YtDlp
+    loaded: LoadedConfig, request: PlanRequest, *, ytdlp: YtDlp, http: JsonHttp
 ) -> tuple[PlannedEpisode, ...]:
     """List the playlist and cut it into manifests; nothing is written."""
     if (request.episodes is None) == (request.minutes is None):
@@ -90,6 +91,7 @@ def plan_compilation(
         request.url,
         options=shared_options(platform, loaded.config.paths.cookies),
         items=request.items,
+        described=platform.describe_playlist(request.url, http),
     )
     durations = [entry.duration for entry in playlist.entries]
     groups = plan_groups(durations, _episodes(request, durations))

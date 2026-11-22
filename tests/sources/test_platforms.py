@@ -10,7 +10,7 @@ from yt_dlp.extractor.abematv import AbemaTVBaseIE
 from grillmaster.core.source_id import Platform
 from grillmaster.core.talent import Talent
 from grillmaster.sources import abema, tver
-from grillmaster.sources.base import CookiePolicy, SourceExtras
+from grillmaster.sources.base import CookiePolicy, ListedVideo, SourceExtras
 from grillmaster.sources.errors import SourceHttpError
 from grillmaster.sources.registry import PLATFORMS, source_platform
 from grillmaster.sources.ytdlp import VideoInfo
@@ -174,6 +174,53 @@ def test_tver_extras_degrade_to_nothing(routes: dict[str, object]):
     )
 
     assert extras == SourceExtras()
+
+
+def test_tver_series_videos_skip_malformed_episodes():
+    def episode(**content: object) -> dict[str, object]:
+        return {"type": "episode", "content": {"id": "ep1", "title": "t", **content}}
+
+    videos = tver.parse_series_videos(
+        {
+            "result": {
+                "contents": [
+                    {"contents": [episode(duration=236), {"type": "special"}]},
+                    {"contents": [episode(id="ep2", duration=None), "junk"]},
+                    {"contents": [episode(id="ep3", title="", duration=9)]},
+                ]
+            }
+        }
+    )
+
+    assert videos == {"ep1": ListedVideo(title="t", duration=236.0)}
+
+
+def test_tver_describes_only_series_pages():
+    http = FakeJsonHttp()
+    platform = source_platform(Platform.TVER)
+    assert platform.describe_playlist("https://tver.jp/episodes/ep1", http) == {}
+    assert not http.requests
+
+
+@pytest.mark.parametrize(
+    "routes",
+    [
+        {tver.SESSION_URL: SourceHttpError("boom")},
+        {tver.SESSION_URL: {"result": None}},
+    ],
+    ids=["network-error", "null-session"],
+)
+def test_tver_series_listings_degrade_to_nothing(routes: dict[str, object]):
+    platform = source_platform(Platform.TVER)
+    url = "https://tver.jp/series/sr1"
+    assert platform.describe_playlist(url, FakeJsonHttp(routes)) == {}
+
+
+def test_other_platforms_describe_no_playlist():
+    http = FakeJsonHttp()
+    for platform in (Platform.YOUTUBE, Platform.BILIBILI, Platform.ABEMA):
+        assert source_platform(platform).describe_playlist("https://x", http) == {}
+    assert not http.requests
 
 
 # --- ABEMA extras ------------------------------------------------------------

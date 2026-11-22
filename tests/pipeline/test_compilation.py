@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 from tests.pipeline.fakes import Journal, fake_stage
-from tests.sources.fakes import FakeYtDlp
+from tests.sources.fakes import FakeJsonHttp, FakeYtDlp
 
 from grillmaster.core.source_id import Platform, SourceId
 from grillmaster.core.stage_key import StageKey
@@ -22,6 +22,7 @@ from grillmaster.pipeline.projects import find_project, open_project
 from grillmaster.pipeline.registry import Pipeline
 from grillmaster.project.state import Compilation, Section
 from grillmaster.project.store import load_state
+from grillmaster.sources import tver
 from grillmaster.sources.compilation import (
     CompilationError,
     CompilationManifest,
@@ -137,7 +138,10 @@ def plan(loaded: LoadedConfig, tmp_path: Path, durations: list[float], **fields:
         url=PLAYLIST_URL, id_prefix="m1r3e", out_dir=tmp_path / "plans", **fields
     )
     return plan_compilation(
-        loaded, request, ytdlp=FakeYtDlp(info=playlist_info(durations))
+        loaded,
+        request,
+        ytdlp=FakeYtDlp(info=playlist_info(durations)),
+        http=FakeJsonHttp(),
     )
 
 
@@ -191,7 +195,7 @@ def test_a_plan_needs_one_size(
 def test_a_plan_url_must_be_a_url(loaded: LoadedConfig, tmp_path: Path):
     request = PlanRequest(url="PLx", id_prefix="m", out_dir=tmp_path, episodes=1)
     with pytest.raises(CompilationError, match="Not a playlist URL"):
-        plan_compilation(loaded, request, ytdlp=FakeYtDlp())
+        plan_compilation(loaded, request, ytdlp=FakeYtDlp(), http=FakeJsonHttp())
 
 
 def test_a_playlist_of_any_supported_platform_is_planned(
@@ -214,5 +218,57 @@ def test_a_playlist_of_any_supported_platform_is_planned(
             for n in range(2)
         ],
     }
-    (episode,) = plan_compilation(loaded, request, ytdlp=FakeYtDlp(info=info))
+    (episode,) = plan_compilation(
+        loaded, request, ytdlp=FakeYtDlp(info=info), http=FakeJsonHttp()
+    )
     assert episode.manifest.platform is Platform.BILIBILI
+
+
+def test_a_tver_series_takes_titles_and_lengths_from_its_api(
+    loaded: LoadedConfig, tmp_path: Path
+):
+    # yt-dlp lists a TVer series as bare episode URLs.
+    info = {"entries": [{"url": f"https://tver.jp/episodes/ep{n}"} for n in "abc"]}
+    http = FakeJsonHttp(
+        {
+            tver.SESSION_URL: {"result": {"platform_uid": "u", "platform_token": "t"}},
+            tver.SERIES_EPISODES_URL.format(id="srx"): {
+                "result": {
+                    "contents": [
+                        {
+                            "contents": [
+                                {
+                                    "type": "episode",
+                                    "content": {
+                                        "id": f"ep{n}",
+                                        "title": f"combo {n}",
+                                        "duration": 240,
+                                    },
+                                }
+                                for n in "abc"
+                            ]
+                        }
+                    ]
+                }
+            },
+        }
+    )
+    request = PlanRequest(
+        url="https://tver.jp/series/srx",
+        id_prefix="m1s",
+        out_dir=tmp_path,
+        episodes=1,
+        title="QF",
+    )
+
+    (episode,) = plan_compilation(
+        loaded, request, ytdlp=FakeYtDlp(info=info), http=http
+    )
+
+    assert [entry.title for entry in episode.entries] == [
+        "combo a",
+        "combo b",
+        "combo c",
+    ]
+    assert episode.duration == 720
+    assert episode.manifest.entries[0] == "https://tver.jp/episodes/epa"

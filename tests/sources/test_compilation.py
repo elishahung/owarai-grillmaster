@@ -11,6 +11,7 @@ from yt_dlp.utils import DownloadError
 
 from grillmaster.core.json_artifact import write_model
 from grillmaster.core.source_id import Platform, SourceId
+from grillmaster.sources.base import ListedVideo
 from grillmaster.sources.compilation import (
     CompilationError,
     CompilationManifest,
@@ -179,6 +180,22 @@ def test_videos_without_a_length_or_title_fail_the_listing_by_name():
     )
     with pytest.raises(CompilationError, match=r"(?s)#2 .*v=bbb.*#3 .*v=ccc"):
         list_playlist(ytdlp, "https://p", options={})
+
+
+def test_described_videos_fill_only_what_the_flat_entry_lacks():
+    bare = {"url": "https://www.youtube.com/watch?v=bbb"}
+    ytdlp = FakeYtDlp(info={"entries": [flat_entry("aaa"), bare]})
+    described = {
+        "v=aaa": ListedVideo("api aaa", 60.0),
+        "v=bbb": ListedVideo("api bbb", 70.0),
+    }
+
+    playlist = list_playlist(ytdlp, "https://p", options={}, described=described)
+
+    assert [(e.title, e.duration) for e in playlist.entries] == [
+        ("title aaa", 500.0),
+        ("api bbb", 70.0),
+    ]
 
 
 def test_an_empty_playlist_fails():

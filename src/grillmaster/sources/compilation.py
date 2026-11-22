@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from pathlib import Path
 
+    from grillmaster.sources.base import ListedVideo
     from grillmaster.sources.ytdlp import YtDlp
 
 MANIFEST_SUFFIX = ".json"
@@ -107,10 +108,17 @@ class Playlist:
 
 
 def list_playlist(
-    ytdlp: YtDlp, url: str, *, options: Mapping[str, Any], items: str | None = None
+    ytdlp: YtDlp,
+    url: str,
+    *,
+    options: Mapping[str, Any],
+    items: str | None = None,
+    described: Mapping[str, ListedVideo] | None = None,
 ) -> Playlist:
     """The playlist's videos with titles and lengths, from one flat
     extraction (no per-video request); `items` is yt-dlp's `playlist_items`.
+    `described` (by video ID, from `SourcePlatform.describe_playlist`) fills
+    a title or length the flat entry lacks.
 
     A video without a length or a title (private, removed, not yet
     premiered) fails the listing, naming each, instead of being left out.
@@ -129,8 +137,9 @@ def list_playlist(
         raise CompilationError(f"{url} lists no videos")
     entries: list[PlaylistEntry] = []
     unusable: list[str] = []
+    described = described or {}
     for position, raw in enumerate(raw_entries, 1):
-        entry = _playlist_entry(raw)
+        entry = _playlist_entry(raw, described)
         if entry is None:
             unusable.append(f"#{position} {_describe(raw)}")
         else:
@@ -146,21 +155,26 @@ def list_playlist(
     )
 
 
-def _playlist_entry(raw: object) -> PlaylistEntry | None:
+def _playlist_entry(
+    raw: object, described: Mapping[str, ListedVideo]
+) -> PlaylistEntry | None:
     if not isinstance(raw, dict):
         return None
     url = raw.get("url") or raw.get("webpage_url")
-    title = raw.get("title")
-    duration = raw.get("duration")
-    if not isinstance(url, str) or not isinstance(title, str) or not title:
-        return None
-    if isinstance(duration, bool) or not isinstance(duration, int | float):
-        return None
-    if duration <= 0:
+    if not isinstance(url, str):
         return None
     try:
         source = parse_source(url)
     except ValueError:
+        return None
+    listed = described.get(source.video_id)
+    title = raw.get("title") or (listed.title if listed else None)
+    duration = raw.get("duration") or (listed.duration if listed else None)
+    if not isinstance(title, str) or not title:
+        return None
+    if isinstance(duration, bool) or not isinstance(duration, int | float):
+        return None
+    if duration <= 0:
         return None
     return PlaylistEntry(source=source, title=title, duration=float(duration))
 

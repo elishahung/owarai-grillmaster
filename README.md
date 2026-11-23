@@ -10,22 +10,23 @@
 ## 說明
 
 - 目標是 one shot 即可直接觀看，不想校準 (避免被暴雷)
-- 翻譯與後處理都走 agent 訂閱，只有 ASR 計費：Azure MAI-Transcribe-2 $0.10 美元／小時（優惠價到 2026-12-31）（開了 `proofread_watch_clip` 另有 ElevenLabs Scribe v2 與 Meta Muse，一次最終校對約 $0.02）。一集 20 多分鐘節目從下載到輸出字幕約 30 分鐘
+- 只有 ASR 計費：Azure MAI-Transcribe-2 $0.10 美元／小時（開了 `proofread_watch_clip` 另有 ElevenLabs Scribe v2 與 Meta Muse，一次最終校對約 $0.02）。一集 20 多分鐘節目從下載到輸出字幕約 35 分鐘
 - 設定偏好都是個人主觀，如需修改請自行 fork
 - 更詳細說明請查看以下或直接把這個 repo 丟給你的 agent
   - [心得1](https://www.bilibili.com/video/BV1ZwRQB5ETf)
-  - [心得2](https://www.bilibili.com/video/BV1X5bu6REDU)
+  - [心得2](https://www.bilibili.com/video/BV1X5bu6REDU)  
+  - [心得3](https://www.bilibili.com/video/BV1Fw466EENG)
 
 ## 模型
 
 經過各種嘗試，覺得以下方式最合適
 
 - **ASR**：`Azure MAI-Transcribe-2`（時間軸不會在吵雜段落被拉長或疊在一起、說話者分得出附和與快速對答）；`ElevenLabs Scribe v2` 只在最終校對的 `watch_clip` 當第二次聽寫
-- **翻譯**：`Gemini` 系列最能抓住日本綜藝的韻味，也很會看圖聽音檔
-- **潤飾**：交給 `GPT` / `Claude`，修正 `Gemini` 輸出結構異常與亂用主語的瑕疵，並且會更願意調用工具去上網查詢、截圖驗證字句
+- **翻譯**：`Gemini` 系列最能抓住日本綜藝的韻味，且是全模態可讀音檔
+- **潤飾**：交給 `GPT` / `Claude`，修飾 `Gemini` 輸出，並且會更願意調用工具去上網查詢、截圖驗證字句
 
 ## 流程
-先對整部片做一份簡報（人物、專有名詞、梗的譯法、語氣），再把字幕切塊平行翻譯。翻譯時會參考音檔，模型也能透過 grill 自帶的 MCP 工具（`get_frames`）自己挑時間點截圖，辨識人物、場景與畫面上的文字
+先對整部片做一份簡報（人物、專有名詞、梗的譯法、語氣），再把字幕切塊平行翻譯。翻譯時會參考音檔，模型也能透過自帶的 MCP 工具（`get_frames`）自己挑時間點截圖，辨識人物、場景與畫面上的文字
 
 ```
 下載影片 → 語音辨識 → 全片簡報 → 分塊翻譯 → 潤飾 → 名詞校對 → 最終審閱（可選）→ 輸出 ASS + SRT → 字卡翻譯（可選）→ 歸檔（可選）→ 燒錄字幕（可選）
@@ -42,7 +43,7 @@ uv sync
 uv tool install --editable .   # 把 grill 裝到 PATH
 ```
 
-要用字卡翻譯的話改用 `uv sync --extra telop`（多裝 GPU 文字辨識套件；之後單純 `uv sync` 會把它移除）
+要用字卡翻譯的話改用 `uv sync --extra telop`（多裝 GPU 文字辨識套件）
 
 或者把 `bin/` 加到 PATH，用 `bin/grill.bat` 執行 repo 內 `.venv` 的 `grill`（`bin/` 只放這個啟動器；`scripts/` 是開發工具，不要加進 PATH）。啟動器留在你下指令的目錄執行，並把 `GRILL_HOME` 設成 repo 根目錄，所以 manifest、`--out` 這類相對路徑以你所在的目錄為準
 
@@ -157,12 +158,9 @@ AZURE_SPEECH_ENDPOINT=https://<資源名稱>.cognitiveservices.azure.com
 - `video.mp4`、`poster.jpg`、`cover.png`（有開封面時）
 - `video.cht.ass`：套好樣式的繁中字幕，與影片同名，播放器會自動載入
 - `video.cht.srt`：給不支援 ASS 的播放器
-- `video.cht.telop.ass`：開 telop 時才有，對白字幕再加上翻譯的畫面字卡，外掛播放時選這條就看得到 telop
 - `.subs/ja.srt`：日文原文字幕（`ja.official.srt` 為平台官方字幕，有才有）
 - `project.json`：專案狀態與各 stage 完成紀錄
 - `.work/NN_<stage>/`：各 stage 的中間產物與 agent session 紀錄
 - `.logs/`：每次執行的 log 與事件紀錄
 
 中間產物都放在點開頭的資料夾，Plex、Infuse 等媒體伺服器不會把其中的影片切片當成節目掃進去。歸檔時會刪掉 proofread `watch_clip` 工具的影片與音訊切片（回傳紀錄保留）。
-
-設定 `[paths] archive` 時，stage 全部完成後專案會整個搬過去，打包再從歸檔位置讀取；設定 `[paths] package` 時，燒錄好的影片、封面與候選標題會輸出到該目錄。歸檔後打包失敗，錯誤訊息會給出對歸檔資料夾執行的 `grill package` 指令；已歸檔的 ID 不能再跑 stage，重跑同一個 ID 會被拒絕並提示同樣的指令

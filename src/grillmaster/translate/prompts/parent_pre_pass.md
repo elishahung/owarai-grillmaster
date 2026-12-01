@@ -15,3 +15,5 @@ consistency:
   stylistically continuous with the parent (same register, same address habits)
   unless the audio shows the show has shifted.
 - `segment_summaries` are episode-local — do not copy from the parent.
+- `episode.program` reuses the parent's verbatim; the rest of `episode` comes
+  from THIS episode's official title and description.

@@ -1,7 +1,7 @@
 """The short broadcast date deliverables carry.
 
 One `YYMMDD` spelling for the deliverable folder stem (`project.naming`) and
-the deliverable titles (`extras.titles`), so the two always agree.
+the deliverable titles (`package.assemble`), so the two always agree.
 """
 
 from __future__ import annotations

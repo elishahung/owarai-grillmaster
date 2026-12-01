@@ -436,6 +436,25 @@ def test_the_watch_clip_tool_brings_its_guidance(
     )
 
 
+def test_report_diffs_the_episode_listing_key_by_key():
+    episode = BRIEFING.episode.model_copy(update={"title": "改正的集名"})
+    corrected = BRIEFING.model_copy(update={"episode": episode})
+
+    report = render_report(
+        answer(
+            briefing=patch(episode=episode),
+            changes=(change(BriefingField.EPISODE),),
+        ),
+        {},
+        BRIEFING,
+        corrected,
+    )
+
+    assert (
+        f"| episode | title: {BRIEFING.episode.title} | title: 改正的集名 |" in report
+    )
+
+
 def test_report_cells_stay_in_their_column():
     report = render_report(
         answer(fix(revised=("A|B",))), {3: "丙二\n第二行"}, BRIEFING, BRIEFING

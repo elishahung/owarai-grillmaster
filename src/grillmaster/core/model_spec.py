@@ -34,7 +34,7 @@ class Role(StrEnum):
     CHUNK = "chunk"
     POSTPROCESS = "postprocess"
     EDITOR = "editor"  # the optional proofread and translator's notes
-    UTILITY = "utility"  # titles, date research, telops, live chat, handoff repairs
+    UTILITY = "utility"  # date research, telops, live chat, handoff repairs
     IMAGE = "image"  # cover generation; needs image-generation capability
 
 

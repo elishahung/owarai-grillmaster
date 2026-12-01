@@ -6,7 +6,7 @@ from datetime import date
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from tests.fakes import make_briefing, refuse_rename
+from tests.fakes import EPISODE, make_briefing, refuse_rename
 from tests.package.conftest import PackageFfmpeg, arg_after, encodes
 
 from grillmaster.core.fs import SwapError
@@ -14,11 +14,11 @@ from grillmaster.core.json_artifact import write_model
 from grillmaster.core.source_id import Platform, SourceId
 from grillmaster.core.srt import SrtBlock, read_srt_file, write_srt_file
 from grillmaster.core.timecode import format_timecode_line
-from grillmaster.extras.titles import TitleSuggestions
 from grillmaster.live_chat.layout import ChatLayout
 from grillmaster.live_chat.schema import TranslatedChatLog, TranslatedChatMessage
 from grillmaster.media.errors import MediaError
 from grillmaster.notes.annotate import Note, Notes
+from grillmaster.package.assemble import deliverable_titles
 from grillmaster.package.errors import PackageError, PoolError
 from grillmaster.package.pools import CURSOR_FILE_NAME
 from grillmaster.package.remix import select_remix_segments
@@ -47,16 +47,6 @@ if TYPE_CHECKING:
 
 SOURCE_SECONDS = 1000.0
 BRIEFING = make_briefing(summary="demo")
-TITLES = TitleSuggestions.model_validate(
-    {
-        "program": "節目全名",
-        "translation": {"title": "標題0", "basis": "b"},
-        "project": None,
-        "summary": {"title": "標題1", "basis": "b"},
-        "talent": {"title": "標題2", "basis": "b"},
-        "creative": {"title": "標題3", "basis": "b"},
-    }
-)
 DESTINATION = "epabc123_show"
 # Where the deliverable is rendered before it replaces DESTINATION.
 STAGING = f"{DESTINATION}.partial"
@@ -82,11 +72,6 @@ def config_sections(package_root: Path) -> dict[str, Any]:
 def state(state: ProjectState) -> ProjectState:
     state.name = "show"
     return state
-
-
-@pytest.fixture
-def script() -> dict[str, object]:
-    return {"titles": TITLES}
 
 
 @pytest.fixture
@@ -189,54 +174,15 @@ def test_burns_in_and_copies_the_artifacts_first(
         "refine.md",
         "video.mp4",
     ]
-    assert json.loads((target / "info.json").read_text("utf-8")) == (
-        BRIEFING.prompt_dict()
-    )
+    # Undated and without a nickname: the briefing's program name leads.
+    assert json.loads((target / "info.json").read_text("utf-8")) == {
+        "titles": deliverable_titles(EPISODE, nickname=None, aired=None),
+        "episode": EPISODE.model_dump(),
+        **BRIEFING.prompt_dict(),
+    }
     # Plain burn-in: no remix, so the remix-only insert is not copied.
     assert not (package_root / "pools").exists()
     assert fake.cwds[0] == finished.root
-    assert not finished.titles.exists()
-
-
-def test_existing_titles_lead_the_info(
-    make: MakeContext, finished: ProjectLayout, package_root: Path
-):
-    write_model(finished.titles, TITLES)
-
-    package.STEP.run(make(burn_in_fake(finished, package_root)))
-
-    info = json.loads((package_root / DESTINATION / "info.json").read_text("utf-8"))
-    assert list(info)[:2] == ["titles", "summary"]
-
-
-@pytest.mark.parametrize(
-    "config_data",
-    [
-        pytest.param(
-            {
-                "package": {},
-                "features": {"title_suggestion": True},
-            },
-            id="titles-on",
-        )
-    ],
-    indirect=True,
-)
-def test_title_suggestion_generates_and_caches_titles(
-    make: MakeContext,
-    finished: ProjectLayout,
-    package_root: Path,
-    agents: FakeAgentRunner,
-):
-    package.STEP.run(make(burn_in_fake(finished, package_root)))
-
-    task = agents.task("titles")
-    assert task.session_dir == finished.package_work_dir / "session"
-    assert task.prompt.startswith("## source.json")
-    assert finished.titles.exists()
-    info = json.loads((package_root / DESTINATION / "info.json").read_text("utf-8"))
-    # Undated and without a nickname: the agent's program name leads.
-    assert info["titles"][0]["title"] == "節目全名:標題0"
 
 
 @pytest.mark.parametrize(
@@ -255,7 +201,6 @@ def test_titles_lead_with_the_nickname_and_end_with_the_air_date(
     package_root: Path,
     state: ProjectState,
 ):
-    write_model(finished.titles, TITLES)
     state.source.series = "番組"
     state.broadcast_date = date(2026, 11, 17)
 
@@ -267,7 +212,8 @@ def test_titles_lead_with_the_nickname_and_end_with_the_air_date(
         (package_root / f"261117_{DESTINATION}" / "info.json").read_text("utf-8")
     )
     assert [title["title"] for title in info["titles"]] == [
-        f"暱稱:標題{i} 261117" for i in range(4)
+        f"暱稱:{EPISODE.title} 261117",
+        f"暱稱:{EPISODE.project} 261117",
     ]
 
 
@@ -600,7 +546,7 @@ def test_enabled_only_with_a_package_root(loaded: LoadedConfig, state: ProjectSt
     assert not package.STEP.enabled(options, unset)
 
 
-def test_a_missing_briefing_packages_the_titles_alone(
+def test_a_missing_briefing_packages_without_info(
     make: MakeContext,
     finished: ProjectLayout,
     package_root: Path,
@@ -608,21 +554,10 @@ def test_a_missing_briefing_packages_the_titles_alone(
 ):
     # Migrated projects have no briefing; that must not block packaging.
     finished.prepass_briefing.unlink()
-    write_model(finished.titles, TITLES)
     package.STEP.run(make(burn_in_fake(finished, package_root)))
 
-    info = json.loads((package_root / DESTINATION / "info.json").read_text("utf-8"))
-    assert info == {
-        "titles": [
-            {
-                "kind": kind,
-                "title": f"節目全名:標題{i}",
-                "content": f"標題{i}",
-                "basis": "b",
-            }
-            for i, kind in enumerate(["翻譯", "概述", "藝人", "創意"])
-        ]
-    }
+    assert (package_root / DESTINATION / package.VIDEO_NAME).exists()
+    assert not (package_root / DESTINATION / "info.json").exists()
     assert any("No briefing" in warning for warning in warnings)
 
 

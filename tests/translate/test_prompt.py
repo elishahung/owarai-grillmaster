@@ -74,6 +74,7 @@ def test_prepass_instruction_has_only_the_blocks_for_present_inputs(
     prepass_inputs: Callable[..., PrepassInputs],
 ) -> None:
     text = prompt.prepass_instruction(prepass_inputs(), has_audio=True)
+    assert "### EPISODE LISTING" in text
     assert "### FIXED GLOSSARY" in text
     assert name_span_rules() in text
     assert "## On-demand video frames" in text

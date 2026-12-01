@@ -124,12 +124,13 @@ def render_audio_template(stem: str, *, has_audio: bool) -> str:
 
 
 def prepass_instruction(inputs: PrepassInputs, *, has_audio: bool) -> str:
-    """Base analysis rules (audio variant), the conditional blocks for the
-    inputs present, program rules, then the frame-tool and web-search
-    guidance."""
+    """Base analysis rules (audio variant), the episode-listing rules, the
+    conditional blocks for the inputs present, program rules, then the
+    frame-tool and web-search guidance."""
     source = inputs.source
     return join_sections(
         render_audio_template("pre_pass", has_audio=has_audio),
+        load_prompt(__package__, "episode_listing.md"),
         load_prompt(__package__, "official_source_metadata.md")
         if source.talents
         else None,
@@ -172,7 +173,7 @@ def prepass_message(inputs: PrepassInputs) -> str:
     if source.parent_briefing is not None:
         parts.append(
             f"\n{PromptSection.PARENT_BRIEFING}\n"
-            f"{source.parent_briefing.render_for_prompt()}"
+            f"{source.parent_briefing.render_for_prompt(episode=True)}"
         )
     parts.append(format_fixed_glossary_block(inputs.fixed_glossary))
     if source.official_subtitles:

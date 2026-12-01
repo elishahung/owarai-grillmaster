@@ -38,7 +38,7 @@ prepass = "agy/gemini-3.1-pro/high"      # whole-film analysis
 chunk = "agy/gemini-3.1-pro/high"        # concurrent chunk translation
 postprocess = "codex/gpt-6.1-sol/high" # refine + glossary check
 editor = "claude/claude-opus-5-5/high"   # final proofread (--proofread) + translator's notes; omit to use postprocess
-utility = "codex/gpt-6.1-sol/medium"         # titles, date research, telops, live chat, prepass/chunk fixes
+utility = "codex/gpt-6.1-sol/medium"         # date research, telops, live chat, prepass/chunk fixes
 image = "codex/gpt-6.1-sol/medium"           # cover; needs image generation (codex)
 
 [watch_clip]
@@ -71,8 +71,6 @@ official_subtitles = true
 cover = false
 # Research the broadcast date with a web-searching agent when metadata has none.
 date_research = false
-# Suggest Traditional Chinese titles at package time when none exist yet.
-title_suggestion = false
 # Final proofread after the glossary check: another model fixes names, terms
 # and mistranslations, and corrects the briefing (also --proofread).
 proofread = false

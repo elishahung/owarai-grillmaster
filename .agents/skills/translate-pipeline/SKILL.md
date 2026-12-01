@@ -84,8 +84,13 @@ Stage registry, ledger, `grill reset`, layout: **project-architecture**.
   `characters[{name_jp,name_zh,role_note}]`, `proper_nouns` and `glossary` as
   `TermMapping{source,target}` lists (conflicting targets for one source are
   rejected), `catchphrases[{phrase_jp,phrase_zh,note}]`, `tone_notes`,
-  `segment_summaries[{from_index,to_index,summary}]`. Prompts see
-  `render_for_prompt()`: term lists folded to `{source: target}`; with
+  `segment_summaries[{from_index,to_index,summary}]`, `episode`
+  (`EpisodeInfo{program,title,project|null,description}`: the episode's
+  Chinese listing, official title/description translated in full; rules in
+  `episode_listing.md`; it feeds the deliverable titles, glossary check and
+  proofread correct it with the names). Prompts see
+  `render_for_prompt()`: term lists folded to `{source: target}`, `episode`
+  only with `episode=True` (the parent briefing); with
   `chunk=` the list becomes that range's single `segment_summary`.
 - Pre-pass: `Role.PREPASS`, `SchemaOutput(Briefing)`, requires `WEB_SEARCH`;
   `segment_coverage_validator` demands one summary per chunk range (the
@@ -108,7 +113,7 @@ Stage registry, ledger, `grill reset`, layout: **project-architecture**.
   with `{{audio:<name>}}`; `<stem>_audio.md` and `<stem>_no_audio.md` each hold
   one `<!-- <name> -->` section per slot. Both must define exactly the
   template's slots or rendering raises — add/rename slots in all three files.
-- Pre-pass instruction order: audio-rendered `pre_pass.md`, then conditional
+- Pre-pass instruction order: audio-rendered `pre_pass.md`, `episode_listing.md`, then conditional
   `official_source_metadata.md` (talents), `official_subtitle.md` (CC),
   `compilation.md` (segments), `fixed_glossary.md`, `name_span_rules()`, `parent_pre_pass.md` (parent),
   program instruction, `frames_guidance(pre_pass_frames.md)`,

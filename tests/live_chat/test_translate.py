@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-from tests.fakes import FakeAgentRunner, Rounds
+from tests.fakes import EPISODE, FakeAgentRunner, Rounds
 
 from grillmaster.agents.errors import AgentQuotaError, ValidationFailure
 from grillmaster.agents.schema import strict_json_schema
@@ -39,6 +39,7 @@ _BRIEFING = Briefing(
     catchphrases=[],
     tone_notes="",
     segment_summaries=[],
+    episode=EPISODE,
 )
 _JA = [SrtBlock(1, "00:00:01,000 --> 00:00:02,000", "池田です")]
 _CHT = [SrtBlock(1, "00:00:01,000 --> 00:00:02,000", "我是池田")]

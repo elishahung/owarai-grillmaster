@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from tests.fakes import EPISODE
 from tests.package.conftest import PackageFfmpeg
 
 from grillmaster.config import model as config_model
@@ -22,6 +24,7 @@ from grillmaster.package.assemble import (
     build_burn_plan,
     copy_reports,
     deliverable_dir,
+    deliverable_titles,
     require_inputs,
     with_telops,
     write_info,
@@ -46,26 +49,48 @@ BRIEFING = Briefing(
     catchphrases=[],
     tone_notes="",
     segment_summaries=[],
+    episode=EPISODE,
 )
 
 
-def test_info_puts_titles_first_then_the_briefing_view(tmp_path: Path):
-    titles = {"titles": [{"title": "爆笑", "reason": "r"}]}
-
-    target = write_info(tmp_path, titles=titles, briefing=BRIEFING)
+def test_info_puts_titles_then_the_episode_then_the_briefing_view(tmp_path: Path):
+    target = write_info(tmp_path, BRIEFING, nickname=None, aired=None)
 
     info = json.loads(target.read_text(encoding="utf-8"))
     assert target == tmp_path / "info.json"
-    assert next(iter(info)) == "titles"
-    assert info["summary"] == "demo"
-    assert info["proper_nouns"] == {"松本": "松本"}
+    assert list(info)[:3] == ["titles", "episode", "summary"]
+    assert info == {
+        "titles": deliverable_titles(EPISODE, nickname=None, aired=None),
+        "episode": EPISODE.model_dump(),
+        **BRIEFING.prompt_dict(),
+    }
 
 
-def test_info_without_titles_is_the_briefing(tmp_path: Path):
-    info = json.loads(
-        write_info(tmp_path, titles=None, briefing=BRIEFING).read_text("utf-8")
-    )
-    assert info == BRIEFING.prompt_dict()
+def test_titles_are_the_full_translation_then_the_project():
+    titles = deliverable_titles(EPISODE, nickname=None, aired=date(2026, 12, 1))
+
+    assert titles == [
+        {
+            "kind": "完整翻譯",
+            "title": "節目全名:官方集名的完整翻譯 261201",
+            "content": "官方集名的完整翻譯",
+        },
+        {"kind": "企劃", "title": "節目全名:企劃名 261201", "content": "企劃名"},
+    ]
+
+
+def test_titles_lead_with_the_nickname_and_skip_a_missing_project():
+    episode = EPISODE.model_copy(update={"project": None})
+
+    titles = deliverable_titles(episode, nickname="暱稱", aired=None)
+
+    assert titles == [
+        {
+            "kind": "完整翻譯",
+            "title": "暱稱:官方集名的完整翻譯",
+            "content": "官方集名的完整翻譯",
+        }
+    ]
 
 
 def test_reports_copy_only_what_exists(tmp_path: Path):

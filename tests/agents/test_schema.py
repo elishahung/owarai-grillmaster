@@ -27,12 +27,24 @@ def _objects(node: Any) -> list[dict[str, Any]]:
     return found
 
 
+def _keywords(node: Any) -> set[str]:
+    """Every keyword used in schema `node`; property names are not keywords."""
+    found: set[str] = set()
+    if isinstance(node, dict):
+        found |= set(node)
+        for key, value in node.items():
+            for child in value.values() if key == "properties" else [value]:
+                found |= _keywords(child)
+    elif isinstance(node, list):
+        for item in node:
+            found |= _keywords(item)
+    return found
+
+
 def test_briefing_becomes_a_strict_self_contained_schema():
     schema = strict_json_schema(Briefing)
 
-    assert "$defs" not in schema
-    assert "$ref" not in repr(schema)
-    assert "title" not in repr(schema)
+    assert not {"$defs", "$ref", "title"} & _keywords(schema)
     objects = _objects(schema)
     assert len(objects) > 1
     for node in objects:

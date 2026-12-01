@@ -18,7 +18,7 @@ this stage's own directory, where your outputs go):
 - `fixed_glossary.md` (`{fixed_glossary_guide}`) — fixed-glossary translation
   philosophy for terms not present in the json.
 - The pre-pass briefing (`{briefing}`) — summary, cast, proper_nouns, glossary,
-  catchphrases, tone notes, and segment summaries. Never edit this file. Only
+  catchphrases, tone notes, segment summaries, and the episode listing. Never edit this file. Only
   when you verify it is wrong, write a corrected copy to `{briefing_out}` in the
   current working directory.
 - `ja.voiced.srt` (`{ja_voiced_srt}`) — ASR Japanese source. It may be wrong, but it is useful
@@ -38,7 +38,10 @@ Procedure:
   byte-identical to the copied file.
 - If the pre-pass briefing contains a verified wrong name, term,
   catchphrase, character entry, or segment summary, copy it to `{briefing_out}`
-  and correct the copy while preserving its schema.
+  and correct the copy while preserving its schema. A name or term you
+  correct is corrected wherever the briefing uses it, `episode` included
+  (the episode's listing: program name, translated official title and
+  description, project name).
 
 Name-form audit (final defense, required):
 
@@ -129,8 +132,8 @@ Pre-pass rules:
 
 - Keep `{briefing_out}` valid for the existing schema:
   `summary`, `characters`, `proper_nouns`, `glossary`, `catchphrases`,
-  `tone_notes`, and `segment_summaries` (`proper_nouns` and `glossary` are
-  lists of `{"source": ..., "target": ...}` objects).
+  `tone_notes`, `segment_summaries`, and `episode` (`proper_nouns` and
+  `glossary` are lists of `{"source": ..., "target": ...}` objects).
 - Preserve segment boundaries. Do not add, remove, or renumber
   `segment_summaries`; only correct their text when evidence proves a summary
   or named entity is wrong.

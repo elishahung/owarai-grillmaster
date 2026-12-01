@@ -1,0 +1,7 @@
+### EPISODE LISTING (`episode`)
+`episode` is the episode's Traditional Chinese (Taiwan) listing: deliverable titles and descriptions show it to viewers browsing for the episode. It never reaches the subtitles. Write it from the official title and description, not from what happens in the show. Spell every name and term as this briefing's `characters` and `proper_nouns` render it.
+
+- **program**: the program's full Traditional Chinese name as commonly used in Taiwan; without a common rendering, a faithful Chinese rendering of the original name. The name only: no quotes, brackets, dates or episode numbers.
+- **title**: the official episode title, translated faithfully and in full. Drop only the program name when the title repeats it. Keep everything else in order and do not shorten it: project name, guests, part markers (前半戦 → 前半戰, 後編 → 後篇, 第2弾 → 第2彈), teasers, and the quote marks and exclamation marks of the original. Without an official title, write one title-like line from the description and the episode's opening premise.
+- **description**: the official description, translated faithfully and in full, keeping its line breaks. Without one, write about 100 Chinese characters introducing the premise and guests the way a program listing would, without outcomes.
+- **project**: the short name people call the episode's named project or segment (企劃), matching its `proper_nouns` rendering and without decorations such as 決定戦, 大会 or SP. `null` when the episode has no named project (an interview, free talk); never invent one.

@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 from loguru import logger
 from pydantic import ValidationError
 
+from grillmaster.core.air_date import AIR_DATE_FORMAT
 from grillmaster.core.fs import staged_dir
 from grillmaster.core.json_artifact import read_model
 from grillmaster.core.srt import read_srt_file
@@ -41,9 +42,10 @@ from grillmaster.telop.select import TelopSubtitles
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
+    from datetime import date
     from pathlib import Path
 
-    from grillmaster.core.briefing import Briefing
+    from grillmaster.core.briefing import Briefing, EpisodeInfo
     from grillmaster.media.ffmpeg import FfmpegRunner
 
 # The deliverable folder is flat. Its fixed entries: the plain burn-in, the
@@ -93,18 +95,39 @@ def deliverable_dir(destination: Path) -> Iterator[Path]:
         yield staging
 
 
+def deliverable_titles(
+    episode: EpisodeInfo, *, nickname: str | None, aired: date | None
+) -> list[dict[str, str]]:
+    """The title candidates, the full translation then the project (none
+    without one): each kind, content and full deliverable title
+    `<program>:<content> <YYMMDD>`, led by `nickname` when the program has
+    one (so a nickname edit needs no agent run); an undated deliverable
+    drops the date."""
+    program = nickname or episode.program
+    date_part = "" if aired is None else f" {aired:{AIR_DATE_FORMAT}}"
+    candidates = [("完整翻譯", episode.title), ("企劃", episode.project)]
+    return [
+        {"kind": kind, "title": f"{program}:{content}{date_part}", "content": content}
+        for kind, content in candidates
+        if content is not None
+    ]
+
+
 def write_info(
     target_dir: Path,
+    briefing: Briefing,
     *,
-    titles: Mapping[str, object] | None,
-    briefing: Briefing | None,
+    nickname: str | None,
+    aired: date | None,
 ) -> Path:
-    """Write `info.json`: the title suggestions first (what a human reads
-    first), then the briefing, if any, in its prompt view (term lists as
-    objects)."""
-    info: dict[str, object] = dict(titles or {})
-    if briefing is not None:
-        info.update(briefing.prompt_dict())
+    """Write `info.json` in the order a human copies from it: the title
+    candidates, the episode listing (the full translated description), then
+    the briefing in its prompt view (term lists as objects)."""
+    info: dict[str, object] = {
+        "titles": deliverable_titles(briefing.episode, nickname=nickname, aired=aired),
+        "episode": briefing.episode.model_dump(),
+        **briefing.prompt_dict(),
+    }
     target = target_dir / INFO_FILE_NAME
     target.write_text(json.dumps(info, ensure_ascii=False, indent=4), encoding="utf-8")
     logger.info(f"Wrote package artifact: {target}")

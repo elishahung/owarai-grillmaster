@@ -10,6 +10,7 @@ from grillmaster.core.briefing import (
     Briefing,
     Catchphrase,
     Character,
+    EpisodeInfo,
     SegmentSummary,
     TermMapping,
 )
@@ -35,6 +36,9 @@ def briefing() -> Briefing:
             SegmentSummary(from_index=1, to_index=40, summary="開場"),
             SegmentSummary(from_index=41, to_index=80, summary="決賽"),
         ],
+        episode=EpisodeInfo(
+            program="漫才大會", title="決賽前半戰！", project=None, description="決賽。"
+        ),
     )
 
 
@@ -54,6 +58,7 @@ def test_json_schema_is_strict_mode_compatible():
         "TermMapping",
         "Catchphrase",
         "SegmentSummary",
+        "EpisodeInfo",
     }
     for obj in objects:
         assert obj["additionalProperties"] is False, obj["title"]
@@ -109,6 +114,14 @@ def test_full_render_matches_legacy_pre_pass_json(briefing: Briefing):
     assert briefing.render_for_prompt() == json.dumps(
         legacy, ensure_ascii=False, indent=2
     )
+
+
+def test_the_episode_listing_is_in_the_view_only_on_request(briefing: Briefing):
+    view = briefing.prompt_dict(episode=True)
+
+    assert list(view)[-1] == "episode"
+    assert view["episode"] == briefing.episode.model_dump()
+    assert "episode" not in briefing.prompt_dict(chunk=(41, 80))
 
 
 def test_chunk_render_matches_legacy_chunk_briefing(briefing: Briefing):

@@ -108,7 +108,7 @@ prepass = "agy/gemini-4-neon/high"  # backend：gemini、agy、claude、codex（
 chunk = "agy/gemini-4-neon/high"
 postprocess = "codex/gpt-6.2-sol/high"
 editor = "claude/claude-opus-5-5/high"     # 最終校對與譯者註；省略則沿用 postprocess
-utility = "codex/gpt-6.2-sol/medium"  # 輕量任務：標題、播出日期查證、字卡（--telop）、聊天室（--chat），以及 prepass／chunk 驗證失敗時的無音檔修補
+utility = "codex/gpt-6.2-sol/medium"  # 輕量任務：播出日期查證、字卡（--telop）、聊天室（--chat），以及 prepass／chunk 驗證失敗時的無音檔修補
 image = "codex/gpt-6.2-sol/medium"   # 封面，需要能生圖的 codex
 
 [watch_clip]                        # 最終校對的看片工具：發話由 ElevenLabs Scribe v2 聽寫（按音訊時長計費），字卡與場景由 Meta Muse 讀（按 token 計費）
@@ -119,7 +119,6 @@ effort = "high"
 [features]
 cover = true                        # 產生風格化封面
 date_research = true                # 查不到播出日時上網找
-title_suggestion = true             # 燒錄時產生候選標題
 proofread = true                    # 名詞校對後再跑最終校對（同 --proofread）
 proofread_watch_clip = true         # 讓最終校對能請 watch_clip 看可疑段落（發話、畫面字幕、場景）
 telop = false                       # 字卡翻譯（同 --telop）；也可以對特定節目另外開或關，見下方節目設定

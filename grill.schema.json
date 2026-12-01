@@ -39,7 +39,7 @@
           "title": "Editor"
         },
         "utility": {
-          "description": "Lightweight agents: titles, broadcast-date research, telop selection, live-chat replay translation, and the no-audio fix of a pre-pass or chunk output that failed validation.",
+          "description": "Lightweight agents: broadcast-date research, telop selection, live-chat replay translation, and the no-audio fix of a pre-pass or chunk output that failed validation.",
           "pattern": "^(agy|gemini|codex|claude)/[^/\\s]+(/(low|medium|high|extra|max|ultra))?(/fast)?$",
           "title": "Utility",
           "type": "string"
@@ -107,12 +107,6 @@
           "default": false,
           "description": "Research the broadcast date with a web-searching agent when metadata has none.",
           "title": "Date Research",
-          "type": "boolean"
-        },
-        "title_suggestion": {
-          "default": false,
-          "description": "Suggest Traditional Chinese titles at package time when none exist yet.",
-          "title": "Title Suggestion",
           "type": "boolean"
         },
         "proofread": {

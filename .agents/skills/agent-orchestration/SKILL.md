@@ -86,7 +86,7 @@ All adapters declare IMAGE_INPUT, SCHEMA_OUTPUT, RESUME, MCP, WEB_SEARCH; agy
 and gemini have AUDIO_INPUT, only gemini VIDEO_INPUT (a picture+sound clip),
 claude and gemini TOOL_ISOLATION, only codex IMAGE_GENERATION and FAST_MODE. Required =
 `task.requires` (what inputs cannot imply: IMAGE_GENERATION for cover,
-WEB_SEARCH for prepass/titles/date research) + derived: schema→SCHEMA_OUTPUT,
+WEB_SEARCH for prepass/date research) + derived: schema→SCHEMA_OUTPUT,
 `max_repairs > 0`→RESUME, each media kind→its `MEDIA_KINDS` capability,
 `builtin_tools=False`→TOOL_ISOLATION, tools→MCP,
 frames tool on a `NEXT_MESSAGE` backend→RESUME + IMAGE_INPUT.

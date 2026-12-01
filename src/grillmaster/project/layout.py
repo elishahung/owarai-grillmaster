@@ -447,11 +447,6 @@ class ProjectLayout:
         return self.package_work_dir / "dialogue.ass"
 
     @property
-    def titles(self) -> Path:
-        """Title suggestions, produced while packaging (fixed-name cache)."""
-        return self.package_work_dir / "titles.json"
-
-    @property
     def chat_panel_ass(self) -> Path:
         """Chat-panel ASS rendered at package time for the chosen layout."""
         return self.package_work_dir / "chat.ass"

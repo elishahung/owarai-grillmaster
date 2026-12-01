@@ -37,6 +37,7 @@ from grillmaster.core.briefing import (
     Briefing,
     Catchphrase,
     Character,
+    EpisodeInfo,
     SegmentSummary,
     TermMapping,
 )
@@ -112,6 +113,7 @@ class BriefingField(StrEnum):
     CATCHPHRASES = "catchphrases"
     TONE_NOTES = "tone_notes"
     SEGMENT_SUMMARIES = "segment_summaries"
+    EPISODE = "episode"
 
 
 class BriefingPatch(BaseModel):
@@ -125,6 +127,7 @@ class BriefingPatch(BaseModel):
     catchphrases: list[Catchphrase] | None
     tone_notes: str | None
     segment_summaries: list[SegmentSummary] | None
+    episode: EpisodeInfo | None
 
     def apply(self, base: Briefing) -> Briefing:
         """`base` with the replaced fields; `ValidationError` when the result
@@ -567,11 +570,13 @@ def render_report(
     return "\n".join(lines)
 
 
-def _entries(value: str | Sequence[BaseModel]) -> list[str]:
-    """A briefing field as report entries: a text field whole, a list one
-    entry per item with its values joined."""
+def _entries(value: str | BaseModel | Sequence[BaseModel]) -> list[str]:
+    """A briefing field as report entries: a text field whole, an object one
+    entry per key, a list one entry per item with its values joined."""
     if isinstance(value, str):
         return [value]
+    if isinstance(value, BaseModel):
+        return [f"{key}: {part}" for key, part in value.model_dump().items()]
     return [
         LINE_BREAK.join(str(part) for part in item.model_dump().values())
         for item in value

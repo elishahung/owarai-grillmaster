@@ -15,7 +15,12 @@ from grillmaster.agents.adapters.base import Capability
 from grillmaster.agents.errors import AgentOutputError, ValidationFailure
 from grillmaster.agents.runner import AgentRunner
 from grillmaster.agents.task import AgentResult, FilesOutput
-from grillmaster.core.briefing import Briefing, SegmentSummary, TermMapping
+from grillmaster.core.briefing import (
+    Briefing,
+    EpisodeInfo,
+    SegmentSummary,
+    TermMapping,
+)
 from grillmaster.core.model_spec import Backend, Effort, ModelSpec
 from grillmaster.core.srt import SrtBlock
 from grillmaster.core.timecode import format_timecode_line
@@ -314,6 +319,13 @@ class FakeAgentRunner(AgentRunner):
 
 # --- shared builders ----------------------------------------------------------
 
+EPISODE = EpisodeInfo(
+    program="節目全名",
+    title="官方集名的完整翻譯",
+    project="企劃名",
+    description="官方介紹的完整翻譯",
+)
+
 
 def make_briefing(
     *ranges: tuple[int, int],
@@ -335,6 +347,7 @@ def make_briefing(
             SegmentSummary(from_index=start, to_index=end, summary=f"seg {start}-{end}")
             for start, end in ranges
         ],
+        episode=EPISODE,
     )
 
 

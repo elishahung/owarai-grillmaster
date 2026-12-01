@@ -3,10 +3,9 @@
 
 Runs after the last stage of every complete run, and alone via `grill
 package`; in a run it reads the project where it lives after the archive
-move (the archived copy when `[paths] archive` is set). Title
-suggestions are generated here from the platform listing and the briefing
-(cached in `.work/package/titles.json`) and written to `info.json`, each
-also composed as `<nickname or program>:<content> <YYMMDD>`, the
+move (the archived copy when `[paths] archive` is set). `info.json`
+carries the briefing and the title candidates composed from its `episode`
+as `<nickname or program>:<content> <YYMMDD>`, the
 dialogue (`video.cht.srt`) is rendered to `.work/package/dialogue.ass`, the
 chat panel to `.work/package/chat.ass`, the translated telops
 (`.subs/telop.cht.json`, when present and not `--no-telop`) to
@@ -19,7 +18,7 @@ program's `inserts`. Pools are checked and the remix segments picked before any
 pool cursor moves; the folder is built under a staging name and replaces the previous deliverable
 only on success; a locked previous deliverable fails before the render
 (rename probe). `preflight` checks the package root and the pools before
-any stage runs. A project without a briefing packages without its data.
+any stage runs. A project without a briefing packages without `info.json`.
 Any failure fails the run; the archive move already happened, so the
 resume command is `grill package <archived dir>`.
 """
@@ -33,10 +32,8 @@ from loguru import logger
 from grillmaster.core.briefing import Briefing
 from grillmaster.core.fs import check_replaceable
 from grillmaster.core.json_artifact import read_model
-from grillmaster.core.model_spec import Role
 from grillmaster.core.srt import read_srt_file
 from grillmaster.extras.cover import copy_cover
-from grillmaster.extras.titles import SourceListing, ensure_titles, titles_info
 from grillmaster.package.assemble import (
     GLOSSARY_REPORT_NAME,
     PACKAGE_INNER_PATH_RESERVE,
@@ -102,27 +99,6 @@ def _run(ctx: StageContext) -> str:
         )
     )
     briefing = _briefing(layout)
-    titles = ensure_titles(
-        ctx.agents,
-        briefing=layout.effective_briefing(),
-        source=SourceListing(
-            series=source.series,
-            channel=source.channel,
-            title=source.title,
-            description=source.description,
-            talents=tuple(source.talents),
-        ),
-        cache=layout.titles,
-        session_dir=ctx.session_dir(),
-        enabled=ctx.config.features.title_suggestion,
-    )
-    info_titles = (
-        None
-        if titles is None
-        else titles_info(
-            titles, nickname=rules.nickname, aired=ctx.state.effective_broadcast_date
-        )
-    )
     write_ass(read_srt_file(layout.cht_srt), layout.dialogue_ass)
     burn = build_burn_plan(
         ctx.ffmpeg,
@@ -143,7 +119,13 @@ def _run(ctx: StageContext) -> str:
         burn = with_notes(burn, layout.notes_cht_json, layout.notes_ass)
     with deliverable_dir(destination) as target:
         copy_cover(cover=layout.cover, poster=layout.poster, target_dir=target)
-        write_info(target, titles=info_titles, briefing=briefing)
+        if briefing is not None:
+            write_info(
+                target,
+                briefing,
+                nickname=rules.nickname,
+                aired=ctx.state.effective_broadcast_date,
+            )
         copy_reports(
             target,
             {
@@ -196,10 +178,10 @@ def _package_root(config: AppConfig) -> Path:
 
 def _briefing(layout: ProjectLayout) -> Briefing | None:
     """The effective briefing; projects migrated without one package
-    without its data (a warning, not a failure)."""
+    without `info.json` (a warning, not a failure)."""
     path = layout.effective_briefing()
     if not path.exists():
-        logger.warning(f"No briefing at {path}; info.json carries only the titles")
+        logger.warning(f"No briefing at {path}; packaging without info.json")
         return None
     return read_model(path, Briefing)
 
@@ -249,12 +231,6 @@ def _enabled(_options: RunOptions, config: AppConfig) -> bool:
     return config.paths.package is not None
 
 
-def _params(config: AppConfig) -> dict[str, str]:
-    if not config.features.title_suggestion:
-        return {}
-    return {"titles": str(config.agents.roles.spec(Role.UTILITY))}
-
-
 STEP = DeliveryStepDef(
     key=KEY,
     label="Package deliverable",
@@ -262,6 +238,5 @@ STEP = DeliveryStepDef(
     run=_run,
     workdir=_workdir,
     enabled=_enabled,
-    params=_params,
     preflight=_preflight,
 )

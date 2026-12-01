@@ -83,7 +83,7 @@ class AgentRoles(BaseModel):
     )
     utility: ModelSpecField = Field(
         description=(
-            "Lightweight agents: titles, broadcast-date research, telop "
+            "Lightweight agents: broadcast-date research, telop "
             "selection, live-chat replay translation, and the no-audio fix "
             "of a pre-pass or chunk output that failed validation."
         )
@@ -185,10 +185,6 @@ class FeaturesConfig(BaseModel):
     date_research: bool = Field(
         default=False,
         description="Research the broadcast date with a web-searching agent when metadata has none.",
-    )
-    title_suggestion: bool = Field(
-        default=False,
-        description="Suggest Traditional Chinese titles at package time when none exist yet.",
     )
     proofread: bool = Field(
         default=False,

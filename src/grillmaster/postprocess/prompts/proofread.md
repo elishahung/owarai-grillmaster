@@ -30,7 +30,7 @@ Below this task are your main reading surface, already in full:
   (its current text is in the table), the chunk seams, and the blocks still
   carrying Latin or kana.
 - The **briefing**, including any glossary-check correction. After you it
-  still feeds name spacing in the final subtitles, title suggestions,
+  still feeds name spacing in the final subtitles, the deliverable titles,
   live-chat translation and the next episode of a serial run, so a wrong name
   or summary there outlives your subtitle fixes.
 
@@ -105,10 +105,13 @@ Answer (the JSON schema):
   or wrong proper noun, a segment summary that contradicts the show); then
   give its whole new value: the field copied from the briefing below the task
   with only the wrong entries changed (a segment keeps its range). The same evidence rules apply, and the same
-  ban on style edits: never rephrase an entry that is right.
+  ban on style edits: never rephrase an entry that is right. A name or term
+  you correct is corrected in every field that uses it, `episode` included
+  (the episode's listing: program name, title and description translated
+  from the official ones, project name).
 - `briefing_changes`: one entry per corrected entry: `field` (the briefing
   field), `item` (which entry: a character's `name_jp`, a term's source, a
-  segment's range; empty for `summary` or `tone_notes`), `reason` (one short
+  segment's range, an `episode` key; empty for `summary` or `tone_notes`), `reason` (one short
   sentence in Traditional Chinese), `evidence` (as for a `name_term` fix).
   A changed field with no entry, or an entry for a field you did not change,
   is rejected.

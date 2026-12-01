@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
+from tests.fakes import EPISODE
 
 from grillmaster.core.briefing import Briefing, Character, TermMapping
 from grillmaster.core.srt import SrtBlock
@@ -381,6 +382,7 @@ def test_briefing_units_are_its_agreed_renderings():
         catchphrases=[],
         tone_notes="",
         segment_summaries=[],
+        episode=EPISODE,
     )
 
     assert set(briefing_name_units(briefing)) == {
@@ -425,6 +427,7 @@ EMPTY_BRIEFING = Briefing(
     catchphrases=[],
     tone_notes="",
     segment_summaries=[],
+    episode=EPISODE,
 )
 
 

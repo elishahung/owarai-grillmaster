@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 
 from grillmaster.core.models import StrictModel
 
@@ -44,6 +44,18 @@ class SegmentSummary(StrictModel):
     summary: str
 
 
+class EpisodeInfo(StrictModel):
+    """The episode's Traditional Chinese listing, for what is shown about the
+    episode rather than in it (deliverable titles, descriptions): the
+    program's full name, the official title and description translated in
+    full, and the named project's short name (`None` without one)."""
+
+    program: str = Field(min_length=1)
+    title: str = Field(min_length=1)
+    project: str | None = Field(min_length=1)
+    description: str = Field(min_length=1)
+
+
 class Briefing(StrictModel):
     summary: str
     characters: list[Character]
@@ -52,6 +64,7 @@ class Briefing(StrictModel):
     catchphrases: list[Catchphrase]
     tone_notes: str
     segment_summaries: list[SegmentSummary]
+    episode: EpisodeInfo
 
     @field_validator("proper_nouns", "glossary")
     @classmethod
@@ -76,16 +89,22 @@ class Briefing(StrictModel):
                 return segment
         return None
 
-    def prompt_dict(self, *, chunk: tuple[int, int] | None = None) -> dict[str, object]:
+    def prompt_dict(
+        self, *, chunk: tuple[int, int] | None = None, episode: bool = False
+    ) -> dict[str, object]:
         """The briefing as prompts see it, term lists folded into objects.
 
-        Keys keep the field order, so the full view renders byte-identical to
-        the legacy `pre_pass.json`. With `chunk=(from_index, to_index)` the
-        per-range list is replaced in place by that range's `segment_summary`
-        (empty when the briefing has none), which is what a chunk translator
+        `episode` is the episode's listing, not translation context, so the
+        view carries it only with `episode=True`; without it, keys keep the
+        field order and the full view renders byte-identical to the legacy
+        `pre_pass.json`. With `chunk=(from_index, to_index)` the per-range
+        list is replaced in place by that range's `segment_summary` (empty
+        when the briefing has none), which is what a chunk translator
         receives.
         """
-        view: dict[str, object] = self.model_dump()
+        view: dict[str, object] = self.model_dump(
+            exclude=None if episode else {"episode"}
+        )
         view["proper_nouns"] = _term_dict(self.proper_nouns)
         view["glossary"] = _term_dict(self.glossary)
         if chunk is None:
@@ -99,9 +118,13 @@ class Briefing(StrictModel):
                 chunk_view[key] = value
         return chunk_view
 
-    def render_for_prompt(self, *, chunk: tuple[int, int] | None = None) -> str:
+    def render_for_prompt(
+        self, *, chunk: tuple[int, int] | None = None, episode: bool = False
+    ) -> str:
         """Indented JSON text of `prompt_dict`."""
-        return json.dumps(self.prompt_dict(chunk=chunk), ensure_ascii=False, indent=2)
+        return json.dumps(
+            self.prompt_dict(chunk=chunk, episode=episode), ensure_ascii=False, indent=2
+        )
 
 
 def _term_dict(terms: list[TermMapping]) -> dict[str, str]:

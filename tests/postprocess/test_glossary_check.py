@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from tests.fakes import FakeAgentRunner, frames_tool
+from tests.fakes import EPISODE, FakeAgentRunner, frames_tool
 
 from grillmaster.agents.errors import AgentOutputError, ValidationFailure
 from grillmaster.agents.task import FilesOutput
@@ -61,6 +61,7 @@ BRIEFING = Briefing(
     catchphrases=[],
     tone_notes="tone",
     segment_summaries=[],
+    episode=EPISODE,
 )
 
 

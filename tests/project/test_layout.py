@@ -59,7 +59,6 @@ _NAMED_PATHS: list[tuple[Callable[[ProjectLayout], Path], str]] = [
     (lambda p: p.chat_polish, ".work/14_chat_translate/polish.json"),
     (lambda p: p.date_research_result, ".work/side/date_research/result.json"),
     (lambda p: p.package_work_dir, ".work/package"),
-    (lambda p: p.titles, ".work/package/titles.json"),
     (lambda p: p.chat_panel_ass, ".work/package/chat.ass"),
     (lambda p: p.dialogue_ass, ".work/package/dialogue.ass"),
     (lambda p: p.notes_ass, ".work/package/notes.ass"),
@@ -186,5 +185,5 @@ def test_layout_never_creates_directories(tmp_path: Path):
     layout = ProjectLayout(tmp_path / "p")
     for key in StageKey:
         layout.work_dir(key)
-    _ = (layout.chunk_frames_dir(1, 2), layout.titles, layout.effective_briefing())
+    _ = (layout.chunk_frames_dir(1, 2), layout.effective_briefing())
     assert list(tmp_path.iterdir()) == []

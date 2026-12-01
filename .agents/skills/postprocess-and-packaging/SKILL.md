@@ -2,7 +2,7 @@
 name: postprocess-and-packaging
 description: >-
   Agent post-processing and deliverable assembly under `src/grillmaster/`: `postprocess/`
-  (refine, glossary check, optional proofread), `extras/` (cover, date research, titles), `subtitles/`
+  (refine, glossary check, optional proofread), `extras/` (cover, date research), `subtitles/`
   (skeleton check, finalize to video.cht.srt), `package/` (folder, NVENC render, remix,
   pools, inserts, the composed video.cht.ass) and their glue in
   `stages/{refine,glossary,proofread,finalize,cover,date_research,compose,package}.py`,
@@ -138,19 +138,6 @@ exit even when a stage failed, skipped entirely by `--break-after`; done =
   record exists; a cached verdict is applied even when skipped (`_on_skip`).
   The context carries the TVer on-air label: a stated year or a year-less
   month/day is authoritative in the prompt.
-- **Titles** (package step; role `utility`, `WEB_SEARCH`, `workdir=None`): from
-  the platform listing (`SourceListing`: series/channel, official title,
-  description, talents) plus the effective briefing, the agent returns the
-  program's full Chinese name and one content per angle (`ANGLE_LABELS`: 翻譯,
-  企劃 — `null` without a named project —, 概述, 藝人, 創意), each with a
-  `basis` and a per-angle length bound carried by its field type into the
-  native schema; cached at `.work/package/titles.json`. Spoiler-free is the prompt's core
-  rule: title and basis state only what is known before the episode starts
-  (the briefing holds the outcome). `info.json` lists kind, content, basis and
-  the title composed in code as `<nickname or program>:<content> <YYMMDD>`
-  (`titles_info`; program `nickname`, `effective_broadcast_date`), so a
-  nickname edit needs no agent run. `[features] title_suggestion` gates only
-  generating a missing one; failure warns.
 
 ## Compose (`package/compose.py`, `stages/compose.py`)
 
@@ -178,11 +165,15 @@ the state knows the series/channel).
 or `--no-remix` wins, else a `remix = true` program uses `package.remix_pool`;
 a missing pool fails) and inserts → `require_pools`, `check_replaceable(destination)` (a
 locked old deliverable fails now, not after the render) + `plan_remix`
-**before any cursor moves** → titles → burn plan → `deliverable_dir` (staged
+**before any cursor moves** → burn plan → `deliverable_dir` (staged
 `<name>.partial`, swapped in only on success). Inside: plain copies first
-(`cover.png`|`cover.jpg`, `info.json` = titles + `briefing.prompt_dict()`,
-the briefing part omitted with a warning when the project has none, `refine.md`/`glossary_check.md`/`proofread.md`
-if present, inserts), then the render. Destination
+(`cover.png`|`cover.jpg`, `info.json` = titles, `episode`, `briefing.prompt_dict()`,
+left out with a warning when the project has no briefing, `refine.md`/`glossary_check.md`/`proofread.md`
+if present, inserts), then the render. Titles have no agent: the pre-pass
+writes the briefing's `episode` (translate-pipeline), glossary check and
+proofread correct it, and `deliverable_titles` composes
+(完整翻譯 = `title`, 企劃 = `project` unless null) as `<nickname or
+program>:<content> <YYMMDD>`, so a nickname edit needs no agent run. Destination
 `naming.package_destination` (computed in `stages/package.py`): flat
 `YYMMDD_<id>_<name>` (`<id>_<name>` undated), only the name tail MAX_PATH-trimmed.
 
@@ -234,7 +225,7 @@ not `video|cover|info|refine|glossary_check|proofread`.
 
 - `grill.toml`: `[agents.roles] postprocess|editor|utility|image`; `[watch_clip]
   speech|model|effort`; `[features]
-  cover|date_research|title_suggestion|proofread|proofread_watch_clip`; `[paths] package|archive`; `[package]
+  cover|date_research|proofread|proofread_watch_clip`; `[paths] package|archive`; `[package]
   remix_pool` (default `"default"`), `[[package.inserts]]`;
   `[programs.series|channel."X"]` `nickname`, `remix`, `inserts`, `instruction.{common,refine,glossary,proofread}`.
 - Agent-written stages discard old output on re-entry: the runner deletes all

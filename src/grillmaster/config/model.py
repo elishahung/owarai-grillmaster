@@ -337,7 +337,7 @@ class ProgramRule(BaseModel):
     nickname: str | None = Field(
         default=None,
         pattern=r"^\S(?:.*\S)?$",
-        description="Short Chinese name that leads the deliverable titles ('<nickname>:<content> <YYMMDD>'); a series overrides its channel. Without one the titles lead with the program's full Chinese name.",
+        description="Short Chinese name that leads the deliverable titles ('<nickname>：<content> <YYMMDD>'); a series overrides its channel. Without one the titles lead with the program's full Chinese name.",
     )
     remix: bool | None = Field(
         default=None,

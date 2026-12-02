@@ -173,7 +173,7 @@ if present, inserts), then the render. Titles have no agent: the pre-pass
 writes the briefing's `episode` (translate-pipeline), glossary check and
 proofread correct it, and `deliverable_titles` composes
 (完整翻譯 = `title`, 企劃 = `project` unless null) as `<nickname or
-program>:<content> <YYMMDD>`, so a nickname edit needs no agent run. Destination
+program>：<content> <YYMMDD>`, so a nickname edit needs no agent run. Destination
 `naming.package_destination` (computed in `stages/package.py`): flat
 `YYMMDD_<id>_<name>` (`<id>_<name>` undated), only the name tail MAX_PATH-trimmed.
 

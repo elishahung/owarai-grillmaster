@@ -100,14 +100,14 @@ def deliverable_titles(
 ) -> list[dict[str, str]]:
     """The title candidates, the full translation then the project (none
     without one): each kind, content and full deliverable title
-    `<program>：<content> <YYMMDD>`, led by `nickname` when the program has
+    `<program>:<content> <YYMMDD>`, led by `nickname` when the program has
     one (so a nickname edit needs no agent run); an undated deliverable
     drops the date."""
     program = nickname or episode.program
     date_part = "" if aired is None else f" {aired:{AIR_DATE_FORMAT}}"
     candidates = [("完整翻譯", episode.title), ("企劃", episode.project)]
     return [
-        {"kind": kind, "title": f"{program}：{content}{date_part}", "content": content}
+        {"kind": kind, "title": f"{program}:{content}{date_part}", "content": content}
         for kind, content in candidates
         if content is not None
     ]

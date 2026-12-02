@@ -72,10 +72,10 @@ def test_titles_are_the_full_translation_then_the_project():
     assert titles == [
         {
             "kind": "完整翻譯",
-            "title": "節目全名：官方集名的完整翻譯 261201",
+            "title": "節目全名:官方集名的完整翻譯 261201",
             "content": "官方集名的完整翻譯",
         },
-        {"kind": "企劃", "title": "節目全名：企劃名 261201", "content": "企劃名"},
+        {"kind": "企劃", "title": "節目全名:企劃名 261201", "content": "企劃名"},
     ]
 
 
@@ -87,7 +87,7 @@ def test_titles_lead_with_the_nickname_and_skip_a_missing_project():
     assert titles == [
         {
             "kind": "完整翻譯",
-            "title": "暱稱：官方集名的完整翻譯",
+            "title": "暱稱:官方集名的完整翻譯",
             "content": "官方集名的完整翻譯",
         }
     ]

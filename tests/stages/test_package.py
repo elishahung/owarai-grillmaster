@@ -212,8 +212,8 @@ def test_titles_lead_with_the_nickname_and_end_with_the_air_date(
         (package_root / f"261117_{DESTINATION}" / "info.json").read_text("utf-8")
     )
     assert [title["title"] for title in info["titles"]] == [
-        f"暱稱：{EPISODE.title} 261117",
-        f"暱稱：{EPISODE.project} 261117",
+        f"暱稱:{EPISODE.title} 261117",
+        f"暱稱:{EPISODE.project} 261117",
     ]
 
 

@@ -94,8 +94,7 @@ class Pipeline:
             raise ValueError(
                 f"--break-after {options.break_after}: that stage is not registered"
             )
-        if options.compilation is not None or (state and state.compilation):
-            _check_compilation_options(options)
+        _check_manifest_options(options, state)
         for stage in self.stages:
             if stage.enabled(options, config) and not (
                 state and state.is_done(stage.key)
@@ -166,13 +165,20 @@ def _entry(
     )
 
 
-def _check_compilation_options(options: RunOptions) -> None:
-    """A compilation joins several platform videos: there is no one live chat
-    to fetch, and a cut would shift the segment timeline its prompts read."""
-    if options.chat:
-        raise ValueError("--chat cannot be used on a compilation")
-    if options.has_section:
-        raise ValueError("--start/--to cannot be used on a compilation")
+def _check_manifest_options(options: RunOptions, state: ProjectState | None) -> None:
+    """What a manifest's project (given now, or resumed by its ID) refuses.
+
+    A compilation joins several platform videos: there is no one live chat
+    to fetch, and a cut would shift the segment timeline its prompts read.
+    A local video has no live stream whose chat replay could be fetched.
+    """
+    if options.compilation is not None or (state and state.compilation):
+        if options.chat:
+            raise ValueError("--chat cannot be used on a compilation")
+        if options.has_section:
+            raise ValueError("--start/--to cannot be used on a compilation")
+    if (options.local is not None or (state and state.local)) and options.chat:
+        raise ValueError("--chat cannot be used on a local video")
 
 
 def _check_unique(kind: str, keys: list[str]) -> None:

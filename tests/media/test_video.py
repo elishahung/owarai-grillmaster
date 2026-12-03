@@ -17,6 +17,7 @@ from grillmaster.media.video import (
     concat_list_text,
     cut,
     join_parts,
+    remux,
     slice_preview,
 )
 
@@ -98,7 +99,7 @@ def test_parts_of_different_formats_are_re_encoded_into_one(tmp_path: Path):
 
 def test_a_part_without_sound_is_never_re_encoded(tmp_path: Path):
     parts = make_parts(tmp_path / "parts", 2)
-    silent = '{"streams": [{"codec_type": "video", "codec_name": "vp9", "width": 1920, "height": 1080, "r_frame_rate": "30/1", "pix_fmt": "yuv420p"}]}'
+    silent = stream_json(codec="vp9", audio=False)
     ffmpeg = FakeFfmpeg(
         streams=lambda path: silent if path.endswith("1.mp4") else stream_json()
     )
@@ -215,6 +216,36 @@ def test_cut_rejects_an_empty_range(
     with pytest.raises(ValueError, match=message):
         cut(fake_ffmpeg, tmp_path / "a.mp4", tmp_path / "b.mp4", start=start, end=end)
     assert fake_ffmpeg.calls == []
+
+
+def test_remux_copies_the_video_and_every_audio_stream_into_an_mp4(
+    tmp_path: Path, fake_ffmpeg: FakeFfmpeg
+):
+    source, output = tmp_path / "in" / "final.ts", tmp_path / "out" / "full.mp4"
+    source.parent.mkdir()
+    source.write_bytes(b"recording")
+
+    remux(fake_ffmpeg, source, output)
+
+    probe, argv = fake_ffmpeg.calls
+    assert probe[-1] == str(source)
+    assert argv[argv.index("-i") + 1] == str(source)
+    maps = [argv[i + 1] for i, arg in enumerate(argv) if arg == "-map"]
+    assert maps == ["0:v:0", "0:a"]
+    assert option(argv, "-c") == "copy"
+    assert option(argv, "-f") == "mp4"
+    assert output.read_bytes() == FAKE_JPEG
+    assert source.read_bytes() == b"recording"
+
+
+def test_remux_refuses_a_video_without_sound(tmp_path: Path):
+    ffmpeg = FakeFfmpeg(streams=lambda _path: stream_json(audio=False))
+    output = tmp_path / "full.mp4"
+
+    with pytest.raises(MediaError, match="without sound"):
+        remux(ffmpeg, tmp_path / "final.ts", output)
+    assert len(ffmpeg.calls) == 1
+    assert not output.exists()
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")

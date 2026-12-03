@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from grillmaster.events.types import SkipReason
     from grillmaster.media.ffmpeg import FfmpegRunner
     from grillmaster.project.layout import ProjectLayout
-    from grillmaster.project.state import Compilation, ProjectState
+    from grillmaster.project.state import Compilation, LocalVideo, ProjectState
     from grillmaster.sources.http import JsonHttp
     from grillmaster.sources.ytdlp import YtDlp
 
@@ -50,7 +50,8 @@ class RunOptions:
     `section` is where `--start` / `--to` cut the source; it only applies
     while the combine stage has not run. `compilation` is the manifest of a
     `grill <manifest.json>` run, `None` for a video source (and for a
-    compilation resumed by its ID).
+    compilation resumed by its ID). `local` is the same for a
+    `grill <local.json>` run.
     """
 
     source: SourceId
@@ -67,6 +68,7 @@ class RunOptions:
     remix: str | bool | None = None
     section: Section = field(default_factory=Section)
     compilation: Compilation | None = None
+    local: LocalVideo | None = None
 
     @property
     def has_section(self) -> bool:

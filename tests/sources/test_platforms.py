@@ -32,10 +32,12 @@ def tver_episode(label: object) -> dict[str, object]:
     return {"result": {"episode": {"content": {"broadcastDateLabel": label}}}}
 
 
-def test_every_platform_is_registered():
-    assert set(PLATFORMS) == set(Platform)
+def test_every_platform_but_local_is_registered():
+    assert set(PLATFORMS) == set(Platform) - {Platform.LOCAL}
     for platform, implementation in PLATFORMS.items():
         assert implementation.platform is platform
+    with pytest.raises(ValueError, match="No source platform for local"):
+        source_platform(Platform.LOCAL)
 
 
 def test_only_bilibili_downloads_anonymously():

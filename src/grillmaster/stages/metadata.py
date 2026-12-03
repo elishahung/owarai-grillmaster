@@ -7,7 +7,8 @@ never erases what an earlier run found: the date, the talents and the
 on-air label are only overwritten by non-empty values (`grill reset`
 clears them). A compilation fetches every entry's info instead
 (`entries/<NN>.json`) and takes its name, title and overrides from the
-manifest (`_run_compilation`).
+manifest (`_run_compilation`). A local video records its manifest's
+metadata and asks no platform (`_run_local`).
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from typing import TYPE_CHECKING
 from loguru import logger
 
 from grillmaster.core.stage_key import StageKey
+from grillmaster.core.talent import Talent
 from grillmaster.project.state import SourceInfo
 from grillmaster.sources.ytdlp import fetch_info, safe_filename
 from grillmaster.stages._common import source_request
@@ -27,8 +29,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from grillmaster.config.model import AppConfig
-    from grillmaster.core.talent import Talent
-    from grillmaster.project.state import Compilation, ProjectState
+    from grillmaster.project.state import Compilation, LocalVideo, ProjectState
     from grillmaster.sources.base import SourceExtras
     from grillmaster.sources.ytdlp import VideoInfo
     from grillmaster.stages._common import SourceRequest
@@ -38,6 +39,9 @@ if TYPE_CHECKING:
 def _run(ctx: StageContext) -> None:
     if ctx.state.compilation is not None:
         _run_compilation(ctx, ctx.state.compilation)
+        return
+    if ctx.state.local is not None:
+        _run_local(ctx, ctx.state.local)
         return
     request = source_request(ctx)
     platform = request.platform
@@ -105,6 +109,29 @@ def _run_compilation(ctx: StageContext, compilation: Compilation) -> None:
             series=compilation.series or _shared(series),
             channel=compilation.channel or _shared(channels),
             talents=list(talents.values()),
+        )
+
+    ctx.update(record)
+
+
+def _run_local(ctx: StageContext, local: LocalVideo) -> None:
+    """The manifest's metadata as is: no platform is asked, even one the
+    manifest's `source` names (its API may not know the video)."""
+    if local.broadcast_date is None:
+        logger.warning(
+            "The manifest gives no broadcast date; deliverables will use the "
+            "undated name unless date research finds one"
+        )
+
+    def record(project: ProjectState) -> None:
+        project.name = safe_filename(local.title)
+        project.broadcast_date = local.broadcast_date
+        project.source = SourceInfo(
+            title=local.title,
+            description=local.description,
+            series=local.series,
+            channel=local.channel,
+            talents=[Talent(id=name, name=name) for name in local.talents],
         )
 
     ctx.update(record)

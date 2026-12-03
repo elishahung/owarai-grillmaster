@@ -88,7 +88,7 @@ def test_a_manifest_that_changed_is_refused(loaded: LoadedConfig):
         update={"entries": [*MANIFEST.entries, "https://www.youtube.com/watch?v=ccc"]}
     )
 
-    with pytest.raises(ValueError, match="differs from the project's compilation"):
+    with pytest.raises(ValueError, match=r"manifest of .* differs"):
         _open(loaded, manifest_options(changed))
 
 

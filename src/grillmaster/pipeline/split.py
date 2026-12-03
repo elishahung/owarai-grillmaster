@@ -114,15 +114,18 @@ def split_project(
         logger.info(f"Seeded part {part}/{parts}: {target.root}")
 
 
-def _refuse_compilation(state: ProjectState) -> None:
-    """A compilation's segments and identity have no place in a part."""
+def _refuse_manifest(state: ProjectState) -> None:
+    """A manifest's identity (a compilation's segments, a local video's file)
+    has no place in a part."""
     if state.compilation is not None:
         raise SplitError(f"{state.id} is a compilation; --parts cannot split it")
+    if state.local is not None:
+        raise SplitError(f"{state.id} is a local video; --parts cannot split it")
 
 
 def _refuse_past_download(state: ProjectState) -> None:
     """A source project that went on has work a split would discard."""
-    _refuse_compilation(state)
+    _refuse_manifest(state)
     if state.is_done(StageKey.COMBINE):
         raise SplitError(
             f"{state.id} is already past the download; run `grill reset {state.id} "
@@ -176,6 +179,10 @@ class SplitRun:
             raise ValueError("--parts cannot stop at --break-after")
         if self.template.has_section:
             raise ValueError("--parts cannot be combined with --start/--to")
+        if self.template.compilation is not None:
+            raise ValueError("--parts cannot split a compilation")
+        if self.template.local is not None:
+            raise ValueError("--parts cannot split a local video")
 
     def run(
         self,
@@ -203,8 +210,9 @@ class SplitRun:
         root = loaded.projects_root
         layout = ProjectLayout.for_id(root, source.video_id)
         if layout.project_json.is_file():
-            # Before the download: resumed by its ID, a compilation reaches here.
-            _refuse_compilation(load_state(layout))
+            # Before the download: resumed by its ID, a manifest's project
+            # reaches here.
+            _refuse_manifest(load_state(layout))
         if not self._all_parts_exist(loaded):
             # The source run stops at the download, so its own check stops there
             # too; a run the parts could not finish fails before downloading.

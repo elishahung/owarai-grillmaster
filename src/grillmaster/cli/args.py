@@ -63,12 +63,13 @@ def reject_directory_source(text: str) -> None:
 
 
 def reject_manifest_source(text: str) -> None:
-    """Refuse a compilation manifest where only a video source belongs."""
+    """Refuse a manifest (compilation or local video) where only a video
+    source belongs."""
     from grillmaster.sources.compilation import is_manifest_path
 
     if is_manifest_path(text):
         raise ValueError(
-            f"grill serial takes no compilation manifests: {text}; "
+            f"grill serial takes no manifests: {text}; "
             "run each with 'grill <manifest.json>'"
         )
 

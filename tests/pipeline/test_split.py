@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import date
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from tests.fakes import FakeFfmpeg
@@ -24,6 +25,7 @@ from grillmaster.pipeline.split import (
 from grillmaster.project.layout import ProjectLayout
 from grillmaster.project.state import (
     Compilation,
+    LocalVideo,
     PartOrigin,
     ProjectState,
     Section,
@@ -35,7 +37,6 @@ from grillmaster.stages.base import RunOptions
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
-    from pathlib import Path
 
     from tests.fakes import RecordingSink
 
@@ -320,16 +321,26 @@ def test_a_project_past_the_download_is_refused(
     assert layout.project_json.is_file()
 
 
-def test_a_compilation_is_refused_before_any_work(
-    loaded: LoadedConfig, run_split: RunSplit, journal: Journal
+@pytest.mark.parametrize(
+    ("manifest", "message"),
+    [
+        (
+            {"compilation": Compilation(title="C", entries=["BVa", "BVb"])},
+            "compilation",
+        ),
+        ({"local": LocalVideo(video=Path("C:/v/final.mp4"), title="T")}, "local video"),
+    ],
+)
+def test_a_manifest_project_resumed_by_id_is_refused_before_any_work(
+    loaded: LoadedConfig,
+    run_split: RunSplit,
+    journal: Journal,
+    manifest: dict[str, Any],
+    message: str,
 ):
-    layout, _ = create_project(
-        loaded.projects_root,
-        SOURCE,
-        compilation=Compilation(title="C", entries=["BVa", "BVb"]),
-    )
+    layout, _ = create_project(loaded.projects_root, SOURCE, **manifest)
 
-    with pytest.raises(SplitError, match="is a compilation"):
+    with pytest.raises(SplitError, match=f"is a {message}"):
         run_split()
     assert journal.entries == []
     assert layout.project_json.is_file()
@@ -341,6 +352,8 @@ def test_a_compilation_is_refused_before_any_work(
         (1, {}, "at least 2"),
         (2, {"break_after": StageKey.ASR}, "--break-after"),
         (2, {"section": Section(start=1.0)}, "--start/--to"),
+        (2, {"compilation": Compilation(title="C", entries=["a", "b"])}, "compil"),
+        (2, {"local": LocalVideo(video=Path("v.mp4"), title="T")}, "local video"),
     ],
 )
 def test_impossible_requests_fail_before_any_work(

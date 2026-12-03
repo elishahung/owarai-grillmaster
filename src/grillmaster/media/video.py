@@ -1,9 +1,9 @@
 """Joining downloaded parts (stream copy, or one re-encode when their formats
-differ) and cutting a section without re-encoding, the concat demuxer run
-they and the package renders share, and the small preview clip a model
-watches (`slice_preview`).
+differ), remuxing a local video and cutting a section without re-encoding,
+the concat demuxer run they and the package renders share, and the small
+preview clip a model watches (`slice_preview`).
 
-`join_parts` and `cut` write under a temporary name and rename into place
+`join_parts`, `remux` and `cut` write under a temporary name and rename into place
 (`core.fs.partial_path`), so an interrupted run never leaves a truncated
 video under the final name.
 """
@@ -229,6 +229,32 @@ def cut(
             "copy",
             "-avoid_negative_ts",
             "make_zero",
+            "-movflags",
+            "faststart",
+        ),
+        output,
+    )
+
+
+def remux(runner: FfmpegRunner, source: Path, output: Path) -> None:
+    """Stream-copy `source`'s first video and every audio stream into an MP4
+    at `output`, leaving `source` in place (an imported local video). A
+    source without sound is refused: nothing downstream can transcribe it."""
+    if stream_format(runner, source).audio_codec is None:
+        raise MediaError(f"A video without sound cannot be imported: {source}")
+    logger.info(f"Remuxing {source} into {output}")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    _write(
+        runner,
+        (
+            "-i",
+            str(source),
+            "-map",
+            "0:v:0",
+            "-map",
+            "0:a",
+            "-c",
+            "copy",
             "-movflags",
             "faststart",
         ),

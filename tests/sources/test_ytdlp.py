@@ -66,6 +66,7 @@ def test_only_bilibili_sets_a_chunk_size():
     sizes = {
         platform: shared_options(source_platform(platform), None)["http_chunk_size"]
         for platform in Platform
+        if platform is not Platform.LOCAL
     }
 
     assert sizes.pop(Platform.BILIBILI) == 10 * 1024 * 1024

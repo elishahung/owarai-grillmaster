@@ -33,4 +33,8 @@ PLATFORMS: Mapping[Platform, SourcePlatform] = MappingProxyType(
 
 
 def source_platform(platform: Platform) -> SourcePlatform:
-    return PLATFORMS[platform]
+    """`Platform.LOCAL` has none: a local video never reaches yt-dlp."""
+    try:
+        return PLATFORMS[platform]
+    except KeyError:
+        raise ValueError(f"No source platform for {platform} videos") from None

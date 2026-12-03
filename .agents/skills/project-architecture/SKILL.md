@@ -10,8 +10,8 @@ description: >-
   and infrastructure packages (`core/`, `sources/`, `media/`, `asr/`,
   `glossary/`). Read this before adding or reordering a stage, side task or
   delivery step, changing resumability, the project layout or the ledger,
-  adding a setting or command, adding a source platform, or any change that
-  spans packages. Deep dives: agent-orchestration, translate-pipeline,
+  adding a setting or command, adding a source platform, running a video file
+  the owner already has (local manifest), or any change that spans packages. Deep dives: agent-orchestration, translate-pipeline,
   postprocess-and-packaging, live-chat, telop, notes.
 ---
 
@@ -196,6 +196,23 @@ listing, in order, least-squares balanced groups of ≥2) into manifests, never 
 titles/lengths the flat entries lack come from `SourcePlatform.describe_playlist` (TVer: the
 series API, since yt-dlp lists a series as bare URLs).
 
+**Local video (`sources/local.py`, `sources/manifest.py`, `grill <local.json>`):** the answer
+whenever the owner already has the video file (a platform yt-dlp cannot read, a TVer
+`/live/` special, a file from elsewhere); never hand-edit a `project.json` for it. A
+manifest naming a `video` is local (`load_run_manifest`, else a compilation):
+`title` and exactly one of `source` (a platform URL/ID: project ID, platform and the date
+research URL; the platform is still never asked) or `id` (`Platform.LOCAL`, no URL and no
+`SourcePlatform`); optional `poster`, `description`, `series`, `channel`, `broadcast_date`,
+`talents` (names); relative paths resolve against the manifest. It becomes `state.local`
+(identity, refused when it changes), so a reset of metadata or download redoes them from it.
+Metadata records the manifest; download remuxes the file to `full.mp4` (left in place;
+refused without sound or with audio gaps) and makes `poster.jpg` from the given image or a frame at 10%.
+Refused, also when resumed by ID: `--parts` (`pipeline/split.py`), `--chat` (`Pipeline.check`);
+`date_research` never applies on `Platform.LOCAL`. A TVer
+`/live/` page's recording: play it in the browser, take the STREAKS `manifest.m3u8?token=…`
+from the player's requests (`performance` entries), `yt-dlp` it with `Origin`/`Referer`
+`https://tver.jp` (plain HLS AES-128; the token lasts about an hour).
+
 ## Project (`project/`)
 
 - `layout.py` `ProjectLayout` is the **only** place that spells a project
@@ -291,7 +308,7 @@ series API, since yt-dlp lists a series as bare URLs).
 ## Infrastructure
 
 - `sources/`: one `SourcePlatform` per platform (`youtube`, `bilibili`,
-  `tver`, `abema`) registered in `registry.py`; ID parsing is
+  `tver`, `abema`; not `local`) registered in `registry.py`; ID parsing is
   `core/source_id.py`. BiliBili never sends cookies (format list cap)
   and downloads in `http_chunk_size` ranges (a CDN host answers 567 to a request without Range); ABEMA
   resets yt-dlp's cached token before downloading and splits a `credit.casts`

@@ -48,29 +48,30 @@ CONTIGUOUS = "0.000000\n0.021333\n0.042667\n"
 
 
 def stream_json(
-    *, codec: str = "h264", width: int = 1920, height: int = 1080, fps: str = "30/1"
+    *,
+    codec: str = "h264",
+    width: int = 1920,
+    height: int = 1080,
+    fps: str = "30/1",
+    audio: bool = True,
 ) -> str:
-    """ffprobe's JSON for one video stream and one AAC stereo stream."""
-    return json.dumps(
-        {
-            "streams": [
-                {
-                    "codec_type": "video",
-                    "codec_name": codec,
-                    "width": width,
-                    "height": height,
-                    "r_frame_rate": fps,
-                    "pix_fmt": "yuv420p",
-                },
-                {
-                    "codec_type": "audio",
-                    "codec_name": "aac",
-                    "sample_rate": "48000",
-                    "channels": 2,
-                },
-            ]
-        }
-    )
+    """ffprobe's JSON for one video stream and (with `audio`) one AAC stereo
+    stream."""
+    video = {
+        "codec_type": "video",
+        "codec_name": codec,
+        "width": width,
+        "height": height,
+        "r_frame_rate": fps,
+        "pix_fmt": "yuv420p",
+    }
+    sound = {
+        "codec_type": "audio",
+        "codec_name": "aac",
+        "sample_rate": "48000",
+        "channels": 2,
+    }
+    return json.dumps({"streams": [video, sound] if audio else [video]})
 
 
 class FakeFfmpeg:

@@ -131,8 +131,12 @@ def run_command(
         typer.Argument(
             help=(
                 "Video ID or URL (e.g. 'BV1ZArvBaEqL', 'https://youtu.be/dQw4w9WgXcQ', "
-                "'v=dQw4w9WgXcQ'), or a compilation manifest (*.json, see 'grill "
-                "plan'). A local directory is not a source; use 'grill package <dir>'."
+                "'v=dQw4w9WgXcQ'), or a manifest (*.json): a compilation (its "
+                "'entries', see 'grill plan') or a video file already on disk (its "
+                "'video', plus 'title' and 'id' or a platform 'source'; optional "
+                "'poster', 'description', 'series', 'channel', 'broadcast_date', "
+                "'talents'). A local directory is not a source; use 'grill "
+                "package <dir>'."
             ),
             show_default=False,
         ),
@@ -208,33 +212,37 @@ def run_command(
     from grillmaster.core.source_id import parse_source
     from grillmaster.pipeline.compilation import manifest_compilation, manifest_source
     from grillmaster.pipeline.runner import ProjectRun
-    from grillmaster.project.state import Section
-    from grillmaster.sources.compilation import (
-        CompilationError,
-        is_manifest_path,
-        load_manifest,
-    )
+    from grillmaster.project.state import LocalVideo, Section
+    from grillmaster.sources.compilation import is_manifest_path
+    from grillmaster.sources.errors import SourceError
+    from grillmaster.sources.local import LocalManifest
+    from grillmaster.sources.manifest import load_run_manifest
     from grillmaster.stages.base import RunOptions
 
     loaded = load_or_exit()
     parent = resolve_parent(parent, pick=pick_parent, loaded=loaded)
     compilation = None
+    local = None
     try:
         reject_directory_source(source)
         if is_manifest_path(source):
-            manifest = load_manifest(Path(source))
-            source_id = manifest_source(manifest)
-            compilation = manifest_compilation(manifest)
+            manifest = load_run_manifest(Path(source))
+            if isinstance(manifest, LocalManifest):
+                source_id = manifest.run_source
+                local = LocalVideo.model_validate(
+                    manifest.model_dump(exclude={"id", "source"})
+                )
+            else:
+                source_id = manifest_source(manifest)
+                compilation = manifest_compilation(manifest)
         else:
             source_id = parse_source(source)
         section = Section(
             start=parse_section_time(start) if start else None,
             end=parse_section_time(to) if to else None,
         )
-    except (ValueError, CompilationError) as error:
+    except (ValueError, SourceError) as error:
         fail(str(error))
-    if parts is not None and compilation is not None:
-        fail("--parts cannot split a compilation")
     options = RunOptions(
         source=source_id,
         hint=hint,
@@ -250,6 +258,7 @@ def run_command(
         remix=resolve_remix(remix, no_remix=no_remix),
         section=section,
         compilation=compilation,
+        local=local,
     )
     if parts is not None:
         _run_split(ctx, options, parts, loaded)

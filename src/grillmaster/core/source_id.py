@@ -22,6 +22,9 @@ class Platform(StrEnum):
     TVER = "tver"
     ABEMA = "abema"
     YOUTUBE = "youtube"
+    # A local video without a platform identity (`grill <local.json>` with an
+    # `id`): it never reaches yt-dlp, so it has no URL and no SourcePlatform.
+    LOCAL = "local"
 
 
 _HOSTS = (
@@ -106,6 +109,8 @@ def source_url(platform: Platform, video_id: str) -> str:
             return f"https://abema.tv/video/episode/{video_id}"
         case Platform.YOUTUBE:
             return f"https://www.youtube.com/watch?v={video_id.removeprefix(_YOUTUBE_PREFIX)}"
+        case Platform.LOCAL:
+            raise ValueError(f"The local video {video_id} has no source URL")
 
 
 def _id_from_url(url: str, platform: Platform) -> str:

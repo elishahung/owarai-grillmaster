@@ -67,12 +67,18 @@ def open_project(
             translation_hint=options.hint,
             parent=options.parent,
             compilation=options.compilation,
+            local=options.local,
         )
     layout, state = existing
-    if options.compilation is not None and options.compilation != state.compilation:
+    manifests = (
+        (options.compilation, state.compilation),
+        (options.local, state.local),
+    )
+    if any(given not in (None, kept) for given, kept in manifests):
         raise ValueError(
-            f"The manifest of {state.id} differs from the project's compilation "
-            f"(project.json); remove {layout.root} to start it from this manifest"
+            f"The manifest of {state.id} differs from the one its project was "
+            f"created from (project.json); remove {layout.root} to start it "
+            "from this manifest"
         )
     logger.info(f"Loaded existing project {state.id} ({state.name or 'unnamed'})")
     if options.parent is not None and options.parent.resolve() != state.parent:

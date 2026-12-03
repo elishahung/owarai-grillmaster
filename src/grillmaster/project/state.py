@@ -151,6 +151,26 @@ class Compilation(StateModel):
     broadcast_date: date | None = None
 
 
+class LocalVideo(StateModel):
+    """The video file and metadata of a local-video project
+    (`grill <local.json>`): the metadata stage records the metadata, the
+    download stage imports `video` (and `poster`, else a frame of it).
+
+    Identity like `compilation`: written once at creation, never by a stage,
+    so `grill reset --from metadata` or `--from download` redoes them from
+    here. `video` and `poster` are absolute.
+    """
+
+    video: Path
+    poster: Path | None = None
+    title: str = Field(min_length=1)
+    description: str | None = None
+    series: str | None = None
+    channel: str | None = None
+    broadcast_date: date | None = None
+    talents: list[str] = Field(default_factory=list)
+
+
 class Segment(StateModel):
     """Where one compilation entry (by position) lies on `full.mp4`, with
     its title (the download stage)."""
@@ -179,6 +199,7 @@ class ProjectState(StateModel):
     section: Section = Field(default_factory=Section)
     part_of: PartOrigin | None = None
     compilation: Compilation | None = None
+    local: LocalVideo | None = None
     # A compilation's entries on the `full.mp4` timeline (download stage).
     segments: list[Segment] = Field(default_factory=list)
     # The metered services, cumulative; agents run on subscriptions.
@@ -195,6 +216,7 @@ class ProjectState(StateModel):
         translation_hint: str | None = None,
         parent: Path | None = None,
         compilation: Compilation | None = None,
+        local: LocalVideo | None = None,
     ) -> ProjectState:
         return cls(
             id=source.video_id,
@@ -203,6 +225,7 @@ class ProjectState(StateModel):
             translation_hint=translation_hint,
             parent=parent,
             compilation=compilation,
+            local=local,
         )
 
     @property

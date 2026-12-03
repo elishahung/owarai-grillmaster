@@ -7,7 +7,8 @@ is moot once the project has a date or a recorded verdict. Either verdict
 is recorded in `state.side_tasks.date_research` (a found date there, where
 `ProjectState.effective_broadcast_date` reads it) so a resume never pays
 twice. A verdict already paid for is applied even when the task is skipped
-(disabled, or a `--break-after` run). It never applies to a compilation.
+(disabled, or a `--break-after` run). It never applies to a compilation,
+nor to a local video without a platform `source`.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from grillmaster.core.model_spec import Role
+from grillmaster.core.source_id import Platform
 from grillmaster.core.stage_key import SideTaskKey, StageKey
 from grillmaster.events.types import SkipReason
 from grillmaster.extras.date_research import (
@@ -104,8 +106,8 @@ def _is_done(state: ProjectState) -> bool:
 
 def _applies(ctx: StageContext) -> bool:
     # A compilation's date comes from its manifest or its entries; no one
-    # source page holds it.
-    return ctx.state.compilation is None
+    # source page holds it. A local video without a `source` has no page.
+    return ctx.state.compilation is None and ctx.state.platform is not Platform.LOCAL
 
 
 def _on_skip(ctx: StageContext, reason: SkipReason) -> None:

@@ -26,6 +26,7 @@ from grillmaster.package.render import (
     after_all,
     burn_in,
     package_audio_graph,
+    package_lead_trim,
     package_output_duration,
     package_seek_args,
     package_usable_duration,
@@ -135,9 +136,24 @@ def test_the_dialogue_burns_last_over_every_other_layer(project: Path):
     assert plan.layers[-1].path == project / "video.cht.ass"
 
 
+@pytest.mark.parametrize(
+    ("source_start", "trim"),
+    [
+        pytest.param(None, PACKAGE_LEAD_TRIM_SECONDS, id="uncut"),
+        pytest.param(0.0, PACKAGE_LEAD_TRIM_SECONDS, id="cut-at-zero"),
+        pytest.param(1.0, PACKAGE_LEAD_TRIM_SECONDS - 1.0, id="inside-lead-in"),
+        pytest.param(1800.0, 0.0, id="later-part"),
+    ],
+)
+def test_lead_trim_drops_only_the_source_lead_in(
+    source_start: float | None, trim: float
+):
+    assert package_lead_trim(source_start) == trim
+
+
 def test_usable_duration_rejects_a_video_inside_the_lead_trim():
     with pytest.raises(PackageError):
-        package_usable_duration(PACKAGE_LEAD_TRIM_SECONDS)
+        package_usable_duration(PACKAGE_LEAD_TRIM_SECONDS, PACKAGE_LEAD_TRIM_SECONDS)
 
 
 # --- parts (ported) -------------------------------------------------------------
@@ -296,6 +312,7 @@ def test_burn_in_renders_parts_and_audio_then_muxes(tmp_path: Path, project: Pat
         project / "video.mp4",
         BurnPlan.dialogue(project / "video.cht.ass"),
         output,
+        lead_trim=PACKAGE_LEAD_TRIM_SECONDS,
         events=sink,
     )
 
@@ -345,6 +362,7 @@ def test_progress_is_capped_per_process(tmp_path: Path, project: Path):
         project / "video.mp4",
         BurnPlan.dialogue(project / "video.cht.ass"),
         output,
+        lead_trim=PACKAGE_LEAD_TRIM_SECONDS,
         events=sink,
     )
 
@@ -365,6 +383,7 @@ def test_burn_in_rejects_an_output_that_was_not_sped_up(tmp_path: Path, project:
             project / "video.mp4",
             BurnPlan.dialogue(project / "video.cht.ass"),
             output,
+            lead_trim=PACKAGE_LEAD_TRIM_SECONDS,
             events=sink,
         )
     assert sink.events[-1] == ProgressFinished("package:burn-in")
@@ -380,6 +399,7 @@ def test_burn_in_refuses_subtitles_outside_the_video_directory(
             project / "video.mp4",
             BurnPlan.dialogue(elsewhere),
             tmp_path / "out.mp4",
+            lead_trim=PACKAGE_LEAD_TRIM_SECONDS,
             events=RecordingSink(),
         )
 
@@ -393,6 +413,7 @@ def test_burn_in_hands_one_abort_event_to_every_run(tmp_path: Path, project: Pat
         project / "video.mp4",
         BurnPlan.dialogue(project / "video.cht.ass"),
         output,
+        lead_trim=PACKAGE_LEAD_TRIM_SECONDS,
         events=RecordingSink(),
     )
 

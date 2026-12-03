@@ -148,13 +148,19 @@ PACKAGE_ENCODE_ARGS = (
 _PACKAGE_AUDIO_ENCODE_ARGS = ("-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-ac", "2")
 
 
-def package_usable_duration(source_duration: float) -> float:
+def package_lead_trim(source_start: float | None) -> float:
+    """Seconds to drop from the head of a video cut at `source_start` on the
+    source timeline (`None` = uncut). The trim drops the source's lead-in, so
+    a cut past it (a `--parts` section after the first, a `--start` range)
+    keeps its head whole."""
+    return max(0.0, PACKAGE_LEAD_TRIM_SECONDS - (source_start or 0.0))
+
+
+def package_usable_duration(source_duration: float, lead_trim: float) -> float:
     """Source length left after dropping the package lead-in."""
-    usable = source_duration - PACKAGE_LEAD_TRIM_SECONDS
+    usable = source_duration - lead_trim
     if usable <= 0:
-        raise PackageError(
-            f"video is shorter than the {PACKAGE_LEAD_TRIM_SECONDS}s package lead trim"
-        )
+        raise PackageError(f"video is shorter than the {lead_trim}s package lead trim")
     return usable
 
 
@@ -668,11 +674,13 @@ def burn_in(
     burn: BurnPlan,
     output: Path,
     *,
+    lead_trim: float,
     events: EventSink,
 ) -> None:
     """Apply the package look, then burn the plan's ASS so rotate cannot tilt text.
 
-    The range after the lead trim renders as one `SubtitledRange` split into
+    The range after the `lead_trim` seconds (`package_lead_trim`) renders as
+    one `SubtitledRange` split into
     parts that encode side by side. The output's duration is checked
     against the sped-up expectation: a same-length output is a failed
     speed-up, not a success.
@@ -683,11 +691,9 @@ def burn_in(
         f"Burning subtitles {', '.join(layer.path.name for layer in burn.layers)} "
         f"into {video.name} -> {output}"
     )
-    usable_duration = package_usable_duration(probe.duration(runner, video))
+    usable_duration = package_usable_duration(probe.duration(runner, video), lead_trim)
     expected = package_output_duration(usable_duration)
-    span = TimeRange(
-        PACKAGE_LEAD_TRIM_SECONDS, PACKAGE_LEAD_TRIM_SECONDS + usable_duration
-    )
+    span = TimeRange(lead_trim, lead_trim + usable_duration)
     parts = split_range(span, render_part_count(usable_duration))
     logger.info(f"Burn-in rendering {len(parts)} video part(s)")
     with (

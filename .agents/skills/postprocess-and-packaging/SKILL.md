@@ -190,7 +190,9 @@ up"): scale, 0.2° rotate `bilinear=0`, crop 1920x1080, eq/hue,
 `noise=c0s=4:c0f=t+u`, canvas, ASS (after rotate, source timestamps), trim,
 `setpts=PTS/1.03`, yuv420p @ 29.94. Audio: band-limit, rubberband tempo 1.03 / pitch 1.01, 44.1 kHz
 stereo, -54 dB pink bed (`amix=normalize=0`). `h264_nvenc` p4/hq/VBR `-cq 21`,
-maxrate 24M, no `-b:v`. The first 3 s are dropped; each output is probed
+maxrate 24M, no `-b:v`. The source's first 3 s are dropped (`package_lead_trim`
+over `ProjectState.section.start`: a later `--parts` part or a `--start` cut
+keeps its head); each output is probed
 against usable/1.03 (same length = failed speed-up; short = SMB/VPN truncation).
 
 - **One ffmpeg process, one filtergraph**: video parts (`-vf`, `-an`) and one

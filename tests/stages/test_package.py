@@ -24,9 +24,11 @@ from grillmaster.package.pools import CURSOR_FILE_NAME
 from grillmaster.package.remix import select_remix_segments
 from grillmaster.package.render import (
     PACKAGE_LEAD_TRIM_SECONDS,
+    package_audio_graph,
     package_output_duration,
 )
 from grillmaster.pipeline.state_store import StateStore
+from grillmaster.project.state import Section
 from grillmaster.stages import package
 from grillmaster.stages.base import RunOptions, StageContext
 from grillmaster.telop.select import TelopSubtitle, TelopSubtitles
@@ -123,10 +125,14 @@ def make(
 
 
 def burn_in_fake(
-    layout: ProjectLayout, package_root: Path, *, staging: str = STAGING
+    layout: ProjectLayout,
+    package_root: Path,
+    *,
+    staging: str = STAGING,
+    lead_trim: float = PACKAGE_LEAD_TRIM_SECONDS,
 ) -> PackageFfmpeg:
     output = package_root / staging / package.VIDEO_NAME
-    expected = package_output_duration(SOURCE_SECONDS - PACKAGE_LEAD_TRIM_SECONDS)
+    expected = package_output_duration(SOURCE_SECONDS - lead_trim)
     return PackageFfmpeg({layout.video: SOURCE_SECONDS, output: expected})
 
 
@@ -183,6 +189,21 @@ def test_burns_in_and_copies_the_artifacts_first(
     # Plain burn-in: no remix, so the remix-only insert is not copied.
     assert not (package_root / "pools").exists()
     assert fake.cwds[0] == finished.root
+
+
+def test_a_later_part_keeps_its_head(
+    make: MakeContext, finished: ProjectLayout, package_root: Path, state: ProjectState
+):
+    # A section past the source's lead-in, as `--parts` gives part 2 on.
+    state.section = Section(start=1800.0, end=1800.0 + SOURCE_SECONDS)
+    fake = burn_in_fake(finished, package_root, lead_trim=0.0)
+
+    package.STEP.run(make(fake))
+
+    audio = next(argv for argv in encodes(fake) if "-filter_complex" in argv)
+    assert arg_after(audio, "-filter_complex") == package_audio_graph(
+        0.0, SOURCE_SECONDS
+    )
 
 
 @pytest.mark.parametrize(

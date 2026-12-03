@@ -156,14 +156,31 @@ PART_SECONDS = package_output_duration(498.5)
 def test_plan_splits_after_the_lead_trim(project: Path):
     fake = PackageFfmpeg({project / "video.mp4": 1000.0})
 
-    assert plan_remix(fake, video=project / "video.mp4", subtitles=SUBTITLES) == PLAN
+    plan = plan_remix(
+        fake, video=project / "video.mp4", subtitles=SUBTITLES, lead_trim=3.0
+    )
+
+    assert plan == PLAN
+
+
+def test_plan_without_a_lead_trim_starts_at_the_head(project: Path):
+    fake = PackageFfmpeg({project / "video.mp4": 1000.0})
+
+    plan = plan_remix(
+        fake, video=project / "video.mp4", subtitles=SUBTITLES, lead_trim=0.0
+    )
+
+    assert plan.segments[0].start == 0.0
+    assert plan.segments[-1].end == 1000.0
 
 
 def test_plan_refuses_a_video_inside_the_lead_trim(project: Path):
     fake = PackageFfmpeg({project / "video.mp4": 2.0})
 
     with pytest.raises(PackageError):
-        plan_remix(fake, video=project / "video.mp4", subtitles=SUBTITLES)
+        plan_remix(
+            fake, video=project / "video.mp4", subtitles=SUBTITLES, lead_trim=3.0
+        )
 
 
 def test_renders_noise_wrapped_parts_and_reserves_the_noise(

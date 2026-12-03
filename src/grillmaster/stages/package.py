@@ -13,7 +13,8 @@ chat panel to `.work/package/chat.ass`, the translated telops
 present and not `--no-notes`) to
 `.work/package/notes.ass`. A remix comes from
 `--remix [pool]` or a program rule (`remix = true`, using `package.remix_pool`),
-which `--no-remix` overrides; inserts follow `[[package.inserts]]` and the
+which `--no-remix` overrides; either render drops the lead-in
+`package_lead_trim` derives from `ProjectState.section`. Inserts follow `[[package.inserts]]` and the
 program's `inserts`. Pools are checked and the remix segments picked before any
 pool cursor moves; the folder is built under a staging name and replaces the previous deliverable
 only on success; a locked previous deliverable fails before the render
@@ -51,7 +52,7 @@ from grillmaster.package.errors import PackageError
 from grillmaster.package.inserts import Insert, copy_inserts
 from grillmaster.package.pools import MediaPool, require_pools
 from grillmaster.package.remix import plan_remix, render_remix
-from grillmaster.package.render import burn_in
+from grillmaster.package.render import burn_in, package_lead_trim
 from grillmaster.project.naming import package_destination
 from grillmaster.project.state import SourceInfo
 from grillmaster.stages._common import program_rules
@@ -86,6 +87,7 @@ def _run(ctx: StageContext) -> str:
         ctx.state, package_root, reserve=PACKAGE_INNER_PATH_RESERVE
     )
     check_replaceable(destination)
+    lead_trim = package_lead_trim(ctx.state.section.start)
     remix = (
         None
         if pool is None
@@ -95,6 +97,7 @@ def _run(ctx: StageContext) -> str:
                 ctx.ffmpeg,
                 video=layout.video,
                 subtitles=[block.time_range for block in read_srt_file(layout.cht_srt)],
+                lead_trim=lead_trim,
             ),
         )
     )
@@ -137,7 +140,12 @@ def _run(ctx: StageContext) -> str:
         copy_inserts(inserts, package_root=package_root, target_dir=target)
         if remix is None:
             burn_in(
-                ctx.ffmpeg, layout.video, burn, target / VIDEO_NAME, events=ctx.events
+                ctx.ffmpeg,
+                layout.video,
+                burn,
+                target / VIDEO_NAME,
+                lead_trim=lead_trim,
+                events=ctx.events,
             )
         else:
             noise, plan = remix

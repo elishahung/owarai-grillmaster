@@ -31,7 +31,6 @@ from grillmaster.package.render import (
     PACKAGE_ENCODE_ARGS,
     PACKAGE_FRAME_HEIGHT,
     PACKAGE_FRAME_WIDTH,
-    PACKAGE_LEAD_TRIM_SECONDS,
     PACKAGE_OUTPUT_FPS,
     EncodeLanes,
     SubtitledRange,
@@ -79,14 +78,17 @@ class RemixPlan:
 
 
 def plan_remix(
-    runner: FfmpegRunner, *, video: Path, subtitles: Sequence[TimeRange]
+    runner: FfmpegRunner,
+    *,
+    video: Path,
+    subtitles: Sequence[TimeRange],
+    lead_trim: float,
 ) -> RemixPlan:
-    """Split `video` after the lead trim at the `subtitles` cue gaps (the
-    finalized SRT's ranges); raises `PackageError` when it cannot."""
+    """Split `video` after the `lead_trim` seconds (`package_lead_trim`) at
+    the `subtitles` cue gaps (the finalized SRT's ranges); raises
+    `PackageError` when it cannot."""
     duration = probe.duration(runner, video)
-    segments = select_remix_segments(
-        subtitles, duration, start_seconds=PACKAGE_LEAD_TRIM_SECONDS
-    )
+    segments = select_remix_segments(subtitles, duration, start_seconds=lead_trim)
     logger.info(f"Remix {video}: {len(segments)} segment(s) over {duration:.3f}s")
     for index, segment in enumerate(segments, start=1):
         logger.info(

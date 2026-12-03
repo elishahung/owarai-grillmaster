@@ -10,6 +10,7 @@ the program is known (`_common.switch_enabled` / `switch_applies`).
 
 from __future__ import annotations
 
+import shutil
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -39,7 +40,8 @@ applies = switch_applies("telop")
 
 def scan(ctx: StageContext) -> TelopScan:
     """The OCR of every sampled frame: `scan.json` when it exists, else
-    sampled and read now (and written there)."""
+    sampled and read now (and written there). A scan cut short resumes from
+    its saved batches; the whole video is sampled again."""
     layout = ctx.layout
     cached = load_model(layout.telop_scan, TelopScan)
     if cached is not None:
@@ -57,8 +59,12 @@ def scan(ctx: StageContext) -> TelopScan:
             ctx.ffmpeg, video, Path(samples), fps=SAMPLE_FPS, size=SAMPLE_SIZE
         )
         with track(ctx.events, PROGRESS_SCOPE, "Telop OCR", len(frames)) as advance:
-            result = read_frames(engine, frames, advance=advance)
+            result = read_frames(
+                engine, frames, layout.telop_scan_batch, advance=advance
+            )
     write_model(layout.telop_scan, result)
+    if layout.telop_scan_batches.exists():
+        shutil.rmtree(layout.telop_scan_batches)
     return result
 
 

@@ -401,6 +401,16 @@ class ProjectLayout:
         return self.side_dir(SideTaskKey.TELOP_SCAN) / "scan.json"
 
     @property
+    def telop_scan_batches(self) -> Path:
+        """OCR reads saved batch by batch while the scan runs, so a scan cut
+        short resumes; removed once `telop_scan` is written."""
+        return self.side_dir(SideTaskKey.TELOP_SCAN) / "batches"
+
+    def telop_scan_batch(self, index: int) -> Path:
+        """One batch of the telop scan's OCR reads."""
+        return self.telop_scan_batches / f"batch_{index:04d}.json"
+
+    @property
     def telop_cards(self) -> Path:
         """Telop cards after the rule pre-filter, the selector's input."""
         return self.work_dir(StageKey.TELOP) / "cards.json"

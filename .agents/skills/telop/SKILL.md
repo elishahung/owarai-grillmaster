@@ -34,7 +34,12 @@ and, without a flag, stays on while the feature or any program may ask;
    re-OCR): ffmpeg samples the video at `SAMPLE_FPS` (2) at exactly
    1920x1080 into a local temp dir (`media.frames.sample_frames`; a
    gigabyte of stills, and the project may be on the NAS), then
-   `ocr.read_frames`. Boxes are fractions of the frame. Frame `i` shows
+   `ocr.read_frames`, which saves reads every `BATCH_FRAMES` (200) to
+   `telop_scan/batches/` (removed once `scan.json` is written): a scan cut
+   short re-samples the whole video (~7 % of the OCR time, measured
+   2026-12-03) and OCRs only the frames after the saved batches (up to
+   the first missing or unreadable one); no check
+   that the video is unchanged (delete `telop_scan/` for that). Boxes are fractions of the frame. Frame `i` shows
    the video just before `(i + 0.5) / fps` (the fps filter; measured), so a
    card's times are its first and last frames' moments widened by
    `CARD_EDGE_S` (0.1 s) each side (the bare moments cut it short on

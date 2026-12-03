@@ -19,6 +19,10 @@ import importlib
 import importlib.util
 from typing import TYPE_CHECKING, Any
 
+from loguru import logger
+
+from grillmaster.core.json_artifact import load_model, write_model
+from grillmaster.core.models import StrictModel
 from grillmaster.telop.errors import TelopError
 from grillmaster.telop.scan import SAMPLE_FPS, TelopScan, TextRead, char_size
 
@@ -30,6 +34,9 @@ if TYPE_CHECKING:
 
 # Frames are sampled at exactly this size, so boxes divide by it.
 SAMPLE_SIZE = (1920, 1080)
+# Reads are saved every this many frames (about 30 s of OCR), so an
+# interrupted scan loses at most that much.
+BATCH_FRAMES = 200
 _CUDA = "CUDAExecutionProvider"
 # The detector's box reaches past the text it reads, outline and shadow
 # included, the more the bigger the text: by about this share of the
@@ -127,12 +134,44 @@ def gpu_engine() -> OcrEngine:
     return lambda image: _reads(engine(str(image)))
 
 
+class _Batch(StrictModel):
+    """`BATCH_FRAMES` consecutive frames' reads, saved as the scan runs."""
+
+    frames: list[list[TextRead]]
+
+
 def read_frames(
-    engine: OcrEngine, frames: Sequence[Path], *, advance: Callable[[], None]
+    engine: OcrEngine,
+    frames: Sequence[Path],
+    batch_cache: Callable[[int], Path],
+    *,
+    advance: Callable[[float], None],
 ) -> TelopScan:
-    """OCR every frame of a `SAMPLE_FPS` sampling, in order."""
+    """OCR every frame of a `SAMPLE_FPS` sampling, in order.
+
+    Every `BATCH_FRAMES` reads are saved to `batch_cache(n)`, and the batches
+    already saved (a scan cut short), up to the first missing one, stand for
+    the first frames, which are not read again: the sampling is the same
+    every run.
+    """
     reads: list[list[TextRead]] = []
-    for frame in frames:
-        reads.append(engine(frame))
-        advance()
+    # Counted, not derived from the reads: a batch saved under another
+    # `BATCH_FRAMES` keeps its own length.
+    batches = 0
+    while (saved := load_model(batch_cache(batches), _Batch)) is not None:
+        reads.extend(saved.frames)
+        batches += 1
+    if reads:
+        logger.info(f"Telop OCR resumes at frame {len(reads)} of {len(frames)}")
+        advance(len(reads))
+    batch: list[list[TextRead]] = []
+    for frame in frames[len(reads) :]:
+        batch.append(engine(frame))
+        advance(1)
+        if len(batch) == BATCH_FRAMES:
+            write_model(batch_cache(batches), _Batch(frames=batch))
+            reads.extend(batch)
+            batches += 1
+            batch = []
+    reads.extend(batch)
     return TelopScan(fps=SAMPLE_FPS, frames=reads)

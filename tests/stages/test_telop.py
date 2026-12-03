@@ -27,6 +27,8 @@ from grillmaster.telop.select import (
 )
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from tests.fakes import FakeAgentRunner
     from tests.stages.conftest import MakeContext
 
@@ -250,6 +252,32 @@ def test_the_scan_task_reports_the_kept_scan(
     assert complete_side_task(telop_scan.TASK, ctx) == "4 frames"
     assert load_state(project).side_tasks.telop_scan is not None
     assert state.side_tasks.is_done(SideTaskKey.TELOP_SCAN)
+
+
+def test_a_scan_cut_short_resumes_and_drops_its_batches(
+    make_context: MakeContext, project: ProjectLayout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project.telop_scan.unlink()
+    project.video.parent.mkdir(parents=True, exist_ok=True)
+    project.video.touch()
+    caption = [TextRead(box=CAPTION, text=CAPTION_TEXT, score=0.99)]
+    write_model(project.telop_scan_batch(0), ocr._Batch(frames=[caption] * 2))
+    sampled = [project.root / f"{i:05d}.jpg" for i in range(1, 6)]
+    read: list[str] = []
+
+    def engine(frame: Path) -> list[TextRead]:
+        read.append(frame.name)
+        return []
+
+    monkeypatch.setattr(_telop, "gpu_engine", lambda: engine)
+    monkeypatch.setattr(_telop, "sample_frames", lambda *_, **__: sampled)
+
+    scan = _telop.scan(make_context(SideTaskKey.TELOP_SCAN))
+
+    assert read == ["00003.jpg", "00004.jpg", "00005.jpg"]
+    assert scan.frames == [caption, caption, [], [], []]
+    assert read_model(project.telop_scan, TelopScan) == scan
+    assert not project.telop_scan_batches.exists()
 
 
 def test_the_reference_waits_for_the_scan_and_lists_the_offered_cards(

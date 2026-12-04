@@ -45,7 +45,7 @@ own semantic rules and get `ProgramRules.instruction_text(<stage>)` appended.
   first wait for the telop scan, then get its offered cards as a reference
   table in the prompt (`telop_reference.md`: evidence for names and misheard
   lines, a lead not ground truth, never copied into the dialogue). No scan
-  → none (a warning).
+  (failed side task) → the stage fails.
 - **Validation** (failure = repair round): `_shared.check_skeleton` →
   `subtitles.structure.check_aligned` (count, indexes, timecodes, non-empty).
   Glossary also needs `report.md` if the SRT or briefing changed, and a

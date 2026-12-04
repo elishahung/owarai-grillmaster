@@ -31,7 +31,8 @@ and, without a flag, stays on while the feature or any program may ask;
 
 1. **Scan** — side task `telop_scan`, after `combine`
    (`.work/side/telop_scan/scan.json`, fixed-name cache; delete it to
-   re-OCR): ffmpeg samples the video at `SAMPLE_FPS` (2) at exactly
+   re-OCR: the task is done while the file exists, not by its ledger
+   record): ffmpeg samples the video at `SAMPLE_FPS` (2) at exactly
    1920x1080 into a local temp dir (`media.frames.sample_frames`; a
    gigabyte of stills, and the project may be on the NAS), then
    `ocr.read_frames`, which saves reads every `BATCH_FRAMES` (200) to
@@ -50,7 +51,9 @@ and, without a flag, stays on while the feature or any program may ask;
    offered ones as a table (`reference.render_reference`, prompt
    `postprocess/prompts/telop_reference.md`), a repeated text one row
    with all its times. Waiting keeps their input deterministic; no scan
-   (failed task) → no table, a warning.
+   (failed task, or a `--break-after` run, which skips side tasks) fails
+   the reading stage (`TelopError`), never a pass completed without the
+   table.
    Measured on 有吉 (2026-10-27): used as cited evidence by both passes, no
    sign it misled them.
 3. **Select** — stage `telop` (15, after `chat_translate`, so no work dir

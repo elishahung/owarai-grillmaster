@@ -213,7 +213,8 @@ class SideTaskDef[T]:
     known, can still skip it as disabled (per-program switches). `is_done`
     overrides the default completion check
     (`state.side_tasks.is_done(key)`), e.g. date research is moot once the
-    metadata found a date. `on_skip` runs on the pipeline thread whenever
+    metadata found a date, and the telop scan is done while its scan file
+    exists. `on_skip` runs on the pipeline thread whenever
     the task is not started at its start point, with the reason.
     """
 
@@ -226,14 +227,14 @@ class SideTaskDef[T]:
     applies: Callable[[StageContext], bool] | None = None
     record: Callable[[ProjectState, StepOutcome[T]], None] | None = None
     describe: Callable[[T], str | None] = describe
-    is_done: Callable[[ProjectState], bool] | None = None
+    is_done: Callable[[StageContext], bool] | None = None
     on_skip: Callable[[StageContext, SkipReason], None] | None = None
     params: Callable[[AppConfig], dict[str, str]] = no_params
 
-    def done(self, state: ProjectState) -> bool:
+    def done(self, ctx: StageContext) -> bool:
         if self.is_done is not None:
-            return self.is_done(state)
-        return state.side_tasks.is_done(self.key)
+            return self.is_done(ctx)
+        return ctx.state.side_tasks.is_done(self.key)
 
     def store(self, state: ProjectState, outcome: StepOutcome[T]) -> None:
         """Write the record of a finished run (see `record`)."""

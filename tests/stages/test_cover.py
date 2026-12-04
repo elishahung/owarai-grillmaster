@@ -20,7 +20,6 @@ if TYPE_CHECKING:
     from tests.stages.conftest import MakeContext
 
     from grillmaster.project.layout import ProjectLayout
-    from grillmaster.project.state import ProjectState
 
 
 @pytest.fixture
@@ -43,10 +42,10 @@ def test_starts_after_the_download_that_fetches_the_poster() -> None:
 def test_draws_the_root_cover_in_its_side_directory(
     make_context: MakeContext,
     layout: ProjectLayout,
-    state: ProjectState,
     agents: FakeAgentRunner,
 ) -> None:
-    summary = complete_side_task(TASK, make_context(SideTaskKey.COVER))
+    ctx = make_context(SideTaskKey.COVER)
+    summary = complete_side_task(TASK, ctx)
 
     assert summary == "cover.png"
     assert layout.cover.read_bytes() == b"png"
@@ -58,7 +57,7 @@ def test_draws_the_root_cover_in_its_side_directory(
     record = load_state(layout).side_tasks.cover
     assert record is not None
     assert record.elapsed_s == 1.0
-    assert TASK.done(state)
+    assert TASK.done(ctx)
 
 
 @pytest.mark.usefixtures("poster")

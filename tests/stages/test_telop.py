@@ -295,10 +295,29 @@ def test_the_reference_waits_for_the_scan_and_lists_the_offered_cards(
     assert reference == f"seconds\ttext\n0.1-1.9\t{CAPTION_TEXT}"
 
 
-def test_a_missing_scan_leaves_no_reference(
+def test_a_missing_scan_fails_the_reader(
     make_context: MakeContext, project: ProjectLayout, state: ProjectState
 ) -> None:
     project.telop_scan.unlink()
     state.source = SourceInfo(series="かまいたちの掟")
+    ctx = make_context(StageKey.PROOFREAD)
 
-    assert _telop.reference(make_context(StageKey.PROOFREAD)) is None
+    with pytest.raises(TelopError, match="telop_scan side task failed"):
+        _telop.reference(ctx)
+
+    ctx.options = RunOptions(source=state.source_id, break_after=StageKey.PROOFREAD)
+    with pytest.raises(TelopError, match="does not run in a --break-after run"):
+        _telop.reference(ctx)
+
+
+def test_the_scan_task_is_done_while_its_scan_exists(
+    make_context: MakeContext, project: ProjectLayout, state: ProjectState
+) -> None:
+    ctx = make_context(SideTaskKey.TELOP_SCAN)
+    complete_side_task(telop_scan.TASK, ctx)
+    assert telop_scan.TASK.done(ctx)
+
+    project.telop_scan.unlink()
+
+    assert state.side_tasks.is_done(SideTaskKey.TELOP_SCAN)
+    assert not telop_scan.TASK.done(ctx)

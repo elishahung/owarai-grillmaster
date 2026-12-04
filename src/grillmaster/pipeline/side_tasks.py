@@ -135,7 +135,7 @@ class SideTaskManager:
         if self._disabled(task, ctx):
             self._skip(task, ctx, SkipReason.DISABLED)
             return
-        if task.done(ctx.state):
+        if task.done(ctx):
             self._skip(task, ctx, SkipReason.ALREADY_COMPLETE)
             return
         # A fresh copy per task: one Context cannot be entered by two threads.

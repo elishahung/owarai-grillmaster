@@ -59,15 +59,18 @@ def test_starts_after_the_metadata_stage() -> None:
     assert TASK.start_after is StageKey.METADATA
 
 
-def test_moot_once_dated_or_researched(state: ProjectState) -> None:
-    assert not TASK.done(state)
+def test_moot_once_dated_or_researched(
+    make_context: MakeContext, state: ProjectState
+) -> None:
+    ctx = make_context(SideTaskKey.DATE_RESEARCH)
+    assert not TASK.done(ctx)
     state.broadcast_date = date(2026, 2, 4)
-    assert TASK.done(state)
+    assert TASK.done(ctx)
     state.broadcast_date = None
     state.side_tasks.date_research = DateResearchRecord(
         completed_at=now(), elapsed_s=1.0, verdict="unknown"
     )
-    assert TASK.done(state)
+    assert TASK.done(ctx)
 
 
 def test_the_platform_date_wins_over_the_researched_one(state: ProjectState) -> None:

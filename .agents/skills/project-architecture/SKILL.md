@@ -97,7 +97,8 @@ stages and delivery.
   uncut `video.mp4` back to `full.mp4`).
 - `SideTaskDef[T](key, start_after, run, enabled, applies, record, describe,
   is_done, on_skip, …)`: `run` returns a payload; the manager writes the record
-  (default `TaskRecord`) under the state lock. `applies(ctx)` skips it as
+  (default `TaskRecord`) under the state lock. `is_done(ctx)` overrides the
+  ledger check (telop scan: its file exists). `applies(ctx)` skips it as
   disabled per project (reported after `metadata`; `on_skip` still runs at
   the start point).
 - `DeliveryStepDef(key, run, workdir, outputs, enabled, preflight, …)`: no ledger,
@@ -154,7 +155,8 @@ retries only `deliver_project`.
 **Side tasks (`pipeline/side_tasks.py`):** start on a daemon thread with a
 copied contextvars context when the loop passes `start_after`; never fail the
 run (a stage that needs the output waits via `StageContext.side_tasks` and
-redoes or skips the work itself); always joined in the manager's `__exit__` — also when a stage failed,
+redoes the work, goes without it, or fails, its own choice: the telop
+reference fails); always joined in the manager's `__exit__` — also when a stage failed,
 because the agent cost is already paid (an interrupt waits only
 `INTERRUPT_WAIT_S`). While they still run, a failed stage is offered again
 (`StageRetryOffered`) through `core.stage_retry.StageRetry`: `cli.live.run_live`

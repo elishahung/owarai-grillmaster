@@ -1,8 +1,10 @@
 """Telop scan side task: once `video.mp4` exists, OCR its on-screen text
 on the GPU into `.work/side/telop_scan/scan.json` (fixed-name cache; delete
-it to re-OCR), beside the stages. The glossary check and proofread wait for
-it and read the cards as a reference; the telop stage selects from it (and
-runs the scan itself when this task did not finish)."""
+it to re-OCR), beside the stages. It is done while that file exists, so a
+deleted scan runs again in the next complete run whatever the ledger says.
+The glossary check and proofread wait for it and read the cards as a
+reference (failing without them); the telop stage selects from it (and runs
+the scan itself when this task did not finish)."""
 
 from __future__ import annotations
 
@@ -19,6 +21,10 @@ if TYPE_CHECKING:
 
 def _run(ctx: StageContext) -> int:
     return len(_telop.scan(ctx).frames)
+
+
+def _is_done(ctx: StageContext) -> bool:
+    return ctx.layout.telop_scan.exists()
 
 
 def _describe(frames: int) -> str:
@@ -38,5 +44,6 @@ TASK: SideTaskDef[int] = SideTaskDef(
     enabled=_telop.enabled,
     applies=_telop.applies,
     describe=_describe,
+    is_done=_is_done,
     params=_params,
 )

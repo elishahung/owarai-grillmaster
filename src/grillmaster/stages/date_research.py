@@ -97,7 +97,8 @@ def _describe(verdict: _Verdict) -> str:
     return f"{result.broadcast_date:%Y-%m-%d} ({result.trust} trust)"
 
 
-def _is_done(state: ProjectState) -> bool:
+def _is_done(ctx: StageContext) -> bool:
+    state = ctx.state
     return (
         state.effective_broadcast_date is not None
         or state.side_tasks.date_research is not None
@@ -112,7 +113,7 @@ def _applies(ctx: StageContext) -> bool:
 
 def _on_skip(ctx: StageContext, reason: SkipReason) -> None:
     # Disabled and breakpoint skips come before the completion check.
-    if reason is SkipReason.ALREADY_COMPLETE or _is_done(ctx.state):
+    if reason is SkipReason.ALREADY_COMPLETE or _is_done(ctx):
         return
     cached = load_cached_result(ctx.layout.date_research_result)
     if cached is not None:

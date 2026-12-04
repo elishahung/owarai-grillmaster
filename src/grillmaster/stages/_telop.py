@@ -24,6 +24,7 @@ from grillmaster.events.progress import track
 from grillmaster.media.frames import sample_frames
 from grillmaster.stages._common import switch_applies, switch_enabled
 from grillmaster.stages.base import require
+from grillmaster.telop.errors import TelopError
 from grillmaster.telop.ocr import SAMPLE_SIZE, gpu_engine, read_frames
 from grillmaster.telop.reference import render_reference
 from grillmaster.telop.scan import SAMPLE_FPS, TelopCards, TelopScan, build_cards
@@ -70,14 +71,22 @@ def scan(ctx: StageContext) -> TelopScan:
 
 def reference(ctx: StageContext) -> str | None:
     """The on-screen text table for a pass over the dialogue subtitles, once
-    the scan side task has finished; `None` when the project has no telops
-    or no scan (a failed scan is the telop stage's to retry)."""
+    the scan side task has finished; `None` when the project has no telops.
+    A project with telops and no scan fails here: going on without the table
+    would complete the pass on a different input."""
     if not applies(ctx):
         return None
     cards = kept_cards(ctx)
     if cards is None:
-        logger.warning(f"No telop scan at {ctx.layout.telop_scan}; going without it")
-        return None
+        why = (
+            "failed (its error is logged above)"
+            if ctx.options.complete_run
+            else "does not run in a --break-after run (run without it, or --no-telop)"
+        )
+        raise TelopError(
+            f"No telop scan at {ctx.layout.telop_scan}: "
+            f"the {SideTaskKey.TELOP_SCAN} side task {why}"
+        )
     return render_reference(cards.offered)
 
 

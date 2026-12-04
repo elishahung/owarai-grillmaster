@@ -8,6 +8,8 @@ failures first instead of re-running a whole comparison:
 - **2026-10-10:** Grok Voice Transcribe 2.0 was rejected for dropping speech.
 - **2026-11-09:** MAI-Transcribe-2 passed and replaced Scribe.
 - **2026-11-11:** Scribe v3 was rejected for `watch_clip` (degenerate output).
+- **2026-12-04:** MAI-Transcribe-2.5 was rejected: it drops more speech and
+  follows the phrase list less.
 
 ## Candidates and outcome
 
@@ -17,6 +19,7 @@ failures first instead of re-running a whole comparison:
 | ElevenLabs Scribe v3 | $0.20/h, keyterms +$0.05/h | rejected 2026-11-11: replaced minutes of noisy speech with junk |
 | xAI Grok Voice Transcribe 2.0 | $0.10/h, keyterms/diarization included | rejected: drops speech |
 | Microsoft MAI-Transcribe-2 (Azure Speech) | $0.10/h promo until 2026-12-31 | the ASR since 2026-11-09 |
+| Microsoft MAI-Transcribe-2.5 (Azure Speech, preview) | $0.10/h | rejected 2026-12-04: more dropped lines, weaker phrase list |
 
 An earlier round had already ranked Scribe v2 above Doubao, Fun-ASR,
 Chirp 3, GPT-4o-transcribe and self-hosted Qwen3-ASR. 104 archived
@@ -301,6 +304,28 @@ $0.167, 68 s. Baseline: the archived Scribe v2 `asr.json`.
 - `clip_phrases` parses the response unchanged (same keys plus `logprob`).
 
 Kept on v2: a clip that hits such a segment would hand the proofread junk.
+
+## Round 4 (2026-12-04): MAI-Transcribe-2.5
+
+The request was the same, with only `enhancedMode.model` changed. The two
+models ran on the same FLAC of two episodes, p385 and 有吉クイズ BBQ, 76 min
+in total. Eleven disputed 15 s windows were transcribed blind by
+`agy/gemini-4-neon-high`. Details are in
+[the report](../../../../docs/reports/2026-12-04_mai25-paddleocr-vl18.md).
+
+- **Same:** response shape (`asr/mai.py` reads it unchanged), timing, and
+  speed. Neither model had stretched words or collapsed stacks.
+- **Worse in 2.5:**
+  - 6–10 % fewer characters.
+  - More whole lines dropped, confirmed by listening.
+  - Weaker phrase list: サツマカワ went from 5 hits to 0, written 薩摩川
+    instead.
+  - Mean blind similarity 0.76 against MAI-2's 0.79.
+- **Better in 2.5:** some single words (油, 山添).
+
+The archived p385 and BBQ `asr.json` are Scribe responses, not MAI. A
+baseline must be checked for its shape (`read_response`) before any paid
+run.
 
 ## Re-evaluating a new candidate
 

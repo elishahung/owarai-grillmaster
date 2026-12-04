@@ -274,6 +274,14 @@ whole-episode OCR ≤ half the runtime, i.e. ≥ 4 frames/s at 2 fps):
 | v5 det + PaddleOCR-VL-1.6 rec | 1.9 % | 0 | 1.8 | best overall, too slow per frame |
 | Surya / EasyOCR / manga-ocr | ≥ 13 % | | | rejected |
 
+PaddleOCR-VL-1.8 was checked on 2026-12-04 as the recognizer behind the v5
+det. It ran on 67 new hand-checked card lines, through transformers, with the
+recognizer timed alone. It reads best, at 1.4 % CER against v6 medium's 4.8 %
+and VL-1.6's 11.5 % in the same harness. It runs at only about 1 frame/s,
+loops on noise boxes, and emits `<ruby>` tags. It is too slow per frame.
+Re-reading one crop per card line is untested
+([report](../../../docs/reports/2026-12-04_mai25-paddleocr-vl18.md)).
+
 Whole-frame OCR-VLMs (PaddleOCR-VL, HunyuanOCR, DeepSeek-OCR-2) run at
 0.3–0.8 fps; general VLMs (Qwen-VL) are out by the owner's choice (VRAM,
 time). Measured on two 24-min episodes read from the NAS: ~10 min scan

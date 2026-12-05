@@ -73,6 +73,8 @@ MAX_ORPHAN_TAIL_CHARS = 8
 MIN_SEGMENT_DURATION_S = 0.35
 DRAG_FILLER_MIN_DURATION_S = 0.6
 DIALOGUE_PREFIX = "-"
+# `〜は、`: the topic held before a reveal (`_ends_with_topic_pause`).
+_TOPIC_PAUSE_ENDS = tuple(f"は{mark}" for mark in JAPANESE_SOFT_PUNCTUATION)
 
 # Wrap scoring: a line this short (or shorter) after a break is penalized.
 _VERY_SHORT_WRAP_LINE = 3
@@ -239,10 +241,12 @@ def _should_start_new_utterance(
     previous = current[-1]
     if token.speaker_id != previous.speaker_id:
         return True
-    unsafe_start = _is_unsafe_segment_start(token.text)
+    silence = token.start - previous.end > options.segment_on_silence_longer_than_s
+    if silence and _ends_with_topic_pause(joined) and not _is_bound_start(token.text):
+        return True
     if (
-        token.start - previous.end > options.segment_on_silence_longer_than_s
-        and not unsafe_start
+        silence
+        and not _is_unsafe_segment_start(token.text)
         and not _is_short_soft_fragment(current)
         and not _would_create_short_orphan_tail(tokens, token_index)
         and not _is_dragged_single_kana(current)
@@ -315,6 +319,28 @@ def _is_short_soft_fragment(tokens: list[WordToken]) -> bool:
         return False
     text = _join_token_texts(tokens)
     return len(text) <= MAX_ORPHAN_TAIL_CHARS
+
+
+def _ends_with_topic_pause(joined: str) -> bool:
+    """`joined` ends with the topic particle は and a soft mark (`2位は、`).
+
+    A held pause after `〜は、` is the variety-show reveal (`優勝は、…
+    エルフ`, `正解は、…ボス`, `続いては、…一回戦第三試合`): its setup
+    and its answer are both short, so the short-fragment and orphan-tail
+    guards would keep them in one block and the subtitle would show the
+    answer before it is said. After `は、` the silence split wins over those
+    guards and over the particle-start one (with one token per character it
+    also stops `や|っほい` and `も|う`; nothing after `、` hangs on a word
+    before it). It relies on the ASR writing `、` at the held breath, which
+    MAI-Transcribe-2 does; Scribe left that pause unmarked, so with it the
+    rule rarely fires. Measured in
+    `docs/reports/2026-12-06_reveal-pause-split.md`. A lone `は、` or a
+    laugh (`ははは、`) has no topic before it and does not count."""
+    text = joined.rstrip()
+    if not text.endswith(_TOPIC_PAUSE_ENDS):
+        return False
+    topic = text[:-2].rstrip("は ")
+    return bool(topic) and topic[-1] not in NO_SPACE_BEFORE
 
 
 def _is_dragged_single_kana(current: list[WordToken]) -> bool:
@@ -814,13 +840,16 @@ def _normalize_spacing(text: str) -> str:
 
 
 def _is_unsafe_segment_start(text: str) -> bool:
+    return _is_bound_start(text) or text.strip() in JAPANESE_UNSAFE_SEGMENT_STARTS
+
+
+def _is_bound_start(text: str) -> bool:
+    """`text` cannot open a segment at all: empty, a mark or a bound kana."""
     stripped = text.strip()
-    if not stripped:
-        return True
     return (
-        stripped[0] in NO_SPACE_BEFORE
+        not stripped
+        or stripped[0] in NO_SPACE_BEFORE
         or stripped[0] in JAPANESE_BOUND_KANA
-        or stripped in JAPANESE_UNSAFE_SEGMENT_STARTS
     )
 
 

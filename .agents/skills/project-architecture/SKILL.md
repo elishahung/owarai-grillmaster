@@ -335,7 +335,10 @@ from the player's requests (`performance` entries), `yt-dlp` it with `Origin`/`R
   are intentional, not settings; a block never starts later than its
   speech, an overlap shortens the earlier block, and a block the next one
   would cut to a flash (< 0.35 s) takes it in one line past the cap, which
-  refine and finalize's `_fold_turns` fold back to two Chinese lines); `scribe.py` (Scribe v2) only hears
+  refine and finalize's `_fold_turns` fold back to two Chinese lines; a
+  silence after `〜は、` always splits, so a reveal's answer gets its own
+  block — it relies on MAI writing `、` at the held pause, re-measure on an
+  ASR change: `docs/reports/2026-12-06_reveal-pause-split.md`); `scribe.py` (Scribe v2) only hears
   `watch_clip` spans. Evaluation and how to check a new candidate:
   `references/asr-provider-evaluation.md`.
   `glossary/`: the fixed glossary, a required runtime input of pre-pass,

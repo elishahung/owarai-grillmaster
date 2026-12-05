@@ -758,6 +758,75 @@ def test_silence_does_not_orphan_short_hard_punct_tail():
     assert "\n歳。\n" not in srt.rstrip("\n") + "\n"
 
 
+@pytest.mark.parametrize(
+    ("setup", "answer"),
+    [
+        # Both halves are short: the orphan and short-fragment guards
+        # would keep them together and show the answer before it is said.
+        ("2位は、", "リリーさんです。"),
+        # One token per character: 「や」 looks like a particle start.
+        ("優勝は、", "やっほい。"),
+    ],
+)
+def test_silence_after_topic_comma_splits_a_short_reveal(setup: str, answer: str):
+    payload = {
+        "words": [
+            *chars(setup, 0.0, "speaker_0"),
+            *chars(answer, len(setup) * 0.1 + 2.5, "speaker_0"),
+        ]
+    }
+
+    srt = render(payload)
+
+    assert f"\n{setup}\n" in srt
+    assert f"\n{answer}\n" in srt
+
+
+@pytest.mark.parametrize(
+    ("first", "rest", "joined"),
+    [
+        # A lone interjection or a laugh has no topic: it is no reveal.
+        ("は、", "はあ、出たー！", "は、はあ、出たー！"),
+        ("ははは、", "すごい。", "ははは、すごい。"),
+        # A long vowel mark cannot open a block.
+        ("優勝は、", "ーい。", "優勝は、ーい。"),
+    ],
+)
+def test_silence_after_topic_comma_needs_a_topic_and_an_open_start(
+    first: str, rest: str, joined: str
+):
+    payload = {
+        "words": [
+            *chars(first, 0.0, "speaker_0"),
+            *chars(rest, len(first) * 0.1 + 1.0, "speaker_0"),
+        ]
+    }
+
+    assert joined in render(payload)
+
+
+def test_short_pause_after_topic_comma_keeps_the_reveal_together():
+    payload = {
+        "words": [
+            *chars("正解は、", 0.0, "speaker_0"),
+            *chars("ボス。", 0.9, "speaker_0"),
+        ]
+    }
+
+    assert "正解は、ボス。" in render(payload)
+
+
+def test_silence_without_topic_comma_still_keeps_a_short_tail():
+    payload = {
+        "words": [
+            *chars("1位はまず、", 0.0, "speaker_0"),
+            *chars("玉家さんです。", 2.0, "speaker_0"),
+        ]
+    }
+
+    assert "1位はまず、玉家さんです。" in render(payload)
+
+
 def test_silence_does_not_orphan_drawn_out_filler_before_short_tail():
     # Speaker holds 'さ' for 1.4s, pauses 1s, then says 'あ赤ちゃん。'.
     # The upcoming "あ赤ちゃん。" is a short hard-punct tail, so the

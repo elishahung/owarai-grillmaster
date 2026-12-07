@@ -32,7 +32,7 @@ tui | pipeline
 stages
 translate | postprocess | extras | package
 notes
-live_chat | agent_tools | telop
+live_chat | agent_tools | telop | reveals
 sources | asr | subtitles
 agents
 project | config
@@ -64,13 +64,14 @@ members is a layout change. `pipeline/registry.py` holds the only lists:
 | 4 | `chat_fetch` | `--chat` only (see live-chat) |
 | 5 | `audio` | `.work/05_audio/audio.ogg` |
 | 6 | `asr` | `.work/06_asr/asr.json` (MAI-Transcribe-2's raw response; its FLAC upload is made and deleted beside it); adds `asr_cost_usd` (an existing `asr.json` costs nothing; a kept pre-MAI Scribe response fails the stage and the transcript, `grill reset <id> --from asr` redoes it); a response with 100+ words stacked on one timestamp (`asr/timing.py`), cached or not, is deleted and fails the stage, so the next run requests a new one |
-| 7 | `transcript` | `.subs/ja.srt` + `ja.voiced.srt` (same blocks, diarized `[V<n>] ` tags for the agents) |
-| 8–11 | `prepass`, `chunks`, `refine`, `glossary` | work dirs only (translate-pipeline, postprocess-and-packaging) |
-| 12 | `proofread` | `--proofread` / `[features] proofread` only: work dir only; adds `watch_clip_cost_usd` (postprocess-and-packaging) |
-| 13 | `finalize` | `video.cht.srt` (root, `video.mp4`'s stem: players auto-load it; under `.subs/` they did not) |
-| 14 | `chat_translate` | `--chat` only: `.subs/chat.cht.json` |
-| 15 | `telop` | telops on only (`applies` per program): `.subs/telop.cht.json` (see telop) |
-| 16 | `notes` | notes on only (`applies` per program): `.subs/notes.cht.json` (see notes) |
+| 7 | `reveals` | `[features] reveals` only: `.work/07_reveals/reveals.json`, the postprocess agent's cuts (see `asr/` below) |
+| 8 | `transcript` | `.subs/ja.srt` + `ja.voiced.srt` (same blocks, diarized `[V<n>] ` tags for the agents), a block opened at each reveal cut |
+| 9–12 | `prepass`, `chunks`, `refine`, `glossary` | work dirs only (translate-pipeline, postprocess-and-packaging) |
+| 13 | `proofread` | `--proofread` / `[features] proofread` only: work dir only; adds `watch_clip_cost_usd` (postprocess-and-packaging) |
+| 14 | `finalize` | `video.cht.srt` (root, `video.mp4`'s stem: players auto-load it; under `.subs/` they did not) |
+| 15 | `chat_translate` | `--chat` only: `.subs/chat.cht.json` |
+| 16 | `telop` | telops on only (`applies` per program): `.subs/telop.cht.json` (see telop) |
+| 17 | `notes` | notes on only (`applies` per program): `.subs/notes.cht.json` (see notes) |
 
 Side tasks: `cover` (after `download`), `date_research` (after `metadata`;
 notes waits for it), `telop_scan` (after `combine`; glossary, proofread,
@@ -266,7 +267,7 @@ from the player's requests (`performance` entries), `yt-dlp` it with `Origin`/`R
   `$GRILL_HOME/grill.toml`; its directory is the root for `projects/`, `.env`
   and relative paths. `AppConfig` (`model.py`) forbids unknown keys
   everywhere. Sections: `paths`, `agents` (+ `roles`: prepass, chunk,
-  postprocess, editor→postprocess (proofread + notes), utility, image), `asr`, `watch_clip`, `translate`, `features`,
+  postprocess (also reveals), editor→postprocess (proofread + notes), utility, image), `asr`, `watch_clip`, `translate`, `features`,
   `package` (+ `inserts`), `programs.{series,channel}`.
 - Only `cli/`, `pipeline/` and `stages/` see the whole `AppConfig`; stages
   pass domain code only the sections or values it needs. No global settings object.
@@ -338,8 +339,16 @@ from the player's requests (`performance` entries), `yt-dlp` it with `Origin`/`R
   refine and finalize's `_fold_turns` fold back to two Chinese lines; a
   silence after `〜は、` always splits, so a reveal's answer gets its own
   block — it relies on MAI writing `、` at the held pause, re-measure on an
-  ASR change: `docs/reports/2026-12-06_reveal-pause-split.md`); `scribe.py` (Scribe v2) only hears
-  `watch_clip` spans. Evaluation and how to check a new candidate:
+  ASR change: `docs/reports/2026-12-06_reveal-pause-split.md`; a cut, a
+  token start from `reveals.json`, opens a block: nothing before it joins,
+  what follows joins as usual); `scribe.py` (Scribe v2) only hears
+  `watch_clip` spans.
+  `reveals/` (`stages/reveals.py`): the postprocess agent reads the draft
+  blocks (built without cuts, pauses marked) with `get_frames` and quotes
+  where a result, decision or story payoff begins; Python anchors each
+  quote to the token `cut_token` opens at and keeps cuts at least
+  `MIN_LEAD_S` (0.8 s) after their block opens (draft start or the cut
+  before it) (`docs/reports/2026-12-08_reveal-cuts.md`). Evaluation and how to check a new candidate:
   `references/asr-provider-evaluation.md`.
   `glossary/`: the fixed glossary, a required runtime input of pre-pass,
   glossary check and finalize.

@@ -24,11 +24,11 @@ def test_rewritten_candidate_is_valid(
     checker: SrtChecker, tmp_path: Path, reference_blocks: list[SrtBlock]
 ):
     write_srt_file(
-        tmp_path / "work" / "10_refine" / "refined.srt",
+        tmp_path / "work" / "11_refine" / "refined.srt",
         [replace(block, text="改寫") for block in reference_blocks],
     )
     assert (
-        checker.check_srt(str(tmp_path / "work" / "10_refine" / "refined.srt")) == VALID
+        checker.check_srt(str(tmp_path / "work" / "11_refine" / "refined.srt")) == VALID
     )
 
 

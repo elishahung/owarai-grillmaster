@@ -95,12 +95,12 @@ def test_suspect_list_rendering():
 
 @pytest.fixture
 def inputs(tmp_path: Path) -> GlossaryInputs:
-    stage = tmp_path / "work" / "11_glossary"
+    stage = tmp_path / "work" / "12_glossary"
     stage.mkdir(parents=True)
-    refined = tmp_path / "work" / "10_refine" / "refined.srt"
+    refined = tmp_path / "work" / "11_refine" / "refined.srt"
     refined.parent.mkdir(parents=True)
     refined.write_text(HAN_ONLY_SRT, encoding="utf-8")
-    briefing = tmp_path / "work" / "08_prepass" / "briefing.json"
+    briefing = tmp_path / "work" / "09_prepass" / "briefing.json"
     write_model(briefing, BRIEFING)
     return GlossaryInputs(
         refined_srt=refined,
@@ -122,7 +122,7 @@ def inputs(tmp_path: Path) -> GlossaryInputs:
 def tools(inputs: GlossaryInputs, tmp_path: Path) -> ToolSession:
     return ToolSession(
         project_root=tmp_path,
-        frames=frames_tool(tmp_path, tmp_path / "work" / "11_glossary" / "frames"),
+        frames=frames_tool(tmp_path, tmp_path / "work" / "12_glossary" / "frames"),
         check_srt=SrtCheckTool(reference_srt=inputs.refined_srt),
         watch_clip=None,
     )

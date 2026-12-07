@@ -18,6 +18,7 @@ class StageKey(StrEnum):
     CHAT_FETCH = "chat_fetch"
     AUDIO = "audio"
     ASR = "asr"
+    REVEALS = "reveals"
     TRANSCRIPT = "transcript"
     PREPASS = "prepass"
     CHUNKS = "chunks"

@@ -10,7 +10,7 @@ layers =
     (grillmaster.stages)
     (grillmaster.translate) | (grillmaster.postprocess) | (grillmaster.extras) | (grillmaster.package)
     (grillmaster.notes)
-    (grillmaster.live_chat) | (grillmaster.agent_tools) | (grillmaster.telop)
+    (grillmaster.live_chat) | (grillmaster.agent_tools) | (grillmaster.telop) | (grillmaster.reveals)
     (grillmaster.sources) | (grillmaster.asr) | (grillmaster.subtitles)
     (grillmaster.agents)
     (grillmaster.project) | (grillmaster.config)
@@ -32,6 +32,7 @@ source_modules =
     grillmaster.live_chat
     grillmaster.telop
     grillmaster.notes
+    grillmaster.reveals
     grillmaster.asr
     grillmaster.sources
     grillmaster.translate
@@ -73,6 +74,7 @@ forbidden_modules =
     grillmaster.live_chat
     grillmaster.telop
     grillmaster.notes
+    grillmaster.reveals
     grillmaster.agent_tools
     grillmaster.sources
     grillmaster.asr

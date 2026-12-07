@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 def _frames(root: Path, **overrides: Any) -> FramesTool:
     fields: dict[str, Any] = {
         "video": root / "video.mp4",
-        "frames_dir": root / "work" / "10_refine" / "frames",
+        "frames_dir": root / "work" / "11_refine" / "frames",
         "window": (0.0, None),
         "max_side": 768,
     }
@@ -34,7 +34,7 @@ def _session(root: Path, *, frames: bool = True, check_srt: bool = True) -> Tool
         project_root=root,
         frames=_frames(root) if frames else None,
         check_srt=(
-            SrtCheckTool(reference_srt=root / "work" / "09_chunks" / "merged.srt")
+            SrtCheckTool(reference_srt=root / "work" / "10_chunks" / "merged.srt")
             if check_srt
             else None
         ),
@@ -129,7 +129,7 @@ def test_invalid_frames_config_is_rejected(
 def _watch_clip(root: Path, **overrides: Any) -> WatchClipTool:
     fields: dict[str, Any] = {
         "video": root / "video.mp4",
-        "clips_dir": root / "work" / "12_proofread" / "watch_clip",
+        "clips_dir": root / "work" / "13_proofread" / "watch_clip",
         "model": "muse-spark-1.3-contributor",
         "effort": "high",
         "speech": True,

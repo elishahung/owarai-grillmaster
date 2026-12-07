@@ -26,9 +26,9 @@ which holds only work in progress.
   (token counts), `params.model` (`backend/model/effort`). Also
   `asr_cost_usd`, `watch_clip_cost_usd`, `section`, `parent`.
 - `.work/NN_<key>/…/session/result.json`: per-call backend, model, effort,
-  timing and usage (one per chunk under `09_chunks/<range>/`).
-- Stage outputs for content comparisons, e.g. `09_chunks/merged.srt` against
-  `10_refine/refined.srt`.
+  timing and usage (one per chunk under `10_chunks/<range>/`).
+- Stage outputs for content comparisons, e.g. `10_chunks/merged.srt` against
+  `11_refine/refined.srt`.
 - Episode length: ffprobe the archived video; there is no duration field.
 
 Write throwaway analysis scripts in the session scratchpad, not the repo, and

@@ -35,7 +35,7 @@ def frames_config(tmp_path: Path) -> FramesTool:
     """Frames start at 10s and run to the end of the video."""
     return FramesTool(
         video=tmp_path / "video.mp4",
-        frames_dir=tmp_path / "work" / "10_refine" / "frames",
+        frames_dir=tmp_path / "work" / "11_refine" / "frames",
         window=(10.0, None),
         max_side=768,
     )
@@ -44,7 +44,7 @@ def frames_config(tmp_path: Path) -> FramesTool:
 @pytest.fixture
 def srt_config(tmp_path: Path, reference_blocks: list[SrtBlock]) -> SrtCheckTool:
     """The reference has three blocks."""
-    reference = tmp_path / "work" / "09_chunks" / "merged.srt"
+    reference = tmp_path / "work" / "10_chunks" / "merged.srt"
     write_srt_file(reference, reference_blocks)
     return SrtCheckTool(reference_srt=reference)
 

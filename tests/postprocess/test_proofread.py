@@ -105,13 +105,13 @@ def answer(
 @pytest.fixture
 def inputs(tmp_path: Path) -> ProofreadInputs:
     work = tmp_path / "work"
-    stage = work / "12_proofread"
+    stage = work / "13_proofread"
     stage.mkdir(parents=True)
     paths = {
         "ja": tmp_path / "subs" / "ja.voiced.srt",
-        "merged": work / "09_chunks" / "merged.srt",
-        "refined": work / "10_refine" / "refined.srt",
-        "checked": work / "11_glossary" / "checked.srt",
+        "merged": work / "10_chunks" / "merged.srt",
+        "refined": work / "11_refine" / "refined.srt",
+        "checked": work / "12_glossary" / "checked.srt",
     }
     for key, texts in (
         ("ja", JA),
@@ -120,7 +120,7 @@ def inputs(tmp_path: Path) -> ProofreadInputs:
         ("checked", CHECKED),
     ):
         write_srt_file(paths[key], blocks(texts))
-    briefing = work / "08_prepass" / "briefing.json"
+    briefing = work / "09_prepass" / "briefing.json"
     write_model(briefing, BRIEFING)
     return ProofreadInputs(
         checked_srt=paths["checked"],
@@ -129,9 +129,9 @@ def inputs(tmp_path: Path) -> ProofreadInputs:
         ja_voiced_srt=paths["ja"],
         official_srt=None,
         briefing=briefing,
-        refine_report=work / "10_refine" / "report.md",
-        glossary_report=work / "11_glossary" / "report.md",
-        frames_dirs=(work / "08_prepass" / "frames",),
+        refine_report=work / "11_refine" / "report.md",
+        glossary_report=work / "12_glossary" / "report.md",
+        frames_dirs=(work / "09_prepass" / "frames",),
         seams=(3,),
         fixed_glossary=FixedGlossary(),
         fixed_glossary_path=FIXED_GLOSSARY_PATH,

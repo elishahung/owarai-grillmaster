@@ -88,7 +88,7 @@ def config(tmp_path: Path) -> WatchClipTool:
     """Spans of up to 60 s anywhere in the 100 s video."""
     return WatchClipTool(
         video=tmp_path / "video.mp4",
-        clips_dir=tmp_path / "work" / "12_proofread" / "watch_clip",
+        clips_dir=tmp_path / "work" / "13_proofread" / "watch_clip",
         model="muse-spark-1.3-contributor",
         effort="high",
         speech=True,

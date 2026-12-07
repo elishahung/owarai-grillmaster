@@ -25,16 +25,16 @@ REFERENCE = make_blocks(3)
 
 @pytest.fixture
 def inputs(tmp_path: Path) -> RefineInputs:
-    stage = tmp_path / "work" / "10_refine"
+    stage = tmp_path / "work" / "11_refine"
     stage.mkdir(parents=True)
-    translated = tmp_path / "work" / "09_chunks" / "merged.srt"
+    translated = tmp_path / "work" / "10_chunks" / "merged.srt"
     write_srt_file(translated, REFERENCE)
     return RefineInputs(
         translated_srt=translated,
         ja_voiced_srt=tmp_path / "subs" / "ja.voiced.srt",
-        briefing=tmp_path / "work" / "08_prepass" / "briefing.json",
-        prepass_frames_dir=tmp_path / "work" / "08_prepass" / "frames",
-        chunks_dir=tmp_path / "work" / "09_chunks",
+        briefing=tmp_path / "work" / "09_prepass" / "briefing.json",
+        prepass_frames_dir=tmp_path / "work" / "09_prepass" / "frames",
+        chunks_dir=tmp_path / "work" / "10_chunks",
         workdir=stage,
         output_srt=stage / "refined.srt",
         report=stage / "report.md",
@@ -45,7 +45,7 @@ def inputs(tmp_path: Path) -> RefineInputs:
 def tools(inputs: RefineInputs, tmp_path: Path) -> ToolSession:
     return ToolSession(
         project_root=tmp_path,
-        frames=frames_tool(tmp_path, tmp_path / "work" / "10_refine" / "frames"),
+        frames=frames_tool(tmp_path, tmp_path / "work" / "11_refine" / "frames"),
         check_srt=SrtCheckTool(reference_srt=inputs.translated_srt),
         watch_clip=None,
     )

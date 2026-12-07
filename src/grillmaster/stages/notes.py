@@ -9,12 +9,12 @@ Whether it runs is the most specific explicit choice: `--notes` /
 `video.cht.srt` beside `ja.srt`, the translated telops when there are
 any, the kept telop scan (its cards as evidence; no OCR runs for the
 notes), the broadcast date (date research's verdict too), the effective briefing
-and the glossary-check and proofread reports. `.work/16_notes/` keeps the
+and the glossary-check and proofread reports. `.work/17_notes/` keeps the
 session and the fetched frames. The deliverable is hand-editable; `grill
 reset <id> --only notes` writes the notes again. `grill notes` runs this
 stage on a finished or archived project whatever its ledger says, and
 `grill notes --probe` asks the agent, without any research, what it would
-note and why (`.work/16_notes/probe.json`, `probe.md`).
+note and why (`.work/17_notes/probe.json`, `probe.md`).
 """
 
 from __future__ import annotations

@@ -1243,3 +1243,75 @@ def test_line_cap_does_not_change_merge_decisions():
     ) in srt
     assert "2\n00:00:27,020 --> 00:00:28,000\nかかりました。" in srt
     assert "-かかりました。" not in srt
+
+
+def blocks_with_cuts(payload: dict[str, Any], *cuts: float) -> list[str]:
+    """The block texts of `payload` built with `cuts`."""
+    return [block.text for block in build_srt_blocks(tokens(payload), cuts=cuts).blocks]
+
+
+def test_a_cut_opens_a_block_inside_one_sentence():
+    # The verdict comes after stalling, with no pause to split on.
+    payload = {"words": chars("この領収書、ええ、差し戻し。", 0.0, "speaker_0")}
+    assert blocks_with_cuts(payload) == ["この領収書、ええ、差し戻し。"]
+
+    assert blocks_with_cuts(payload, 0.9) == ["この領収書、ええ、", "差し戻し。"]
+
+
+def test_what_follows_a_cut_still_joins_its_block():
+    payload = {
+        "words": [
+            *chars("この書類は、却下。", 0.0, "speaker_0"),
+            *chars("うわあ。", 0.95, "speaker_1"),
+        ]
+    }
+
+    assert blocks_with_cuts(payload, 0.6) == ["この書類は、", "-却下。\n-うわあ。"]
+
+
+def test_a_cut_keeps_another_voice_out_of_the_block_before():
+    # Another voice's setup and the answer would share one dialogue block.
+    payload = {
+        "words": [
+            *chars("今年の賞は。", 0.0, "speaker_0"),
+            *chars("千鳥。", 0.7, "speaker_1"),
+        ]
+    }
+    assert blocks_with_cuts(payload) == ["-今年の賞は。\n-千鳥。"]
+
+    assert blocks_with_cuts(payload, 0.7) == ["今年の賞は。", "千鳥。"]
+
+
+def test_a_cut_on_a_word_leaves_its_split_off_mark_behind():
+    # `。却下` arrives as one word; its mark ends the sentence before.
+    payload = {
+        "words": [
+            *chars("この書類は", 0.0, "speaker_0"),
+            word("。却下", 0.5, 0.7, "speaker_0"),
+        ]
+    }
+
+    assert blocks_with_cuts(payload, 0.5) == ["この書類は。", "却下"]
+
+
+def test_each_block_keeps_its_run_of_tokens():
+    payload = {
+        "words": [
+            *chars("先です。", 0.0, "speaker_0"),
+            *chars("後です。", 2.0, "speaker_0"),
+        ]
+    }
+    source = build_srt_blocks(tokens(payload))
+
+    assert ["".join(token.text for token in run) for run in source.tokens] == [
+        "先です。",
+        "後です。",
+    ]
+    assert source.voices == {"speaker_0": 1}
+
+
+def test_a_cut_must_match_a_token_start():
+    with pytest.raises(AsrError, match=r"0\.050 s"):
+        build_srt_blocks(
+            tokens({"words": chars("はい。", 0.0, "speaker_0")}), cuts=[0.05]
+        )

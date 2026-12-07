@@ -30,7 +30,7 @@ def notes_command(
             "--probe",
             help=(
                 "Only ask the agent, without any research, what it would note "
-                "and why, into .work/16_notes/probe.md; nothing is delivered."
+                "and why, into .work/17_notes/probe.md; nothing is delivered."
             ),
         ),
     ] = False,

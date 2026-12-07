@@ -57,7 +57,7 @@ and, without a flag, stays on while the feature or any program may ask;
    Measured on 有吉 (2026-10-27): used as cited evidence by both passes, no
    sign it misled them.
 3. **Select** — stage `telop` (15, after `chat_translate`, so no work dir
-   was renumbered; `.work/15_telop/` holds `cards.json`, the session and
+   was renumbered; `.work/16_telop/` holds `cards.json`, the session and
    `frames/`): waits for the scan, else scans itself; `scan.build_cards`
    (rewritten every run); the utility agent gets the offered cards as a TSV
    (seconds, coarse position + `vertical`, `echoes_speech` = numbers of the lines that

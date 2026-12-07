@@ -42,7 +42,7 @@ def agent_writing(
     def agent(task: AgentTask[Any]) -> tuple[Path, ...]:
         assert task.workdir is not None
         output = task.workdir / "checked.srt"
-        shutil.copyfile(task.workdir.parent / "10_refine" / "refined.srt", output)
+        shutil.copyfile(task.workdir.parent / "11_refine" / "refined.srt", output)
         if briefing is not None:
             write_model(task.workdir / "briefing.candidate.json", briefing)
         if report:

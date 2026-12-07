@@ -11,6 +11,7 @@ def test_declaration_order_is_execution_order():
         "chat_fetch",
         "audio",
         "asr",
+        "reveals",
         "transcript",
         "prepass",
         "chunks",
@@ -26,8 +27,8 @@ def test_declaration_order_is_execution_order():
 
 def test_numbers_are_execution_positions():
     assert StageKey.METADATA.number == 1
-    assert StageKey.PREPASS.number == 8
-    assert StageKey.CHAT_TRANSLATE.number == 14
+    assert StageKey.PREPASS.number == 9
+    assert StageKey.CHAT_TRANSLATE.number == 15
 
 
 def test_keys_are_plain_strings():

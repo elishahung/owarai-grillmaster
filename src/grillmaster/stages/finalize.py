@@ -1,11 +1,11 @@
-"""Finalize stage: the effective subtitles (`.work/12_proofread/proofread.srt`
-after the optional proofread, else `.work/11_glossary/checked.srt`) into the
+"""Finalize stage: the effective subtitles (`.work/13_proofread/proofread.srt`
+after the optional proofread, else `.work/12_glossary/checked.srt`) into the
 deliverable `video.cht.srt` beside `video.mp4`, where players pick it up
 (name spacing + Netflix-TC punctuation + over-wide lines broken into rows).
 The compose delivery step styles it into `video.cht.ass`.
 
 Name units come from the effective briefing and the fixed glossary. No
-intermediates, so `.work/13_finalize/` is never created. The step result
+intermediates, so `.work/14_finalize/` is never created. The step result
 lists the written file, project-relative.
 """
 

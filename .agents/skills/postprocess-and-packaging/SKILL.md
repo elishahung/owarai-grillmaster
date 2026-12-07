@@ -29,12 +29,12 @@ own semantic rules and get `ProgramRules.instruction_text(<stage>)` appended.
 - The Japanese source refine, glossary check and proofread (`aligned.tsv`
   `ja` column) see is `.subs/ja.voiced.srt` (diarized `[V<n>]` voice tags);
   their prompts judge subject/point of view per speaker run, not per block.
-- **Refine** (`RefineInputs`): `.work/09_chunks/merged.srt` →
-  `.work/10_refine/refined.srt` (required) + `report.md` (optional); reads the
+- **Refine** (`RefineInputs`): `.work/10_chunks/merged.srt` →
+  `.work/11_refine/refined.srt` (required) + `report.md` (optional); reads the
   effective briefing. How much refine rewrites depends mostly on its model
   (gpt-6.2-sol edits ~3× the blocks 6.1 did, same effort), so compare chunk
   models by refine edit rate only under one refine model.
-- **Glossary** (`GlossaryInputs`): `refined.srt` → `.work/11_glossary/checked.srt`
+- **Glossary** (`GlossaryInputs`): `refined.srt` → `.work/12_glossary/checked.srt`
   (required), optional `report.md` and `briefing.candidate.json`. Reads the
   pre-pass briefing, `.subs/ja.voiced.srt`, and `.subs/ja.official.srt` if present
   (adds `official_subtitle_reference.md`: CC outranks ASR). The fixed glossary
@@ -51,8 +51,8 @@ own semantic rules and get `ProgramRules.instruction_text(<stage>)` appended.
   Glossary also needs `report.md` if the SRT or briefing changed, and a
   candidate that parses as `Briefing`.
 - **Briefing promotion**: after acceptance `finish_glossary_check` writes the
-  candidate to `.work/11_glossary/briefing.json` only if it differs from
-  `.work/08_prepass/briefing.json` (else removes it; `_shared.settle_briefing`,
+  candidate to `.work/12_glossary/briefing.json` only if it differs from
+  `.work/09_prepass/briefing.json` (else removes it; `_shared.settle_briefing`,
   shared with proofread), then deletes the candidate. A correcting stage reads
   `layout.briefing_before(itself)`; downstream reads
   `layout.effective_briefing()` (proofread copy, else glossary copy, else
@@ -65,7 +65,7 @@ omitted = postprocess), meant for a second model family. It edits, but never wri
 (`aligned.tsv` ja/zh per block; `history.md` earlier versions of changed
 blocks, seams from `split_source`, Latin/kana suspects by number; the
 briefing JSON) and sends it inline in the prompt (as a file it cost
-paged-read turns), keeping table copies in `.work/12_proofread/`; existing
+paged-read turns), keeping table copies in `.work/13_proofread/`; existing
 frame dirs are listed. The agent (`get_frames`, `requires={WEB_SEARCH}`, no
 `check_srt`) answers `ProofreadAnswer` through the schema: `fixes`, and a
 `BriefingPatch` (a replacement per corrected top-level field, null keeps it;
@@ -80,7 +80,7 @@ stage start). With `[features] proofread_watch_clip` the
 session also gets `watch_clip` (speech from Scribe unless `[watch_clip]
 speech = false`, + Meta Muse captions, not agent roles; the preflight needs
 `META_API_KEY` and, with speech, `ELEVENLABS_API_KEY`; spans under
-`.work/12_proofread/watch_clip/`) plus `watch_clip_guidance`
+`.work/13_proofread/watch_clip/`) plus `watch_clip_guidance`
 (`proofread_watch_clip.md`, its 発話 rules from
 `proofread_watch_clip_speech.md` only with speech: テロップ ground
 truth; 発話 another recognizer's hearing, "about as accurate as `ja`,
@@ -95,7 +95,7 @@ would never be delivered) with a warning naming `grill reset --from proofread`.
 
 `effective_subtitles()` → `video.cht.srt` at the project root, sharing
 `video.mp4`'s stem so players auto-load it (declared `outputs`; no
-`.work/13_finalize/`). The
+`.work/14_finalize/`). The
 dialogue's ASS (`render_ass`/`write_ass`/`dialogue_line`) is rendered from
 the SRT where it is drawn: `.work/package/dialogue.ass` and `video.cht.ass`. Deterministic, the last pass over the dialogue: name spacing (effective briefing
 names + curated Han/kana-Latin `zh` from the fixed glossary, longest first),

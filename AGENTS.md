@@ -7,7 +7,7 @@ touching (paths under `src/grillmaster/`):
 
 | Touching…                                                                 | Read first |
 |---------------------------------------------------------------------------|------------|
-| `pipeline/`, `stages/` (stage API, metadata → transcript stages), `project/`, `config/`, `events/`, `tui/`, `cli/`, `core/`, `sources/`, `media/`, `asr/`, `glossary/` | **project-architecture** |
+| `pipeline/`, `stages/` (stage API, metadata → transcript stages), `project/`, `config/`, `events/`, `tui/`, `cli/`, `core/`, `sources/`, `media/`, `asr/`, `glossary/`, `reveals/` | **project-architecture** |
 | `agents/` (runner, adapters, schema, repair, sessions), `agent_tools/` (MCP `get_frames`, `check_srt`) | **agent-orchestration** |
 | `translate/`, `stages/prepass.py`, `stages/chunks.py`, `core/briefing.py` | **translate-pipeline** |
 | `postprocess/`, `extras/`, `subtitles/`, `package/`, their stages, side tasks, delivery | **postprocess-and-packaging** |
@@ -30,7 +30,7 @@ it left off.
 
 Pipeline at a glance (stage keys, in order; `.work/NN_<key>/` per stage with
 intermediates):
-`metadata → download → combine → (chat_fetch) → audio → asr → transcript →
+`metadata → download → combine → (chat_fetch) → audio → asr → (reveals) → transcript →
 prepass → chunks → refine → glossary → (proofread) → finalize → (chat_translate) →
 (telop) → (notes)`, then `(archive)` and delivery: `compose` (`video.cht.ass`)
 and `(package)`, which read the archived copy. Side tasks `(cover)`, `(date_research)` and `(telop_scan)` run beside

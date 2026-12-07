@@ -187,6 +187,7 @@ class ProjectLayout:
         directory.
         """
         return (
+            self.work_dir(StageKey.REVEALS),
             self.work_dir(StageKey.PREPASS),
             self.chunk_dir(*chunk),
             self.work_dir(StageKey.REFINE),
@@ -206,6 +207,7 @@ class ProjectLayout:
         `chunk` stands for every chunk directory, as in `session_parents`.
         """
         return (
+            self.reveals_frames_dir,
             self.prepass_frames_dir,
             self.chunk_frames_dir(*chunk),
             self.refine_frames_dir,
@@ -265,6 +267,15 @@ class ProjectLayout:
     def asr_upload(self) -> Path:
         """MAI's FLAC upload: made per request and deleted after it."""
         return self.work_dir(StageKey.ASR) / "upload.flac"
+
+    @property
+    def reveals_json(self) -> Path:
+        """The reveal cuts the transcript opens blocks at."""
+        return self.work_dir(StageKey.REVEALS) / "reveals.json"
+
+    @property
+    def reveals_frames_dir(self) -> Path:
+        return self.work_dir(StageKey.REVEALS) / "frames"
 
     @property
     def prepass_briefing(self) -> Path:

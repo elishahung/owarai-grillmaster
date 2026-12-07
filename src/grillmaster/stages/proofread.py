@@ -1,6 +1,6 @@
 """Proofread stage (`--proofread` / `[features] proofread`): an agent's final
-proofread of `.work/11_glossary/checked.srt` into
-`.work/12_proofread/proofread.srt`, plus `briefing.json` when it corrected the
+proofread of `.work/12_glossary/checked.srt` into
+`.work/13_proofread/proofread.srt`, plus `briefing.json` when it corrected the
 briefing (+ `answer.json`, `report.md`, and the dossier `aligned.tsv`,
 `history.md`; with telops on, the on-screen text once the telop scan has
 finished). With `[features] proofread_watch_clip` the agent also gets the
@@ -72,7 +72,7 @@ def _preflight(config: AppConfig, secrets: Secrets) -> None:
 
 
 def watch_clip_tool(ctx: StageContext) -> WatchClipTool | None:
-    """`watch_clip` over `video.mp4` into `.work/12_proofread/watch_clip/`
+    """`watch_clip` over `video.mp4` into `.work/13_proofread/watch_clip/`
     when enabled. The tool server reads the keys from `.env` alone, so a key
     only in the environment (which passes the preflight) fails here, before
     the proofread starts."""

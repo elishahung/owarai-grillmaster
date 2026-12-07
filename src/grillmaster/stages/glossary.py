@@ -1,5 +1,5 @@
-"""Glossary stage: the agent terminology check of `.work/10_refine/refined.srt`
-into `.work/11_glossary/checked.srt` (+ `report.md` on changes, `briefing.json`
+"""Glossary stage: the agent terminology check of `.work/11_refine/refined.srt`
+into `.work/12_glossary/checked.srt` (+ `report.md` on changes, `briefing.json`
 on an accepted briefing correction, which then becomes the effective
 briefing). With telops on, it first waits for the telop scan and gets the
 on-screen text as a reference.

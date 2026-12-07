@@ -119,9 +119,9 @@ def test_measure_counts_platform_units():
 
 
 def test_attempts_after_the_first_are_numbered_siblings():
-    first = Path("work/09_chunks/session")
+    first = Path("work/10_chunks/session")
     assert attempt_path(first, 1) == first
-    assert attempt_path(first, 3) == Path("work/09_chunks/session.3")
+    assert attempt_path(first, 3) == Path("work/10_chunks/session.3")
 
 
 def test_attempts_are_one_based():

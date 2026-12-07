@@ -20,7 +20,7 @@ On for a project like telops (`_common.switch_enabled/switch_applies`):
 channel), then `[features] notes`. Role `editor` (shared with the proofread;
 omitted = postprocess), `WEB_SEARCH` required.
 
-1. **Stage `notes`** (16, the last; `.work/16_notes/` holds the session and
+1. **Stage `notes`** (16, the last; `.work/17_notes/` holds the session and
    `frames/`): reads `video.cht.srt` beside `ja.srt` (must align; the plain
    transcript, so archives from before voice tags work too),
    `.subs/telop.cht.json` when present (what the viewer already reads),
@@ -45,7 +45,7 @@ omitted = postprocess), `WEB_SEARCH` required.
 5. **Probe** (`grill notes --probe`, `registry.NOTES_PROBE`): the same
    instructions with `probe.md` instead of `answer.md`, no `WEB_SEARCH`;
    every candidate weighed with `annotate` and a reason, into
-   `.work/16_notes/probe.json` + `probe.md`. Not in the ledger, nothing
+   `.work/17_notes/probe.json` + `probe.md`. Not in the ledger, nothing
    delivered. The owner tunes "when a note is needed" often; measure a
    prompt change with probes on kept episodes (they spend quota: ask first,
    report the cost) instead of full runs.

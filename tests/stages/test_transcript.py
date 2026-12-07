@@ -6,14 +6,18 @@ from typing import TYPE_CHECKING
 import pytest
 
 from grillmaster.asr.errors import AsrError
+from grillmaster.core.json_artifact import write_model
 from grillmaster.core.srt import read_srt_file
 from grillmaster.core.stage_key import StageKey
+from grillmaster.reveals.find import Reveal, Reveals
 from grillmaster.stages import transcript
+from grillmaster.stages.base import MissingArtifactError
 
 if TYPE_CHECKING:
     from tests.stages.conftest import MakeContext
 
     from grillmaster.project.layout import ProjectLayout
+    from grillmaster.project.state import ProjectState
 
 
 def write_response(layout: ProjectLayout, payload: object) -> None:
@@ -101,3 +105,51 @@ def test_a_scribe_response_fails_with_the_reset_to_run(
     with pytest.raises(AsrError, match=r"not a MAI-Transcribe-2 response.*--from asr"):
         transcript.STAGE.run(make_context(StageKey.TRANSCRIPT))
     assert not layout.ja_srt.exists()
+
+
+@pytest.fixture
+def stalled(layout: ProjectLayout) -> ProjectLayout:
+    """One voice stalls before its verdict, with no pause to split on."""
+    write_response(
+        layout,
+        {
+            "durationMilliseconds": 10_000,
+            "phrases": [phrase(0, "この書類、まあええけど、却下。", 0)],
+        },
+    )
+    return layout
+
+
+def _texts(layout: ProjectLayout) -> list[str]:
+    return [block.text for block in read_srt_file(layout.ja_srt)]
+
+
+def test_a_block_opens_at_each_reveal_cut(
+    make_context: MakeContext, stalled: ProjectLayout, state: ProjectState
+):
+    state.mark_done(StageKey.REVEALS, elapsed_s=1.0)
+    reveal = Reveal(
+        block=1, time=1.2, lead=1.2, answer="却下", kind="result", reason="判定"
+    )
+    write_model(stalled.reveals_json, Reveals(items=[reveal]))
+
+    transcript.STAGE.run(make_context(StageKey.TRANSCRIPT))
+
+    assert _texts(stalled) == ["この書類、まあええけど、", "却下。"]
+
+
+def test_without_the_reveals_stage_there_are_no_cuts(
+    make_context: MakeContext, stalled: ProjectLayout
+):
+    transcript.STAGE.run(make_context(StageKey.TRANSCRIPT))
+
+    assert _texts(stalled) == ["この書類、まあええけど、却下。"]
+
+
+def test_a_missing_reveals_record_fails_once_the_stage_ran(
+    make_context: MakeContext, stalled: ProjectLayout, state: ProjectState
+):
+    state.mark_done(StageKey.REVEALS, elapsed_s=1.0)
+
+    with pytest.raises(MissingArtifactError, match="--from reveals"):
+        transcript.STAGE.run(make_context(StageKey.TRANSCRIPT))

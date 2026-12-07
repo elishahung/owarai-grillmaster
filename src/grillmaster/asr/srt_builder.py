@@ -7,6 +7,11 @@ length), utterances into subtitle blocks (close turns become `-` dialogue),
 then timings are de-overlapped and held briefly after speech ends. The same
 blocks are also rendered with diarized voice tags for the agents.
 
+A cut (`cuts`: a token's start time, from the reveals stage) is a hard
+boundary: the tokens on each side are built into blocks apart, so the cut
+token opens a block that nothing before it joins, while what follows joins
+it as usual, and a reveal's answer never shows before it is said.
+
 The rules were first tuned on ElevenLabs Scribe v2 output (single
 characters, punctuation as its own token, coarse diarization), which
 MAI-Transcribe-2 shares but for its finer speaker turns.
@@ -24,7 +29,7 @@ from grillmaster.core.srt import SrtBlock, voice_tag
 from grillmaster.core.timecode import format_timecode_line
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
 
     from grillmaster.asr.model import WordToken
 
@@ -127,10 +132,13 @@ class SrtFormatOptions:
 
 @dataclass
 class Utterance:
+    """`first` is its first token, which locates its block among the tokens."""
+
     speaker_id: str | None
     start: float
     end: float
     text: str
+    first: WordToken
 
 
 @dataclass
@@ -147,30 +155,41 @@ class SourceSrt:
     `voiced` has the same blocks with each utterance's first line prefixed by
     its diarized voice (`core.srt.voice_tag`), numbered by first appearance.
     Diarization only marks voice changes: one voice number can cover several
-    people, and one person can surface under two numbers.
+    people, and one person can surface under two numbers. `voices` maps each
+    speaker id to its number; `tokens` holds each block's run of the input
+    tokens, in order.
     """
 
     blocks: list[SrtBlock]
     voiced: list[SrtBlock]
+    voices: dict[str, int]
+    tokens: list[tuple[WordToken, ...]]
 
 
 _DEFAULT_OPTIONS = SrtFormatOptions()
 
 
 def build_srt_blocks(
-    tokens: Sequence[WordToken], options: SrtFormatOptions = _DEFAULT_OPTIONS
+    tokens: Sequence[WordToken],
+    options: SrtFormatOptions = _DEFAULT_OPTIONS,
+    *,
+    cuts: Collection[float] = (),
 ) -> SourceSrt:
-    """Subtitle blocks, numbered from 1, for time-ordered `tokens`.
+    """Subtitle blocks, numbered from 1, for time-ordered `tokens`; each of
+    `cuts` opens a block at `cut_token`.
 
     Overriding `options` is for tests and tuning experiments. Raises `AsrError`
-    when there are no tokens.
+    when there are no tokens or a cut has no token.
     """
     if not tokens:
         raise AsrError("ASR response does not contain timed words")
 
-    utterances = _build_utterances(list(tokens), options)
-    blocks = _merge_utterances_to_blocks(utterances, options)
-    blocks = _merge_overlapping_blocks(blocks, options)
+    tokens = list(tokens)
+    blocks: list[SubtitleBlock] = []
+    for segment in _segments(tokens, cuts):
+        utterances = _build_utterances(segment, options)
+        segment_blocks = _merge_utterances_to_blocks(utterances, options)
+        blocks += _merge_overlapping_blocks(segment_blocks, options)
     for block in blocks:
         if len(block.utterances) > 1:
             block.utterances = _inline_same_speaker_utterances(
@@ -182,7 +201,48 @@ def build_srt_blocks(
     return SourceSrt(
         blocks=_render_srt(blocks, options, voices=None),
         voiced=_render_srt(blocks, options, voices=voices),
+        voices=voices,
+        tokens=_block_tokens(tokens, blocks),
     )
+
+
+def cut_token(tokens: Sequence[WordToken], cut: float) -> int:
+    """The index of the token a cut opens a block at: the first starting at
+    `cut` (to the millisecond) that can open a segment, so a mark split off
+    the front of a word (`。1934`) stays with the sentence it ends."""
+    millis = _millis(cut)
+    for index, token in enumerate(tokens):
+        if _millis(token.start) == millis and not _is_bound_start(token.text):
+            return index
+    raise AsrError(f"No ASR token a block can open at starts at {cut:.3f} s")
+
+
+def _millis(seconds: float) -> int:
+    return round(seconds * 1000)
+
+
+def _segments(
+    tokens: list[WordToken], cuts: Collection[float]
+) -> list[list[WordToken]]:
+    """`tokens` split before each cut's token, empty runs left out."""
+    bounds = sorted({0, *(cut_token(tokens, cut) for cut in cuts), len(tokens)})
+    return [
+        tokens[start:end] for start, end in itertools.pairwise(bounds) if end > start
+    ]
+
+
+def _block_tokens(
+    tokens: list[WordToken], blocks: list[SubtitleBlock]
+) -> list[tuple[WordToken, ...]]:
+    """Each block's run of `tokens`: from its first utterance's first token to
+    the next block's (a dropped blank utterance's tokens stay in the run
+    before it)."""
+    position = {id(token): index for index, token in enumerate(tokens)}
+    starts = [position[id(block.utterances[0].first)] for block in blocks]
+    return [
+        tuple(tokens[start:end])
+        for start, end in itertools.pairwise([*starts, len(tokens)])
+    ]
 
 
 def _build_utterances(
@@ -309,7 +369,7 @@ def _find_best_utterance_split_index(tokens: list[WordToken]) -> int | None:
             continue
 
         split_index = index + 1
-        if _join_token_texts(tokens[:split_index]):
+        if join_token_texts(tokens[:split_index]):
             return split_index
     return None
 
@@ -317,7 +377,7 @@ def _find_best_utterance_split_index(tokens: list[WordToken]) -> int | None:
 def _is_short_soft_fragment(tokens: list[WordToken]) -> bool:
     if not tokens or not _ends_with_soft_split_punctuation(tokens[-1].text):
         return False
-    text = _join_token_texts(tokens)
+    text = join_token_texts(tokens)
     return len(text) <= MAX_ORPHAN_TAIL_CHARS
 
 
@@ -376,7 +436,7 @@ def _would_create_short_orphan_tail(tokens: list[WordToken], start_index: int) -
 
     if not tail or not ends_with_hard_punctuation(tail[-1].text):
         return False
-    text = _join_token_texts(tail)
+    text = join_token_texts(tail)
     return len(text) <= MAX_ORPHAN_TAIL_CHARS
 
 
@@ -387,7 +447,8 @@ def _tokens_to_utterance(tokens: list[WordToken]) -> Utterance:
         speaker_id=tokens[0].speaker_id,
         start=start,
         end=end,
-        text=_join_token_texts(tokens).strip(),
+        text=join_token_texts(tokens).strip(),
+        first=tokens[0],
     )
 
 
@@ -497,6 +558,7 @@ def _joined(left: Utterance, right: Utterance) -> Utterance:
         start=left.start,
         end=max(left.end, right.end),
         text=f"{left.text} {right.text}",
+        first=left.first,
     )
 
 
@@ -807,11 +869,13 @@ def _is_ascii_alphanum(ch: str) -> bool:
     return ch.isascii() and ch.isalnum()
 
 
-def _join_token_texts(tokens: list[WordToken]) -> str:
+def join_token_texts(tokens: Sequence[WordToken]) -> str:
+    """The token texts as a block shows them: Japanese joining (a space only
+    between two ASCII alphanumerics), spacing normalized."""
     return _normalize_spacing(_join_raw(tokens))
 
 
-def _join_raw(tokens: list[WordToken]) -> str:
+def _join_raw(tokens: Sequence[WordToken]) -> str:
     """The token texts joined, before spacing is normalized."""
     text = ""
     for token in tokens:

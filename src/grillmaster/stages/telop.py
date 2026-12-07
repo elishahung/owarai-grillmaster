@@ -5,7 +5,7 @@ worthwhile ones beside the final subtitles and the effective briefing, and
 write `.subs/telop.cht.json`, which packaging burns in beside each card and
 the compose delivery step adds to `video.cht.ass`.
 
-Whether it runs is decided in `stages._telop`. `.work/15_telop/` keeps
+Whether it runs is decided in `stages._telop`. `.work/16_telop/` keeps
 `cards.json` (the rules' view, rewritten every run), the session and the
 fetched frames. The deliverable is hand-editable; `grill reset <id> --only
 telop` selects again from the kept scan. `grill telop` runs this stage on a

@@ -186,6 +186,10 @@ class FeaturesConfig(BaseModel):
         default=False,
         description="Research the broadcast date with a web-searching agent when metadata has none.",
     )
+    reveals: bool = Field(
+        default=False,
+        description="Before the Japanese SRT is built, let the postprocess agent find where a subtitle would show a reveal (a result, a decision, a story's payoff) before it is said, and start a subtitle there.",
+    )
     proofread: bool = Field(
         default=False,
         description="Run the final proofread stage after the glossary check (also --proofread).",

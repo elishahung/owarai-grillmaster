@@ -146,7 +146,7 @@ def _write_record(clips_dir: Path, span: str, cost_usd: float) -> None:
 
 def _write_speech(clips_dir: Path, span: str, cost_usd: float) -> None:
     record = SpeechRecord(
-        model="scribe_v2",
+        model="scribe_v3",
         audio_s=30.0,
         cost_usd=cost_usd,
         phrases=[Phrase(start_s=21.0, speaker=0, text="え")],

@@ -5,7 +5,7 @@ so an ASR-suspect line it would fix stays unresolved. This tool cuts the
 span from `video.mp4` as a small preview clip (picture and sound) and as
 FLAC audio, then asks two services, each once, no agent session:
 
-- 発話 from ElevenLabs Scribe v2 (`asr.scribe.ScribeClipHearing`), a
+- 発話 from ElevenLabs Scribe v3 (`asr.scribe.ScribeClipHearing`), a
   different recognizer from `ja.srt`'s MAI-Transcribe-2: diarized phrases.
   It keeps the speech and its times; names and homophones may carry the
   wrong kanji. With the manifest's `speech` off the section is left out.

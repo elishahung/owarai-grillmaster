@@ -4,7 +4,7 @@ proofread of `.work/12_glossary/checked.srt` into
 briefing (+ `answer.json`, `report.md`, and the dossier `aligned.tsv`,
 `history.md`; with telops on, the on-screen text once the telop scan has
 finished). With `[features] proofread_watch_clip` the agent also gets the
-`watch_clip` tool (speech from ElevenLabs Scribe v2 unless `[watch_clip]
+`watch_clip` tool (speech from ElevenLabs Scribe v3 unless `[watch_clip]
 speech = false`; captions and scene from Meta's Muse, `[watch_clip]`), its
 spans kept under `watch_clip/`; the cost of the requests this run made (each
 span's records, cached ones cost nothing) is added to the project's

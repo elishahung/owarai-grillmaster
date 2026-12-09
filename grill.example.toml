@@ -43,7 +43,7 @@ image = "codex/gpt-6.1-sol/medium"           # cover; needs image generation (co
 
 [watch_clip]
 # The proofread's watch_clip tool ([features] proofread_watch_clip), both
-# metered: per span, ElevenLabs Scribe v2 hears the 発話 as a second
+# metered: per span, ElevenLabs Scribe v3 hears the 発話 as a second
 # hearing beside the ASR (ELEVENLABS_API_KEY; $0.20 per audio hour; false
 # for none) and Meta's Muse reads the captions and scene (META_API_KEY). The
 # contributor model is the cheap tier (Meta may train on the clips);

@@ -1,5 +1,10 @@
-"""ElevenLabs Scribe v2 hearing `watch_clip` spans: the proofread's second
+"""ElevenLabs Scribe v3 hearing `watch_clip` spans: the proofread's second
 hearing, a different recognizer from the episode's MAI-Transcribe-2.
+
+v3 replaced v2 on 2026-12-09: on 22 archived spans it kept more of the
+speech (back-channels, overlaps, English) and more of the right words, at
+the same price; it writes small numbers in kanji (三位) where `ja.srt` has
+digits (ASR evaluation, Round 5).
 
 The HTTP side is the SDK's `speech_to_text` client, reached through the
 `SpeechToText` protocol so tests pass a fake instead of patching. The API
@@ -39,7 +44,7 @@ if TYPE_CHECKING:
 
     from grillmaster.asr.payload import AsrPayload
 
-MODEL = "scribe_v2"
+MODEL = "scribe_v3"
 LANGUAGE = "jpn"
 # ElevenLabs Scribe list price.
 PRICE_PER_HOUR_USD = 0.20

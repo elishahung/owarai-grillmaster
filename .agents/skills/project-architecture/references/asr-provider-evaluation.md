@@ -1,7 +1,7 @@
 # ASR provider evaluation
 
-MAI-Transcribe-2 is the ASR. ElevenLabs Scribe v2, the ASR until
-2026-11-09, now only hears `watch_clip` spans. This file records
+MAI-Transcribe-2 is the ASR. ElevenLabs Scribe v3 hears `watch_clip`
+spans (Scribe v2, the ASR until 2026-11-09, did until 2026-12-09). This file records
 the evaluations, so a later candidate is checked against the same
 failures first instead of re-running a whole comparison:
 
@@ -10,13 +10,17 @@ failures first instead of re-running a whole comparison:
 - **2026-11-11:** Scribe v3 was rejected for `watch_clip` (degenerate output).
 - **2026-12-04:** MAI-Transcribe-2.5 was rejected: it drops more speech and
   follows the phrase list less.
+- **2026-12-09:** on real `watch_clip` spans, Scribe v3 beat v2 and replaced
+  it there; Cohere Transcribe 2 (self-hosted) was rejected for dropping
+  speech.
 
 ## Candidates and outcome
 
 | Candidate | Price (batch) | Outcome |
 |---|---|---|
-| ElevenLabs Scribe v2 | $0.20/h, keyterms +$0.05/h | ASR until 2026-11-09; now `watch_clip`'s second hearing only |
-| ElevenLabs Scribe v3 | $0.20/h, keyterms +$0.05/h | rejected 2026-11-11: replaced minutes of noisy speech with junk |
+| ElevenLabs Scribe v2 | $0.20/h, keyterms +$0.05/h | ASR until 2026-11-09; `watch_clip`'s second hearing until 2026-12-09 |
+| ElevenLabs Scribe v3 | $0.20/h, keyterms +$0.05/h | junk on a 50 min noisy file (2026-11-11); `watch_clip`'s second hearing since 2026-12-09 |
+| Cohere Transcribe 2 (2B, Apache-2.0, local GPU) | free, ~4.5 GB VRAM | rejected 2026-12-09: drops speech, one repetition loop, no diarization or keyterms |
 | xAI Grok Voice Transcribe 2.0 | $0.10/h, keyterms/diarization included | rejected: drops speech |
 | Microsoft MAI-Transcribe-2 (Azure Speech) | $0.10/h promo until 2026-12-31 | the ASR since 2026-11-09 |
 | Microsoft MAI-Transcribe-2.5 (Azure Speech, preview) | $0.10/h | rejected 2026-12-04: more dropped lines, weaker phrase list |
@@ -280,8 +284,8 @@ All six questions went MAI's way, or were acceptable for MAI:
   The agents' Opus `audio.ogg` stays.
 - A 408/429/5xx response, or a connection failure, is tried once more. Then
   the stage fails.
-- `watch_clip` hears with Scribe (`[watch_clip] speech = true`, `false`
-  for none), a different recognizer from `ja`'s. The prompt calls 発話
+- `watch_clip` hears with Scribe (v3 since Round 5; `[watch_clip] speech =
+  true`, `false` for none), a different recognizer from `ja`'s. The prompt calls 発話
   "about as accurate as `ja`, possibly less".
 
 ## Round 3 (2026-11-11): Scribe v3 for `watch_clip`
@@ -304,6 +308,7 @@ $0.167, 68 s. Baseline: the archived Scribe v2 `asr.json`.
 - `clip_phrases` parses the response unchanged (same keys plus `logprob`).
 
 Kept on v2: a clip that hits such a segment would hand the proofread junk.
+Round 5 retested v3 on real spans and switched to it.
 
 ## Round 4 (2026-12-04): MAI-Transcribe-2.5
 
@@ -326,6 +331,49 @@ in total. Eleven disputed 15 s windows were transcribed blind by
 The archived p385 and BBQ `asr.json` are Scribe responses, not MAI. A
 baseline must be checked for its shape (`read_response`) before any paid
 run.
+
+## Round 5 (2026-12-09): `watch_clip` hearing on real spans
+
+24 spans from archived proofreads (`.work/13_proofread/watch_clip/<span>/`,
+10–105 s, 24 shows, at most one per episode): 12 whose 発話 a fix's
+evidence cited, 12 at random. FLAC was re-cut from `video.mp4` with
+`watch_clip`'s encode. Scribe v2's kept `speech.json` was the baseline; v2
+was also rerun once for variance. 22 spans were transcribed blind by
+`agy/gemini-4-neon-high` as the reference. Scores are character matches
+after NFKC, punctuation removal and katakana→hiragana:
+
+| 22 spans | v2 | v2 rerun | v3 | Cohere 2 |
+|---|---|---|---|---|
+| recall (blind chars matched) | 0.70 | 0.70 | **0.81** | 0.59 |
+| precision (own chars matched) | **0.91** | 0.90 | 0.84 | 0.81 |
+| mean similarity | 0.77 | 0.76 | **0.81** | 0.66 |
+| spans with recall < 0.6 | 6 | 5 | **1** | 11 |
+
+- **v3 over v2**, well beyond v2's rerun variance (similarity ±0.006):
+  - It keeps back-channels, overlaps and English that v2 drops.
+  - It hears more of the right words, all matching the blind reference:
+    定番ソング (v2 デイヴさん), 全文 (前文), マロ、アカシ for 麿赤兒
+    (原発のマロ若人), 牛のエリア (後ろのエリア), ドジャース (dropped).
+  - Its lower precision is partly style: kanji numbers (三位, 二回目) and
+    English written as English. It also has its own misses (浮きっぽい for
+    ゆきぽよ), but v2 missed those spots as well.
+  - No junk on these spans. Round 3's junk came from one 50 min noisy file,
+    and `watch_clip` spans are capped short.
+- **Cohere Transcribe 2** (`CohereLabs/cohere-transcribe-2.0`, transformers
+  main, bf16, `language="ja"`, verbatim):
+  - It drops most of the speech in noisy or overlapping spans. Five spans
+    kept only the narration.
+  - One span looped 「珍しい番組」 about 40 times.
+  - It has no diarization and no keyterms.
+  - Its token times were sane. Speed was about 2 s per span on an RTX 5090,
+    with 4.5 GB VRAM.
+  - On Windows, set `USE_HUB_KERNELS=NO`; otherwise transformers fetches
+    hub kernels that need triton.
+
+Cost: ElevenLabs $0.063 (v3 and the v2 rerun). The blind reference took 22
+agy calls at `high` effort, 507k output tokens of which 98 % were reasoning,
+about 2.8 episodes of translation output. That cost is why the reports
+skill now requires pricing a batch first and using the lowest effort.
 
 ## Re-evaluating a new candidate
 

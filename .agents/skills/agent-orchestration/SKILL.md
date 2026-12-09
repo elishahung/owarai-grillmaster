@@ -282,7 +282,7 @@ Claude's CLI runs a turn's MCP calls one by one): cuts ≤ `max_span_s` anywhere
 `clip.mp4` (`media.video.slice_preview`: 480p, 5 fps, mono AAC, ~1 MB per
 20 s), then calls two APIs directly, no agent session, each request
 bounded by the manifest's `timeout_s`:
-- 発話: ElevenLabs Scribe v2, a different recognizer from `ja.srt`'s MAI
+- 発話: ElevenLabs Scribe v3, a different recognizer from `ja.srt`'s MAI
   (`build_speech` → `asr.scribe.ScribeClipHearing`, words grouped into
   phrases, no keyterms), cached as `speech.json` (`model` names the
   recognizer), priced by audio length. `speech: false` (config) leaves the

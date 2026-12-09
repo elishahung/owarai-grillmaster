@@ -58,7 +58,7 @@ order, and domain packages never import `project` or `config` — only
   formats go missing); the agent CLIs (`agy`, `gemini`, `codex`; Claude runs
   through the SDK) logged in on their subscriptions (`gemini` also needs
   `GOOGLE_CLOUD_PROJECT`). Only ASR (Azure MAI-Transcribe-2) and the
-  proofread's `watch_clip` tool (ElevenLabs Scribe v2 + Meta Muse) are
+  proofread's `watch_clip` tool (ElevenLabs Scribe v3 + Meta Muse) are
   metered.
 - Config: `grill.toml` (see `grill.example.toml`, schema `grill.schema.json`);
   `.env` holds secrets only (`ELEVENLABS_API_KEY`, `META_API_KEY`,

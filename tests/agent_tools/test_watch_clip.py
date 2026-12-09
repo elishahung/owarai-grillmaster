@@ -40,7 +40,7 @@ USAGE = Usage(
 ANSWER = "## テロップ\n[0.0] 石塚英彦(64)\n\n## 場面\n楽屋。"
 SHIFTED = "## テロップ\n[10.0] 石塚英彦(64)\n\n## 場面\n楽屋。"
 TRANSCRIPT = Hearing(
-    model="scribe_v2",
+    model="scribe_v3",
     phrases=(
         Phrase(start_s=1.5, speaker=0, text="64歳でした。"),
         Phrase(start_s=3.25, speaker=1, text="えー。"),

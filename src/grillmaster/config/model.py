@@ -125,7 +125,7 @@ class AgentsConfig(BaseModel):
 
 
 class WatchClipConfig(BaseModel):
-    """The proofread's `watch_clip` tool: per span, ElevenLabs Scribe v2 for
+    """The proofread's `watch_clip` tool: per span, ElevenLabs Scribe v3 for
     the speech (`ELEVENLABS_API_KEY`) and a Meta Muse call for the captions
     and scene (`META_API_KEY`), not agent roles."""
 
@@ -133,7 +133,7 @@ class WatchClipConfig(BaseModel):
 
     speech: bool = Field(
         default=True,
-        description="Hear each span's 発話 with ElevenLabs Scribe v2, a second recognizer beside ja.srt's MAI-Transcribe-2 (ELEVENLABS_API_KEY); false for Muse's captions and scene only.",
+        description="Hear each span's 発話 with ElevenLabs Scribe v3, a second recognizer beside ja.srt's MAI-Transcribe-2 (ELEVENLABS_API_KEY); false for Muse's captions and scene only.",
     )
 
     model: MuseModel = Field(

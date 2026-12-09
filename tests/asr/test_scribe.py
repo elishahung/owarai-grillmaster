@@ -46,7 +46,7 @@ def test_a_clip_is_sent_with_word_timings_and_diarization(audio: Path):
 
     assert api.calls == [
         {
-            "model_id": "scribe_v2",
+            "model_id": "scribe_v3",
             "file": b"audio",
             "language_code": "jpn",
             "timestamps_granularity": "word",
@@ -148,7 +148,7 @@ def test_a_clip_is_heard_as_phrases_split_at_turns_sentences_and_pauses(
 
     hearing = ScribeClipHearing(lambda: api).hear(audio)
 
-    assert hearing.model == "scribe_v2"
+    assert hearing.model == "scribe_v3"
     assert hearing.phrases == (
         Phrase(start_s=0.5, speaker=2, text="なんで。"),
         Phrase(start_s=1.0, speaker=0, text="えー"),

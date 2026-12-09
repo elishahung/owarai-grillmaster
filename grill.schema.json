@@ -510,11 +510,11 @@
     },
     "WatchClipConfig": {
       "additionalProperties": false,
-      "description": "The proofread's `watch_clip` tool: per span, ElevenLabs Scribe v2 for\nthe speech (`ELEVENLABS_API_KEY`) and a Meta Muse call for the captions\nand scene (`META_API_KEY`), not agent roles.",
+      "description": "The proofread's `watch_clip` tool: per span, ElevenLabs Scribe v3 for\nthe speech (`ELEVENLABS_API_KEY`) and a Meta Muse call for the captions\nand scene (`META_API_KEY`), not agent roles.",
       "properties": {
         "speech": {
           "default": true,
-          "description": "Hear each span's 発話 with ElevenLabs Scribe v2, a second recognizer beside ja.srt's MAI-Transcribe-2 (ELEVENLABS_API_KEY); false for Muse's captions and scene only.",
+          "description": "Hear each span's 発話 with ElevenLabs Scribe v3, a second recognizer beside ja.srt's MAI-Transcribe-2 (ELEVENLABS_API_KEY); false for Muse's captions and scene only.",
           "title": "Speech",
           "type": "boolean"
         },

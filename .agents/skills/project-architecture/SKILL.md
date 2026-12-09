@@ -341,7 +341,7 @@ from the player's requests (`performance` entries), `yt-dlp` it with `Origin`/`R
   block — it relies on MAI writing `、` at the held pause, re-measure on an
   ASR change: `docs/reports/2026-12-06_reveal-pause-split.md`; a cut, a
   token start from `reveals.json`, opens a block: nothing before it joins,
-  what follows joins as usual); `scribe.py` (Scribe v2) only hears
+  what follows joins as usual); `scribe.py` (Scribe v3) only hears
   `watch_clip` spans.
   `reveals/` (`stages/reveals.py`): the postprocess agent reads the draft
   blocks (built without cuts, pauses marked) with `get_frames` and quotes

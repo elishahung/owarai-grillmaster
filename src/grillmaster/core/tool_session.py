@@ -90,7 +90,7 @@ class SrtCheckTool(FrozenModel):
 
 
 class WatchClipTool(FrozenModel):
-    """`watch_clip`: a span of `video` heard by ElevenLabs Scribe v2 when
+    """`watch_clip`: a span of `video` heard by ElevenLabs Scribe v3 when
     `speech` (a different recognizer from `ja.srt`'s; off for no 発話) and
     watched by Meta's `model` at `effort` (captions and scene).
 

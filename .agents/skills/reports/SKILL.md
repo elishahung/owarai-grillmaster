@@ -57,6 +57,21 @@ describe the method in the report instead.
 - **Agent and metered calls need the owner's go-ahead.** Archive statistics
   are free; any probe, live test or A/B rerun spends subscription quota or
   money. Ask first, and record the calls made and USD spent in the report.
+  Subscription quota is not free: it is the same budget that translates
+  episodes.
+  - **Price the batch first.** Run one call, read its tokens (agy:
+    `gen_metadata` in `~/.gemini/antigravity-cli/conversations/<id>.db`,
+    usage fields 2 input, 3 output, 5 cached, 9 reasoning), multiply by the
+    batch, and state it to the owner as a share of one episode's agy use
+    (median 2026-11/12: about 590k input, 180k output). On 2026-12-09, 22
+    blind transcriptions at `high` effort used 507k output tokens, 98 %
+    reasoning, which is about 2.8 episodes of output.
+  - **Lowest effort that does the job.** Verbatim transcription or a
+    lookup needs no reasoning; do not copy an earlier report's effort.
+  - **Only the cases that decide.** Settle what the data already shows
+    without the agent, and send only the disputed cases.
+  - **Keep every paid result.** Write each answer to disk as it arrives,
+    and skip finished ones on rerun, so a stop or crash loses nothing.
 - **Name the assumptions.** A single-episode baseline, linear scaling by
   duration, or a vendor multiplier taken on trust each go in the limits
   section.

@@ -13,7 +13,7 @@ PlayResY: 1080
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,源泉圓體月 M,64,&H00FDFDFD,&H000000FF,&H00000000,&H7D000000,0,0,0,0,100,100,0,0,1,6,2,2,10,10,40,1
+Style: Default,源泉圓體月 M,64,&H00FDFDFD,&H000000FF,&H00000000,&H66000000,0,0,0,0,100,100,0,0,4,6,2,2,10,10,40,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -77,6 +77,13 @@ def test_a_cjk_line_too_wide_is_drawn_as_one_row_past_both_edges():
     [(x0, _, x1, _)] = ass.dialogue_rows("一" * 40, ass.DIALOGUE_MARGINS)
     assert x0 < 0
     assert x1 > ass.PLAY_RES_X
+
+
+def test_every_row_of_a_line_spans_its_backing_box():
+    # Measured with libass: one box at x 523-1395, y 904-1047 (2026-12-10).
+    rows = ass.dialogue_rows("一" * 15 + "\n" + "一" * 5, ass.DIALOGUE_MARGINS)
+    assert [(x0, x1) for x0, _, x1, _ in rows] == [(520.0, 1400.0)] * 2
+    assert (rows[0][1], rows[-1][3]) == (904, 1048)
 
 
 def test_a_line_too_wide_wraps_at_its_spaces_into_even_rows():

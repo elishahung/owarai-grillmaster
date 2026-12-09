@@ -16,7 +16,7 @@ from grillmaster.glossary.fixed import (
 from grillmaster.subtitles.ass import (
     DIALOGUE_HEADER,
     DIALOGUE_MARGINS,
-    DIALOGUE_OUTLINE,
+    DIALOGUE_PAD,
     dialogue_rows,
 )
 from grillmaster.subtitles.finalize import (
@@ -285,8 +285,7 @@ def test_every_finalized_row_is_one_drawn_row_inside_the_canvas():
         rows = dialogue_rows(fitted, DIALOGUE_MARGINS)
         assert len(rows) == len(fitted.splitlines())
         assert all(
-            x1 - x0 - 2 * DIALOGUE_OUTLINE <= DIALOGUE_MARGINS.room
-            for x0, _, x1, _ in rows
+            x1 - x0 - 2 * DIALOGUE_PAD <= DIALOGUE_MARGINS.room for x0, _, x1, _ in rows
         )
 
 

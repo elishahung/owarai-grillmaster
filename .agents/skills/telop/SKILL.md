@@ -223,8 +223,9 @@ the costs above pick and spots right by the card (within `_GAP`: the other
 side, along an edge), never one away from it: weighed against distance it
 pulled translations 70-500 px off their cards and over other cards' ones
 (owner: unacceptable; tests lock both). Among those, each cue's rows are
-estimated as libass draws them (`subtitles.ass.dialogue_rows`: rows
-60 px apart, outline 8, measured; one row per SRT line, which finalize
+estimated as libass draws them (`subtitles.ass.dialogue_rows`: the
+`BorderStyle` 4 backing box, every row as wide as the widest, 64 px a row,
+padding 8, measured; one row per SRT line, which finalize
 keeps inside the canvas; a line too wide for a narrower layout wraps only
 at its spaces, else runs past), a translation line counts hidden for the part of its length a
 row covers at least half across, and the share of

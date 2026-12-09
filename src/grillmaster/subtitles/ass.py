@@ -34,13 +34,13 @@ EVENT_FORMAT = (
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"
 )
 
-# The dialogue style: near-white text, black outline, translucent shadow,
-# bottom-centred.
+# The dialogue style: near-white text, black outline and shadow, on a 60%
+# black box (libass's `BorderStyle` 4, owner's call 2026-12-10), bottom-centred.
 DIALOGUE_STYLE_NAME = "Default"
 DIALOGUE_FONT_SIZE = 64
 DIALOGUE_STYLE = (
     f"Style: {DIALOGUE_STYLE_NAME},{FONT_NAME},{DIALOGUE_FONT_SIZE},&H00FDFDFD,"
-    "&H000000FF,&H00000000,&H7D000000,0,0,0,0,100,100,0,0,1,6,2,2,"
+    "&H000000FF,&H00000000,&H66000000,0,0,0,0,100,100,0,0,4,6,2,2,"
     f"{MARGIN_H},{MARGIN_H},{MARGIN_V},1"
 )
 
@@ -70,10 +70,11 @@ class DialogueMargins:
 
 # The dialogue where its style sets it, on the full canvas.
 DIALOGUE_MARGINS = DialogueMargins()
-# The dialogue's rows as libass draws them (measured 2026-10-29): 60 px apart,
-# the outline 8 px past the glyphs on every side.
-DIALOGUE_ROW = 60
-DIALOGUE_OUTLINE = 8
+# The box libass draws behind a dialogue line (measured 2026-12-10): one
+# rectangle around all its rows, as wide as the widest, 64 px a row and 8 px
+# past the text on every side.
+DIALOGUE_ROW = 64
+DIALOGUE_PAD = 8
 
 
 # Glyph advance per font-size unit libass lays out with FONT_NAME: CJK
@@ -220,29 +221,28 @@ def _drawn_rows(line: str, room: float) -> list[float]:
 
 
 def dialogue_rows(text: str, margins: DialogueMargins) -> tuple[CanvasBox, ...]:
-    """The box (x0, y0, x1, y1) of each row a dialogue line is drawn in on
-    the canvas, top to bottom, outline included: bottom-centred between the
-    `margins`, each line of its text one row (finalize breaks one too wide
-    for the full canvas) or wrapped at its spaces into more."""
+    """The box (x0, y0, x1, y1) of each row of a dialogue line's backing box
+    on the canvas, top to bottom: bottom-centred between the `margins`, each
+    line of its text one row (finalize breaks one too wide for the full
+    canvas) or wrapped at its spaces into more, every row as wide as the
+    widest."""
     rows = [
         row
         for line in text.splitlines()
         if line.strip()
         for row in _drawn_rows(line, margins.room)
     ]
+    if not rows:
+        return ()
     centre = margins.left + margins.room / 2
+    half = max(rows) / 2 + DIALOGUE_PAD
     top = PLAY_RES_Y - margins.bottom - len(rows) * DIALOGUE_ROW
     boxes: list[CanvasBox] = []
-    for n, width in enumerate(rows):
-        # The outline also reaches past the first row's top and the last's
+    for n in range(len(rows)):
+        # The padding also reaches past the first row's top and the last's
         # bottom.
-        y0 = top + n * DIALOGUE_ROW - (DIALOGUE_OUTLINE if n == 0 else 0)
-        y1 = (
-            top
-            + (n + 1) * DIALOGUE_ROW
-            + (DIALOGUE_OUTLINE if n == len(rows) - 1 else 0)
-        )
-        half = width / 2 + DIALOGUE_OUTLINE
+        y0 = top + n * DIALOGUE_ROW - (DIALOGUE_PAD if n == 0 else 0)
+        y1 = top + (n + 1) * DIALOGUE_ROW + (DIALOGUE_PAD if n == len(rows) - 1 else 0)
         boxes.append((centre - half, y0, centre + half, y1))
     return tuple(boxes)
 

@@ -115,7 +115,9 @@ ran off both edges), its row-final `，、；。` dropped. The break lives in th
 text (SRT + ASS, the archived deliverables; owner's call over breaking only
 at burn time), so telop placement reads every row from `video.cht.srt`; the
 chat `side` layout's narrower room is not re-broken.
-`subtitles/ass.py` holds canvas, font, margins, dialogue style and the
+`subtitles/ass.py` holds canvas, font, margins, dialogue style (outline and
+shadow on a 60 % black `BorderStyle` 4 box: libass draws one box per event,
+which `dialogue_rows` mirrors for telop placement) and the
 shared `LineBreaks` (telop uses it too: after the pause nearest an even
 share within `uneven`, dialogue 35 % in `finalize.DIALOGUE_BREAKS`, telop
 20 %; not after a colon; never before closing punctuation or a slash, after

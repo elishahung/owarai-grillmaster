@@ -15,7 +15,8 @@ side does not push it away from the rest. Every card line counts by the
 text's own extent, not the OCR box around it (`ocr.text_box`), which
 reaches well past big text. It leaves with its card, or after
 `MAX_SHOWN_S` when the card stays well past that. Positions follow `frame`, the
-picture's box on the canvas (a side layout shrinks it).
+picture's box on the canvas (a side layout shrinks it, a package crop zooms
+it past the canvas edges); translations stay inside its visible part.
 
 The compose delivery step puts the full-picture layer (`telop_events`) into
 `video.cht.ass` with the dialogue and the notes.
@@ -328,10 +329,11 @@ def _card(item: TelopSubtitle, frame: PictureBox) -> _Card | None:
 
     own = [rect(box) for box in item.boxes]
     beside = [rect(box) for box in item.beside]
+    view = frame.visible
     # The card's way, as the selector was told it, from all its lines.
     if set_vertically([*item.boxes, *item.beside]):
-        return _Card(item, own, beside, _vertical_layouts(lines, frame))
-    room = frame.width - 2 * MARGIN_H
+        return _Card(item, own, beside, _vertical_layouts(lines, view))
+    room = view.width - 2 * MARGIN_H
     rows = _BREAKS.broken(lines, room)
     return _Card(item, own, beside, [_layout(rows, vertical=False)])
 
@@ -343,12 +345,15 @@ def _place(
     others: Sequence[_Card],
     translations: Sequence[_Rect],
     cues: Sequence[_Cue],
+    clear_covered: bool,
 ) -> tuple[_Rect, _Layout]:
     """Where and how to draw `card`, among the `others` translated cards,
     the `translations` already placed and the dialogue `cues` that are up
     with it: the cheapest spot of any of its layouts (see `_spot`), a layout
     costing `_MORE_COLUMNS` per line (only a vertical card has more than
-    one layout)."""
+    one layout). With `clear_covered` (a package crop, which raises the
+    dialogue onto low cards; owner's call: never on the full frame) that
+    spot may then rise clear of the dialogue (`_clear_of_cues`)."""
     their_lines = [rect for other in others for rect in (*other.own, *other.beside)]
     cards = (card, *others)
     obstacles = [
@@ -371,6 +376,18 @@ def _place(
         )
         choices.append((cost + _MORE_COLUMNS * len(layout.lines), rect, layout))
     _, rect, layout = min(choices, key=lambda choice: choice[0])
+    if clear_covered and (
+        cleared := _clear_of_cues(
+            rect,
+            layout,
+            card,
+            dialogue=dialogue,
+            obstacles=obstacles,
+            their_lines=their_lines,
+            lowest=frame.y + MARGIN_V,
+        )
+    ):
+        rect = cleared
     return rect, layout
 
 
@@ -514,8 +531,7 @@ def _spot(
 
     def placed(rect: _Rect) -> float:
         covered = sum(weight * rect.overlap(o) for o, weight in per_pixel)
-        nearest = card.distance(rect)
-        ambiguous = any(rect.distance(line) < nearest for line in their_lines)
+        ambiguous = _ambiguous(rect, card, their_lines)
         return covered + away(rect) + _AMBIGUOUS * ambiguous
 
     def hidden(rect: _Rect, touched: float) -> float:
@@ -561,6 +577,52 @@ def _spot(
     return cost(best, touched), best
 
 
+def _ambiguous(rect: _Rect, card: _Card, their_lines: Sequence[_Rect]) -> bool:
+    """Whether `rect` is nearer another card's line than its own card: it
+    would read as that card's translation."""
+    nearest = card.distance(rect)
+    return any(rect.distance(line) < nearest for line in their_lines)
+
+
+def _clear_of_cues(
+    rect: _Rect,
+    layout: _Layout,
+    card: _Card,
+    *,
+    dialogue: Sequence[tuple[Sequence[_Rect], float]],
+    obstacles: Sequence[tuple[_Rect, float]],
+    their_lines: Sequence[_Rect],
+    lowest: float,
+) -> _Rect | None:
+    """`rect` raised just clear of the cues that hide it, or `None`.
+
+    It rises only when it sits above its card, those cues also cover most
+    of the card lines it faces (a card under the dialogue has no readable
+    place to sit by) and together they are up for at least half its time
+    (hidden for a moment, it is read the rest of it), and only to a spot
+    inside the picture that covers no obstacle and is not `_ambiguous`."""
+    if layout.vertical or not _above(rect, card):
+        return None
+    facing = card.facing(rect.x0, rect.x1)
+    hiding = [
+        (cue, share)
+        for cue, share in dialogue
+        if 2 * sum(facing.overlap(row) for row in cue) >= facing.area
+        and _hidden(rect, layout, cue, touched=0.0) > 0
+    ]
+    if 2 * sum(share for _, share in hiding) < 1:
+        return None
+    bottom = min(row.y0 for cue, _ in hiding for row in cue) - _GAP
+    raised = _Rect(rect.x0, bottom - layout.height, rect.x1, bottom)
+    if (
+        raised.y0 < lowest
+        or any(raised.overlap(obstacle) for obstacle, _ in obstacles)
+        or _ambiguous(raised, card, their_lines)
+    ):
+        return None
+    return raised
+
+
 def _slid(rect: _Rect, own: _Rect, card: _Card, *, vertical: bool) -> bool:
     """Whether `rect` is further off the middle of its card than `own`
     along the card (sideways for a row above or below it, up or down for a
@@ -593,12 +655,17 @@ def _anchor(rect: _Rect, card: _Card) -> str:
 
 
 def _events(
-    subtitles: TelopSubtitles, frame: PictureBox, cues: Sequence[_Cue]
+    subtitles: TelopSubtitles,
+    frame: PictureBox,
+    cues: Sequence[_Cue],
+    *,
+    clear_covered: bool,
 ) -> list[str]:
+    view = frame.visible
     # Event margins keep the wrapping width inside the picture.
     margins = (
-        f"{frame.x + MARGIN_H},{PLAY_RES_X - frame.x - frame.width + MARGIN_H},"
-        f"{frame.y + MARGIN_V}"
+        f"{view.x + MARGIN_H},{PLAY_RES_X - view.x - view.width + MARGIN_H},"
+        f"{view.y + MARGIN_V}"
     )
     cards = [
         card
@@ -610,7 +677,7 @@ def _events(
     for card in cards:
         rect, layout = _place(
             card,
-            frame,
+            view,
             others=[
                 other
                 for other in cards
@@ -618,6 +685,7 @@ def _events(
             ],
             translations=[rect for other, rect in placed if other.shown_with(card)],
             cues=cues,
+            clear_covered=clear_covered,
         )
         placed.append((card, rect))
         start = format_ass_centiseconds(ass_centiseconds(card.item.start))
@@ -647,10 +715,15 @@ def telop_events(
     *,
     dialogue: Sequence[SrtBlock] = (),
     margins: DialogueMargins = DIALOGUE_MARGINS,
+    clear_covered: bool = False,
 ) -> list[str]:
     """The telop layer's `Dialogue` events inside `frame`, kept off the
-    `dialogue` set within `margins` where it can be; they take `STYLES`."""
-    return _events(subtitles, frame, _cues(dialogue, margins))
+    `dialogue` set within `margins` where it can be (with `clear_covered`,
+    clear of it over a card it covers: `_clear_of_cues`); they take
+    `STYLES`."""
+    return _events(
+        subtitles, frame, _cues(dialogue, margins), clear_covered=clear_covered
+    )
 
 
 def render_telop_ass(
@@ -659,10 +732,18 @@ def render_telop_ass(
     *,
     dialogue: Sequence[SrtBlock] = (),
     margins: DialogueMargins = DIALOGUE_MARGINS,
+    clear_covered: bool = False,
 ) -> str:
     """`telop_events` as a script of its own."""
     return script(
-        HEADER, telop_events(subtitles, frame, dialogue=dialogue, margins=margins)
+        HEADER,
+        telop_events(
+            subtitles,
+            frame,
+            dialogue=dialogue,
+            margins=margins,
+            clear_covered=clear_covered,
+        ),
     )
 
 
@@ -673,8 +754,16 @@ def write_telop_ass(
     *,
     dialogue: Sequence[SrtBlock],
     margins: DialogueMargins,
+    clear_covered: bool,
 ) -> None:
     # Atomic and BOM-less UTF-8, like the dialogue ASS.
     atomic_write_text(
-        path, render_telop_ass(subtitles, frame, dialogue=dialogue, margins=margins)
+        path,
+        render_telop_ass(
+            subtitles,
+            frame,
+            dialogue=dialogue,
+            margins=margins,
+            clear_covered=clear_covered,
+        ),
     )

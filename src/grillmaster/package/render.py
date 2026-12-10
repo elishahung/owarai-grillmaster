@@ -8,7 +8,7 @@ over a span split into parts; `burn_in` renders the whole show as one, remix
 one per segment, all scheduled through `EncodeLanes`.
 
 Do not "clean up" the filter strings or encode arguments: every value is
-measured (see the comments on `_PACKAGE_VIDEO_FILTER` and the constants).
+measured (see the comments on `_package_look` and the constants).
 Throughput comes from running `PACKAGE_ENCODE_CONCURRENCY` NVENC sessions
 side by side, not from GPU filters.
 """
@@ -34,7 +34,13 @@ from grillmaster.media import probe
 from grillmaster.media.ffmpeg import ffmpeg
 from grillmaster.media.video import concat_copy
 from grillmaster.package.errors import PackageError, RenderAbortedError
-from grillmaster.subtitles.ass import DIALOGUE_MARGINS
+from grillmaster.subtitles.ass import (
+    DIALOGUE_MARGINS,
+    FULL_PICTURE,
+    PLAY_RES_X,
+    PLAY_RES_Y,
+    PictureBox,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
@@ -42,7 +48,7 @@ if TYPE_CHECKING:
     from grillmaster.events.bus import EventSink
     from grillmaster.events.progress import Advance
     from grillmaster.media.ffmpeg import FfmpegRunner
-    from grillmaster.subtitles.ass import DialogueMargins, PictureBox
+    from grillmaster.subtitles.ass import DialogueMargins
 
 BURN_IN_DURATION_TOLERANCE_SECONDS = 2.0
 PACKAGE_TEMPO = 1.03
@@ -83,6 +89,7 @@ PACKAGE_VIDEO_BUFSIZE = "12000k"  # required for -maxrate
 # Delete ``:bilinear=0`` to go back to the smoother, slower default; nothing
 # else depends on it.
 
+
 # The grain flags are tuned for bitrate, not for looks. Temporal grain is
 # what covers the snap above, and it is expensive: every frame differs, so
 # inter prediction cannot reuse it. Measured on a real episode against the
@@ -95,16 +102,23 @@ PACKAGE_VIDEO_BUFSIZE = "12000k"  # required for -maxrate
 # measure a frame-to-frame delta indistinguishable from no grain at all:
 # they still look like grain in a still frame while having switched off
 # the temporal masking this filter exists for.
-_PACKAGE_VIDEO_FILTER = (
-    "scale=1960:1102:flags=bicubic,"
-    f"rotate=a={PACKAGE_ROTATE_RADIANS}:"
-    f"ow=rotw({PACKAGE_ROTATE_RADIANS}):"
-    f"oh=roth({PACKAGE_ROTATE_RADIANS}):c=black:bilinear=0,"
-    f"crop={PACKAGE_FRAME_WIDTH}:{PACKAGE_FRAME_HEIGHT},"
-    "eq=brightness=0.02:contrast=1.03:saturation=1.05,"
-    "hue=h=4,"
-    "noise=c0s=4:c0f=t+u"
-)
+#
+# The centre crop takes the output size: the package frame, or a
+# `FrameCrop` (the same pixels as cropping the frame, without grading and
+# graining the part a crop drops).
+def _package_look(width: int, height: int) -> str:
+    return (
+        "scale=1960:1102:flags=bicubic,"
+        f"rotate=a={PACKAGE_ROTATE_RADIANS}:"
+        f"ow=rotw({PACKAGE_ROTATE_RADIANS}):"
+        f"oh=roth({PACKAGE_ROTATE_RADIANS}):c=black:bilinear=0,"
+        f"crop={width}:{height},"
+        "eq=brightness=0.02:contrast=1.03:saturation=1.05,"
+        "hue=h=4,"
+        "noise=c0s=4:c0f=t+u"
+    )
+
+
 _PACKAGE_VIDEO_OUTPUT = (
     f"setpts=PTS/{PACKAGE_TEMPO},format=yuv420p,fps={PACKAGE_OUTPUT_FPS}"
 )
@@ -173,6 +187,52 @@ def package_output_duration(source_duration: float) -> float:
 
 
 @dataclass(frozen=True, slots=True)
+class FrameCrop:
+    """A centre crop of the package frame, output at `width`x`height`. It
+    keeps the frame's 16:9 so libass scales the 1920x1080 canvas evenly
+    onto it."""
+
+    width: int
+    height: int
+
+    def __post_init__(self) -> None:
+        # The whole frame is no crop, and must not get a crop's placement.
+        if not (
+            0 < self.width < PACKAGE_FRAME_WIDTH
+            and 0 < self.height < PACKAGE_FRAME_HEIGHT
+        ):
+            raise ValueError(
+                f"crop {self} must be smaller than the "
+                f"{PACKAGE_FRAME_WIDTH}x{PACKAGE_FRAME_HEIGHT} package frame"
+            )
+        if self.width * PACKAGE_FRAME_HEIGHT != self.height * PACKAGE_FRAME_WIDTH:
+            raise ValueError(f"crop {self} must keep the package frame's 16:9")
+        # 4:2:0 chroma covers 2x2 pixels.
+        if self.width % 2 or self.height % 2:
+            raise ValueError(f"crop {self} must use even values")
+
+    def __str__(self) -> str:
+        return f"{self.width}x{self.height}"
+
+    @classmethod
+    def parse(cls, text: str) -> FrameCrop:
+        """A crop written `<width>x<height>`, e.g. `1600x900`."""
+        width, separator, height = text.strip().lower().partition("x")
+        if not (separator and width.isdecimal() and height.isdecimal()):
+            raise ValueError(f"crop {text!r} is not <width>x<height>")
+        return cls(int(width), int(height))
+
+    @property
+    def picture(self) -> PictureBox:
+        """The whole package frame on the canvas as the crop shows it."""
+        width = round(PACKAGE_FRAME_WIDTH * PLAY_RES_X / self.width)
+        height = round(PACKAGE_FRAME_HEIGHT * PLAY_RES_Y / self.height)
+        return PictureBox(
+            (PLAY_RES_X - width) // 2, (PLAY_RES_Y - height) // 2, width, height
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class SubtitleLayer:
     """One ASS file to burn."""
 
@@ -199,20 +259,25 @@ class BurnPlan:
 
     By default the graded frame fills the package frame. With `picture` it
     is shrunk into that box on a black canvas of the package frame size, so
-    the output still concats with full-frame segments. The `under` layers
-    then burn in order (later ones draw on top), and `top`, the dialogue,
-    last: nothing may cover it, set where `dialogue_margins` puts it.
+    the output still concats with full-frame segments. With `crop` the look
+    crops to that size instead, and the layers burn onto it. The
+    `under` layers then burn in order (later ones draw on top), and `top`,
+    the dialogue, last: nothing may cover it, set where `dialogue_margins`
+    puts it.
     """
 
     top: SubtitleLayer
     under: tuple[SubtitleLayer, ...] = ()
     picture: PictureBox | None = None
     dialogue_margins: DialogueMargins = DIALOGUE_MARGINS
+    crop: FrameCrop | None = None
 
     def __post_init__(self) -> None:
         box = self.picture
         if box is None:
             return
+        if self.crop is not None:
+            raise ValueError("a crop cannot also shrink the picture into a box")
         if not (
             box.x >= 0
             and box.y >= 0
@@ -225,9 +290,9 @@ class BurnPlan:
             raise ValueError(f"picture box must use even values: {box}")
 
     @classmethod
-    def dialogue(cls, path: Path) -> BurnPlan:
-        """Only the dialogue subtitles, on the full frame."""
-        return cls(SubtitleLayer(path))
+    def dialogue(cls, path: Path, crop: FrameCrop | None = None) -> BurnPlan:
+        """Only the dialogue subtitles, on the full frame or its `crop`."""
+        return cls(SubtitleLayer(path), crop=crop)
 
     @property
     def layers(self) -> tuple[SubtitleLayer, ...]:
@@ -240,6 +305,21 @@ class BurnPlan:
             *(layer.filter(cwd) for layer in self.under),
             self.top.filter(cwd, self.dialogue_margins.force_style),
         ]
+
+    @property
+    def picture_on_canvas(self) -> PictureBox:
+        """Where the picture sits on the layers' canvas: the shrunk box, the
+        crop's zoomed frame, else the whole canvas."""
+        if self.picture is not None:
+            return self.picture
+        return FULL_PICTURE if self.crop is None else self.crop.picture
+
+    @property
+    def frame_size(self) -> tuple[int, int]:
+        """The output's width and height."""
+        if self.crop is None:
+            return PACKAGE_FRAME_WIDTH, PACKAGE_FRAME_HEIGHT
+        return self.crop.width, self.crop.height
 
     @property
     def canvas_filter(self) -> str | None:
@@ -264,7 +344,7 @@ def package_video_chain(burn: BurnPlan, trim_filter: str, cwd: Path) -> str:
     """
     canvas = burn.canvas_filter
     return (
-        f"{_PACKAGE_VIDEO_FILTER},"
+        f"{_package_look(*burn.frame_size)},"
         + (f"{canvas}," if canvas else "")
         + "".join(f"{layer}," for layer in burn.filters(cwd))
         + f"{trim_filter},"

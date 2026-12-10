@@ -24,6 +24,7 @@ from grillmaster.package.pools import CURSOR_FILE_NAME
 from grillmaster.package.remix import select_remix_segments
 from grillmaster.package.render import (
     PACKAGE_LEAD_TRIM_SECONDS,
+    FrameCrop,
     package_audio_graph,
     package_output_duration,
 )
@@ -556,6 +557,24 @@ def test_notes_burn_over_the_telops_under_the_dialogue_unless_left_out(
 
     chain = arg_after(next(a for a in encodes(left_out) if "-vf" in a), "-vf")
     assert "notes.ass" not in chain
+
+
+def test_a_crop_burns_the_layers_onto_the_cropped_frame(
+    make: MakeContext, finished: ProjectLayout, package_root: Path
+):
+    note = Note(block=1, start=0.0, end=4.0, term="一", text="一：說明", evidence="url")
+    write_model(finished.notes_cht_json, Notes(items=[note]))
+    fake = burn_in_fake(finished, package_root)
+
+    package.STEP.run(make(fake, crop=FrameCrop(1600, 900)))
+
+    chain = arg_after(next(a for a in encodes(fake) if "-vf" in a), "-vf")
+    assert ",crop=1600:900,eq=" in chain
+    assert (
+        "subtitles=.work/package/notes.ass,subtitles=.work/package/dialogue.ass,"
+    ) in chain
+    # The note keeps the top of the cropped frame.
+    assert r"\pos(960,30)" in finished.notes_ass.read_text(encoding="utf-8")
 
 
 def test_enabled_only_with_a_package_root(loaded: LoadedConfig, state: ProjectState):

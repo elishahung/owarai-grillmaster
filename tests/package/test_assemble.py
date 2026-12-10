@@ -34,7 +34,7 @@ from grillmaster.package.inserts import (
     INSERT_OUTPUT_MAX_LENGTH,
     INSERT_SUFFIX_ALLOWANCE,
 )
-from grillmaster.package.render import BurnPlan
+from grillmaster.package.render import BurnPlan, FrameCrop
 from grillmaster.subtitles.ass import PictureBox
 from grillmaster.telop.select import TelopSubtitle, TelopSubtitles
 
@@ -210,7 +210,9 @@ def write_chat(path: Path) -> None:
     path.write_text(log.model_dump_json(), encoding="utf-8")
 
 
-def plan_for(project: Path, layout: ChatLayout) -> BurnPlan:
+def plan_for(
+    project: Path, layout: ChatLayout, crop: FrameCrop | None = None
+) -> BurnPlan:
     return build_burn_plan(
         PackageFfmpeg({project / "video.mp4": 4.0}),
         video=project / "video.mp4",
@@ -218,6 +220,7 @@ def plan_for(project: Path, layout: ChatLayout) -> BurnPlan:
         chat=project / "subs" / "chat.cht.json",
         chat_ass=project / "work" / "package" / "chat.ass",
         layout=layout,
+        crop=crop,
     )
 
 
@@ -269,6 +272,29 @@ def test_overlay_layout_keeps_the_full_frame(project: Path):
         "subtitles=work/package/chat.ass",
         "subtitles=video.cht.ass",
     ]
+
+
+def test_a_crop_goes_with_the_full_frame_layouts_only(project: Path):
+    crop = FrameCrop(1600, 900)
+    write_chat(project / "subs" / "chat.cht.json")
+
+    with pytest.raises(PackageError, match="crop"):
+        plan_for(project, ChatLayout.SIDE, crop)
+    assert plan_for(project, ChatLayout.OVERLAY, crop).crop == crop
+    assert plan_for(project, ChatLayout.NONE, crop) == BurnPlan.dialogue(
+        project / "video.cht.ass", crop
+    )
+
+
+def test_a_crop_with_an_unreadable_chat_still_falls_back_to_dialogue_only(
+    project: Path,
+):
+    (project / "subs" / "chat.cht.json").write_text("not json", encoding="utf-8")
+    crop = FrameCrop(1600, 900)
+
+    assert plan_for(project, ChatLayout.SIDE, crop) == BurnPlan.dialogue(
+        project / "video.cht.ass", crop
+    )
 
 
 def test_unreadable_chat_falls_back_to_dialogue_only(project: Path):

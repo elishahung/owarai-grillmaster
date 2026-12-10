@@ -11,7 +11,8 @@ chat panel to `.work/package/chat.ass`, the translated telops
 (`.subs/telop.cht.json`, when present and not `--no-telop`) to
 `.work/package/telop.ass` and the notes (`.subs/notes.cht.json`, when
 present and not `--no-notes`) to
-`.work/package/notes.ass`. A remix comes from
+`.work/package/notes.ass`. `grill package --crop WxH` outputs a centre crop
+of the frame instead (`package.render.FrameCrop`). A remix comes from
 `--remix [pool]` or a program rule (`remix = true`, using `package.remix_pool`),
 which `--no-remix` overrides; either render drops the lead-in
 `package_lead_trim` derives from `ProjectState.section`. Inserts follow `[[package.inserts]]` and the
@@ -110,6 +111,7 @@ def _run(ctx: StageContext) -> str:
         chat=layout.chat_cht_json,
         chat_ass=layout.chat_panel_ass,
         layout=ctx.options.chat_layout,
+        crop=ctx.options.crop,
     )
     if ctx.options.telop is not False:
         burn = with_telops(

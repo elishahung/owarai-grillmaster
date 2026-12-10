@@ -91,12 +91,22 @@ _FULL_WIDTH_SYMBOLS = frozenset({0x203B})
 
 @dataclass(frozen=True, slots=True)
 class PictureBox:
-    """Where the graded picture is shrunk to on the package frame (pixels)."""
+    """Where the graded picture sits on the canvas (pixels): shrunk into it
+    by a side layout, or reaching past its edges when a package crop zooms
+    in."""
 
     x: int
     y: int
     width: int
     height: int
+
+    @property
+    def visible(self) -> PictureBox:
+        """The part of the picture on the canvas, where layers can be read."""
+        x0, y0 = max(self.x, 0), max(self.y, 0)
+        x1 = min(self.x + self.width, PLAY_RES_X)
+        y1 = min(self.y + self.height, PLAY_RES_Y)
+        return PictureBox(x0, y0, x1 - x0, y1 - y0)
 
 
 FULL_PICTURE = PictureBox(0, 0, PLAY_RES_X, PLAY_RES_Y)

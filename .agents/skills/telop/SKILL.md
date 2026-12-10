@@ -84,7 +84,9 @@ and, without a flag, stays on while the feature or any program may ask;
    reset — and records it in the ledger; it scans first when no scan is kept.
 5. **Package** — `package.assemble.with_telops` renders
    `.work/package/telop.ass` inside the picture (a `side` layout's shrunk
-   box is passed as `subtitles.ass.PictureBox`), placed against
+   box is passed as `subtitles.ass.PictureBox`; a `--crop`'s zoomed one
+   reaches past the canvas: cards map through it, translations stay in
+   its `visible` part), placed against
    `video.cht.srt` where the layout sets it (`BurnPlan.dialogue_margins`), and
    burns it **under the dialogue** (`BurnPlan.top`), which is always the top layer. `--no-telop`
    (`RunOptions.telop = False`, on `run`, `serial` and `package`) leaves it out.
@@ -253,7 +255,12 @@ when that is better if it sits under its card, else slides along an edge;
 above or beside its card both are weighed at once (below is nearer the
 dialogue and the edge). Forbidding the slide for covered ones was measured
 and rejected: four translations it had kept readable beside a cue were
-hidden again. A card
+hidden again. Only in a `--crop` package (`clear_covered`), which raises
+the dialogue onto low name plates, a translation above its card that cues
+covering most of the card's facing lines hide for ≥ half its time rises
+right above those cues (`_clear_of_cues`, after `_spot`), when that spot
+covers nothing and is nearest its own card. On the full frame the owner
+kept translations by their cards (2026-12-11). A card
 that groups wrongly lands wrongly, so fix grouping, not placement.
 Known gap: an untranslated card is no obstacle (render sees only
 `telop.cht.json`), so a translation can land on a big caption the

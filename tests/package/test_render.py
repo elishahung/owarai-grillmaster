@@ -22,6 +22,7 @@ from grillmaster.package.render import (
     PACKAGE_TEMPO,
     BurnPlan,
     EncodeLanes,
+    FrameCrop,
     SubtitleLayer,
     after_all,
     burn_in,
@@ -127,6 +128,46 @@ def test_dialogue_plan_has_no_canvas(project: Path):
 def test_picture_box_must_fit_the_frame_on_even_pixels(project: Path, box: PictureBox):
     with pytest.raises(ValueError, match="picture box"):
         BurnPlan(SubtitleLayer(project / "a.ass"), picture=box)
+
+
+def test_a_crop_burns_the_layers_onto_the_cropped_frame(project: Path):
+    plan = BurnPlan.dialogue(project / "video.cht.ass", FrameCrop.parse("1600X900"))
+
+    # The look's own centre crop takes the size: no grade or grain is spent
+    # on what the crop drops.
+    look = LOOK.replace("crop=1920:1080", "crop=1600:900")
+    assert package_video_chain(plan, TRIM, project) == (
+        f"{look},subtitles=video.cht.ass,{TRIM},{OUTPUT}"
+    )
+    assert plan.frame_size == (1600, 900)
+    # On the layers' canvas the picture, zoomed 1.2x, reaches past every edge.
+    assert plan.picture_on_canvas == PictureBox(-192, -108, 2304, 1296)
+    assert plan.picture_on_canvas.visible == PictureBox(0, 0, 1920, 1080)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param("1600x901", id="not-16:9"),
+        pytest.param("2560x1440", id="past-the-frame"),
+        pytest.param("1920x1080", id="the-whole-frame"),
+        pytest.param("1600x9²", id="not-decimal"),
+        pytest.param("16x9", id="odd"),
+        pytest.param("1600*900", id="not-wxh"),
+    ],
+)
+def test_a_crop_keeps_16_9_inside_the_frame_on_even_pixels(text: str):
+    with pytest.raises(ValueError, match="crop"):
+        FrameCrop.parse(text)
+
+
+def test_a_crop_cannot_also_shrink_the_picture(project: Path):
+    with pytest.raises(ValueError, match="crop"):
+        BurnPlan(
+            SubtitleLayer(project / "a.ass"),
+            picture=PictureBox(0, 108, 1536, 864),
+            crop=FrameCrop(1600, 900),
+        )
 
 
 def test_the_dialogue_burns_last_over_every_other_layer(project: Path):

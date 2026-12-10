@@ -29,8 +29,6 @@ from grillmaster.media.video import concat_copy
 from grillmaster.package.errors import PackageError
 from grillmaster.package.render import (
     PACKAGE_ENCODE_ARGS,
-    PACKAGE_FRAME_HEIGHT,
-    PACKAGE_FRAME_WIDTH,
     PACKAGE_OUTPUT_FPS,
     EncodeLanes,
     SubtitledRange,
@@ -62,11 +60,6 @@ REMIX_MAX_SEGMENT_SECONDS = 10 * 60
 REMIX_MIN_SEGMENT_COUNT = 2
 REMIX_MIN_SEGMENT_SECONDS = 60
 
-_NOISE_VIDEO_FILTER = (
-    f"scale={PACKAGE_FRAME_WIDTH}:{PACKAGE_FRAME_HEIGHT}:flags=bicubic,"
-    "format=yuv420p,"
-    f"fps={PACKAGE_OUTPUT_FPS}"
-)
 _NOISE_AUDIO_FILTER = "aformat=sample_rates=44100:channel_layouts=stereo"
 
 
@@ -196,6 +189,7 @@ class _RemixOutput:
                 self.runner,
                 cut,
                 output,
+                size=self.content.burn.frame_size,
                 progress=progress,
                 note=f"Noise for {self.output.name}",
                 abort=abort,
@@ -230,17 +224,19 @@ def encode_noise_segment(
     cut: Cut,
     output: Path,
     *,
+    size: tuple[int, int],
     progress: RenderProgress,
     note: str | None = None,
     abort: threading.Event | None = None,
 ) -> None:
     """Transcode one noise slice into the package output format.
 
-    Format-only fit (1920x1080 yuv420p @ 29.94, 44100 stereo, same encoder as
-    the content segments) so remix concat can stream-copy the video. The look
-    filters — rotate, grade, grain, tempo, rubberband, noise bed — are not
-    applied.
+    Format-only fit (the content's frame `size`, yuv420p @ 29.94, 44100
+    stereo, same encoder as the content segments) so remix concat can
+    stream-copy the video. The look filters — rotate, grade, grain, tempo,
+    rubberband, noise bed — are not applied.
     """
+    width, height = size
     if cut.duration <= 0:
         raise ValueError("noise cut duration must be positive")
     if not cut.source.exists():
@@ -258,7 +254,7 @@ def encode_noise_segment(
         "-i",
         str(cut.source),
         "-vf",
-        _NOISE_VIDEO_FILTER,
+        f"scale={width}:{height}:flags=bicubic,format=yuv420p,fps={PACKAGE_OUTPUT_FPS}",
         "-af",
         _NOISE_AUDIO_FILTER,
         "-map",

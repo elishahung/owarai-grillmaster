@@ -64,11 +64,30 @@ def package_command(
             ),
         ),
     ] = False,
+    crop: Annotated[
+        str | None,
+        typer.Option(
+            "--crop",
+            metavar="WxH",
+            help=(
+                "Output a centre crop of the frame at this 16:9 size, e.g. "
+                "1600x900: telops stay by their cards in the picture, the "
+                "dialogue and notes sit where they always do on the crop. "
+                "A translated chat needs --chat-layout overlay or none."
+            ),
+            show_default=False,
+        ),
+    ] = None,
 ) -> None:
     """Build the deliverable of a finished project without running any stage."""
+    from grillmaster.package.render import FrameCrop
     from grillmaster.pipeline.runner import deliver_project
     from grillmaster.stages.base import RunOptions
 
+    try:
+        frame_crop = None if crop is None else FrameCrop.parse(crop)
+    except ValueError as error:
+        fail(str(error))
     loaded = load_or_exit()
     if loaded.config.paths.package is None:
         fail("[paths] package is not set in grill.toml; nowhere to package to")
@@ -79,6 +98,7 @@ def package_command(
         telop=False if no_telop else None,
         notes=False if no_notes else None,
         remix=resolve_remix(remix, no_remix=no_remix),
+        crop=frame_crop,
     )
     pipeline = pipeline_from(ctx)
     run_or_exit(

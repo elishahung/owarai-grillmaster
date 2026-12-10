@@ -24,6 +24,7 @@ from grillmaster.package.remix import (
 from grillmaster.package.render import (
     PACKAGE_ENCODE_ARGS,
     BurnPlan,
+    FrameCrop,
     package_audio_graph,
     package_output_duration,
     split_range,
@@ -272,6 +273,38 @@ def test_renders_noise_wrapped_parts_and_reserves_the_noise(
     assert started.total == pytest.approx(total)
     advanced = sum(e.n for e in sink.events if isinstance(e, ProgressAdvanced))
     assert advanced == pytest.approx(total)
+
+
+def test_a_cropped_remix_fits_its_noise_to_the_crop(
+    tmp_path: Path, project: Path, noise: MediaPool
+):
+    target = tmp_path / "deliverable"
+    target.mkdir()
+    fake = PackageFfmpeg(
+        {
+            project / "video.mp4": 1000.0,
+            noise.directory / "001.mp4": 150.0,
+            target / "1.mp4": 60.0 + PART_SECONDS + 90.0,
+            target / "2.mp4": 60.0 + PART_SECONDS + 60.0,
+        }
+    )
+
+    render_remix(
+        fake,
+        video=project / "video.mp4",
+        burn=BurnPlan.dialogue(project / "video.cht.ass", FrameCrop(1600, 900)),
+        plan=PLAN,
+        noise=noise,
+        target_dir=target,
+        events=RecordingSink(),
+    )
+
+    # The concat stream-copies the video, so the noise takes the crop's size.
+    assert {
+        arg_after(argv, "-vf")
+        for argv in encodes(fake)
+        if "-af" in argv and "-vf" in argv
+    } == {"scale=1600:900:flags=bicubic,format=yuv420p,fps=29.94"}
 
 
 def test_a_failed_render_still_consumes_the_reserved_noise(

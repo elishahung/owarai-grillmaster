@@ -36,7 +36,6 @@ from grillmaster.package.inserts import (
     INSERT_SUFFIX_ALLOWANCE,
 )
 from grillmaster.package.render import BurnPlan, SubtitleLayer
-from grillmaster.subtitles.ass import FULL_PICTURE
 from grillmaster.telop.render import write_telop_ass
 from grillmaster.telop.select import TelopSubtitles
 
@@ -47,6 +46,7 @@ if TYPE_CHECKING:
 
     from grillmaster.core.briefing import Briefing, EpisodeInfo
     from grillmaster.media.ffmpeg import FfmpegRunner
+    from grillmaster.package.render import FrameCrop
 
 # The deliverable folder is flat. Its fixed entries: the plain burn-in, the
 # cover (`extras.cover` copies `cover.png` or `cover.jpg`), `info.json` and
@@ -156,17 +156,20 @@ def build_burn_plan(
     chat: Path,
     chat_ass: Path,
     layout: ChatLayout,
+    crop: FrameCrop | None = None,
 ) -> BurnPlan:
-    """The burn plan: the dialogue, under a chat panel when there is one.
+    """The burn plan: the dialogue, under a chat panel when there is one,
+    output at `crop` when given.
 
     With a translated `chat` and a layout other than `NONE`, the panel is
     rendered to `chat_ass` (at package time, so a layout change only needs a
     re-package) and the picture and dialogue are placed per the layout.
     Otherwise — or when the panel cannot be rendered, with a warning — the
-    dialogue burns alone on the full frame.
+    dialogue burns alone on the full frame. A crop cannot go with a layout
+    that shrinks the picture (`PackageError`).
     """
     if layout is ChatLayout.NONE or not chat.exists():
-        return BurnPlan.dialogue(dialogue)
+        return BurnPlan.dialogue(dialogue, crop)
     placement = chat_placement(layout)
     try:
         write_chat_ass(
@@ -177,13 +180,19 @@ def build_burn_plan(
         )
     except (OSError, UnicodeDecodeError, ValidationError, MediaError) as error:
         logger.warning(f"Chat panel skipped ({chat}): {error}")
-        return BurnPlan.dialogue(dialogue)
+        return BurnPlan.dialogue(dialogue, crop)
+    if crop is not None and placement.picture is not None:
+        raise PackageError(
+            f"a {crop} crop cannot go with the {layout} chat layout, which "
+            "shrinks the picture; pass --chat-layout overlay or none"
+        )
     logger.info(f"Rendered {layout} chat panel: {chat_ass}")
     return BurnPlan(
         SubtitleLayer(dialogue),
         under=(SubtitleLayer(chat_ass),),
         picture=placement.picture,
         dialogue_margins=placement.dialogue,
+        crop=crop,
     )
 
 
@@ -200,9 +209,10 @@ def with_telops(
         write_telop_ass(
             read_model(telop, TelopSubtitles),
             telop_ass,
-            plan.picture or FULL_PICTURE,
+            plan.picture_on_canvas,
             dialogue=read_srt_file(dialogue_srt),
             margins=plan.dialogue_margins,
+            clear_covered=plan.crop is not None,
         )
     # A malformed SRT raises ValueError, as does an invalid selection
     # (pydantic's ValidationError is one).
@@ -220,8 +230,9 @@ def with_notes(plan: BurnPlan, notes: Path, notes_ass: Path) -> BurnPlan:
     if not notes.exists():
         return plan
     try:
+        # Fixed at the top of what is seen, even when a crop zooms past it.
         write_notes_ass(
-            read_model(notes, Notes), notes_ass, plan.picture or FULL_PICTURE
+            read_model(notes, Notes), notes_ass, plan.picture_on_canvas.visible
         )
     except (OSError, UnicodeDecodeError, ValueError) as error:
         logger.warning(f"Notes skipped ({notes}): {error}")

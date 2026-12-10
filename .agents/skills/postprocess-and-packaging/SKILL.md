@@ -155,7 +155,7 @@ reset` remove it until the next complete run.
 
 Delivery step, not a stage: no ledger entry, runs every complete run when
 `[paths] package` is set, or alone via `grill package <dir|id> [--remix [pool]
-| --no-remix] [--chat-layout]`. In a run it comes after the archive move
+| --no-remix] [--chat-layout] [--crop WxH]`. In a run it comes after the archive move
 (`delivery.run_archive`), so with `[paths] archive` set it reads the archived
 copy; a failure there raises `ArchivedDeliveryError` naming
 `grill package "<archived dir>"`. `grill archive <id>` retries only the move.
@@ -186,10 +186,20 @@ always the last layer (`BurnPlan.top`; other layers go in `under`): nothing may 
 (`.subs/telop.cht.json`, telop skill) slide in under it, from `.work/package/telop.ass`,
 then the notes (notes skill, fixed at the top) from `.work/package/notes.ass`.
 Layers must sit under the video's dir (ffmpeg runs there with relative names).
+**Crop** (`--crop WxH`, `RunOptions.crop`, `render.FrameCrop`): the look's
+own centre crop takes that size (`BurnPlan.frame_size`; 16:9, even, inside
+1920x1080; refused with the `side` layout, which shrinks the picture, so a
+translated chat needs `--chat-layout overlay|none`). The layers stay on the
+1920x1080 canvas, which libass scales onto the crop, so the dialogue and
+notes (given `picture_on_canvas.visible`) keep their usual place on the
+smaller frame; the picture's box on the canvas (`BurnPlan.picture_on_canvas`)
+is the frame zoomed past the canvas, so telops stay by their cards (telop
+skill). Remix noise is fitted to `frame_size`.
 
 **Render recipe** (`package/render.py`; every value measured, do not "clean
-up"): scale, 0.2° rotate `bilinear=0`, crop 1920x1080, eq/hue,
-`noise=c0s=4:c0f=t+u`, canvas, ASS (after rotate, source timestamps), trim,
+up"): scale, 0.2° rotate `bilinear=0`, crop to the output size (1920x1080,
+or `--crop`'s), eq/hue,
+`noise=c0s=4:c0f=t+u`, canvas (side box), ASS (after rotate, source timestamps), trim,
 `setpts=PTS/1.03`, yuv420p @ 29.94. Audio: band-limit, rubberband tempo 1.03 / pitch 1.01, 44.1 kHz
 stereo, -54 dB pink bed (`amix=normalize=0`). `h264_nvenc` p4/hq/VBR `-cq 21`,
 maxrate 24M, no `-b:v`. The source's first 3 s are dropped (`package_lead_trim`

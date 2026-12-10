@@ -11,6 +11,7 @@ from grillmaster.subtitles.ass import (
     DIALOGUE_MARGINS,
     DialogueMargins,
     PictureBox,
+    dialogue_rows,
     text_width,
 )
 from grillmaster.telop.ocr import text_box
@@ -106,6 +107,45 @@ def test_positions_follow_a_shrunk_picture():
     ((_, x, y),) = anchors(ass)
     assert x == 768
     assert 108 + 0.36 * 864 < y <= 108 + 0.36 * 864 + 10
+
+
+def test_a_card_a_crop_cuts_keeps_its_translation_inside_the_frame():
+    # A name plate at the left edge; a 1600x900 crop zooms the picture 1.2x
+    # past the canvas and cuts its left part off. The translation stays by
+    # the plate, slid in from the edge rather than cut with it.
+    plate = (0.03, 0.85, 0.2, 0.9)
+    zoomed = PictureBox(-192, -108, 2304, 1296)
+
+    ass = render_telop_ass(
+        TelopSubtitles(items=[subtitle("野野村友紀子", boxes=[plate])]), zoomed
+    )
+
+    assert f",{STYLE_NAME},,60,60,28,," in ass
+    ((alignment, x, y),) = anchors(ass)
+    assert x == round(60 + text_width("野野村友紀子", FONT_SIZE) / 2)
+    # Below does not fit in the frame: right above the plate.
+    assert (alignment, y) == (2, round(-108 + text_box(plate)[1] * 1296 - 8))
+
+
+def test_in_a_crop_a_translation_over_a_card_the_dialogue_covers_clears_it():
+    # A plate low in the picture under a two-row cue up the whole time, as
+    # a crop raises the dialogue onto it: by the plate the cue would hide
+    # the translation throughout, and above the cue nothing is in the way,
+    # so it sits right above the cue. On the full frame it stays by the
+    # plate (owner's call).
+    plate = subtitle(
+        "霜降明星\n晟也", boxes=[(0.45, 0.9, 0.55, 0.97)], start=1.0, end=4.0
+    )
+    text = "這次登場的成員都很有特色\nano 醬覺得哪一位"
+    subtitles = TelopSubtitles(items=[plate])
+    dialogue = cues((0.5, 5.0, text))
+
+    cleared = render_telop_ass(subtitles, dialogue=dialogue, clear_covered=True)
+
+    cue_top = min(row[1] for row in dialogue_rows(text, DIALOGUE_MARGINS))
+    assert anchors(cleared) == [(2, 960, round(cue_top - 8))]
+    ((_, _, by_plate),) = anchors(render_telop_ass(subtitles, dialogue=dialogue))
+    assert by_plate > cue_top
 
 
 def test_line_breaks_and_braces_are_safe_in_an_event():
@@ -313,9 +353,11 @@ def test_the_dialogue_never_pulls_a_translation_off_its_caption():
     assert anchors(with_dialogue) == anchors(render_telop_ass(subtitles))
 
 
-def test_a_translation_under_the_dialogue_stays_by_its_card():
+@pytest.mark.parametrize("clear_covered", [False, True], ids=["frame", "crop"])
+def test_a_translation_under_the_dialogue_stays_by_its_card(clear_covered: bool):
     # A small plate under the dialogue, a big caption above it; away from
-    # the plate, the translation read as the caption's (real boxes).
+    # the plate, the translation read as the caption's (real boxes). A crop
+    # does not raise it onto the caption either.
     caption = subtitle(
         "憑依型角色製造機\nSchool Zone",
         boxes=[(0.2266, 0.5519, 0.775, 0.6806), (0.1625, 0.662, 0.7495, 0.9398)],
@@ -333,7 +375,9 @@ def test_a_translation_under_the_dialogue_stays_by_its_card():
     dialogue = cues((440.708, 443.208, "第二輪首先是 School Zone"))
     subtitles = TelopSubtitles(items=[caption, plate])
 
-    with_dialogue = render_telop_ass(subtitles, dialogue=dialogue)
+    with_dialogue = render_telop_ass(
+        subtitles, dialogue=dialogue, clear_covered=clear_covered
+    )
 
     assert anchors(with_dialogue) == anchors(render_telop_ass(subtitles))
 

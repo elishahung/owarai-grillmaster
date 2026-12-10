@@ -9,6 +9,7 @@ from grillmaster.cli import app
 from grillmaster.cli.args import expand_bare_options
 from grillmaster.config.load import CONFIG_FILE_NAME
 from grillmaster.live_chat.layout import ChatLayout
+from grillmaster.package.render import FrameCrop
 from grillmaster.pipeline.registry import Pipeline
 from grillmaster.project.layout import ProjectLayout
 from grillmaster.project.store import save_state
@@ -156,6 +157,37 @@ def test_no_notes_leaves_the_notes_out(
 
     assert result.exit_code == 0, result.output
     assert seen.options[0].notes is notes
+
+
+def test_crop_is_passed_on(
+    cli: CliRunner,
+    packaging_home: Path,
+    layout: ProjectLayout,
+    pipeline: Pipeline,
+    seen: Seen,
+):
+    result = cli.invoke(
+        app, ["package", layout.root.name, "--crop", "1600x900"], obj=pipeline
+    )
+
+    assert result.exit_code == 0, result.output
+    assert seen.options[0].crop == FrameCrop(1600, 900)
+
+
+def test_a_crop_that_is_not_16_9_is_refused(
+    cli: CliRunner,
+    packaging_home: Path,
+    layout: ProjectLayout,
+    pipeline: Pipeline,
+    seen: Seen,
+):
+    result = cli.invoke(
+        app, ["package", layout.root.name, "--crop", "1600x1000"], obj=pipeline
+    )
+
+    assert result.exit_code == 1
+    assert "16:9" in result.output
+    assert seen.options == []
 
 
 def test_refuses_without_a_package_root(

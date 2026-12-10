@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from grillmaster.project.layout import ProjectLayout
     from grillmaster.project.state import ProjectState
 
-GRILL_TOML = '[agents.roles]\nprepass = "agy/gemini-3.1-pro/high"\n'
+GRILL_TOML = '[agents.models]\nprepass = "agy/gemini-3.1-pro/high"\n'
 
 
 @pytest.fixture

@@ -99,7 +99,7 @@ def test_task_searches_the_web_from_a_throwaway_directory(tmp_path: Path) -> Non
     task = build_date_research_task(CONTEXT, session_dir=tmp_path / "session")
 
     assert task.name == TASK_NAME
-    assert task.role is Role.UTILITY
+    assert task.role is Role.DATE_RESEARCH
     assert task.workdir is None
     assert task.requires == frozenset({Capability.WEB_SEARCH})
     assert task.output == SchemaOutput(DateResearchResult)

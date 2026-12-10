@@ -273,22 +273,22 @@ def test_the_spans_this_run_requested_add_to_the_project_spend(
 )
 def test_the_params_record_the_watch_clip_model(
     tmp_path: Path,
-    roles: dict[str, str],
+    models: dict[str, str],
     features: dict[str, bool],
     expected: str,
 ):
     config = validate_config(
-        {"agents": {"roles": roles}, "features": features}, root=tmp_path
+        {"agents": {"models": models}, "features": features}, root=tmp_path
     )
     assert proofread.STAGE.params(config)["watch_clip"] == expected
 
 
 def test_the_preflight_needs_the_watch_clip_keys_only_with_the_feature(
-    tmp_path: Path, roles: dict[str, str], secrets: Secrets
+    tmp_path: Path, models: dict[str, str], secrets: Secrets
 ):
     def config(**features: bool) -> AppConfig:
         return validate_config(
-            {"agents": {"roles": roles}, "features": features}, root=tmp_path
+            {"agents": {"models": models}, "features": features}, root=tmp_path
         )
 
     proofread.STAGE.preflight(config(), secrets)
@@ -306,7 +306,7 @@ def test_the_preflight_needs_the_watch_clip_keys_only_with_the_feature(
     # Without 発話, Scribe's key is not needed.
     no_speech = validate_config(
         {
-            "agents": {"roles": roles},
+            "agents": {"models": models},
             "features": {"proofread_watch_clip": True},
             "watch_clip": {"speech": False},
         },
@@ -316,11 +316,11 @@ def test_the_preflight_needs_the_watch_clip_keys_only_with_the_feature(
 
 
 def test_an_unpriced_watch_clip_model_fails_the_config(
-    tmp_path: Path, roles: dict[str, str]
+    tmp_path: Path, models: dict[str, str]
 ):
     with pytest.raises(ValidationError, match=r"watch_clip\.model"):
         validate_config(
-            {"agents": {"roles": roles}, "watch_clip": {"model": "muse-spark-9"}},
+            {"agents": {"models": models}, "watch_clip": {"model": "muse-spark-9"}},
             root=tmp_path,
         )
 
@@ -422,14 +422,15 @@ def test_finalize_reads_the_proofread_subtitles(
 def test_runs_by_the_flag_or_the_feature(
     tmp_path: Path,
     state: ProjectState,
-    roles: dict[str, str],
+    models: dict[str, str],
     *,
     flag: bool,
     feature: bool,
     expected: bool,
 ):
     config = validate_config(
-        {"agents": {"roles": roles}, "features": {"proofread": feature}}, root=tmp_path
+        {"agents": {"models": models}, "features": {"proofread": feature}},
+        root=tmp_path,
     )
     options = RunOptions(source=state.source_id, proofread=flag)
 

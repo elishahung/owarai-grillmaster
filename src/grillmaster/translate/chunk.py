@@ -226,7 +226,7 @@ def build_chunk_task(
 ) -> AgentTask[ChunkTranslation]:
     """The agent call for one chunk: frames, optional audio slice, the
     `get_frames` tool scoped by the caller, and the coverage validator. A
-    translation that fails it goes to the `utility` model with the same inputs
+    translation that fails it goes to the `repair` model with the same inputs
     but no audio."""
     assets = inputs.assets
     source = inputs.source
@@ -244,9 +244,7 @@ def build_chunk_task(
         tools=tools,
         validate=chunk_validator(inputs.chunk),
         attempts=attempts,
-        handoff=Handoff(
-            Role.UTILITY, prompt.chunk_instruction(source, has_audio=False)
-        ),
+        handoff=Handoff(Role.REPAIR, prompt.chunk_instruction(source, has_audio=False)),
     )
 
 

@@ -390,7 +390,7 @@ def build_proofread_task(
     )
     return AgentTask(
         name=TASK_NAME,
-        role=Role.EDITOR,
+        role=Role.PROOFREAD,
         instructions=instructions,
         prompt=prompt,
         session_dir=session_dir,

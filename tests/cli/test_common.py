@@ -20,8 +20,8 @@ if TYPE_CHECKING:
 
 
 @pytest.fixture
-def loaded(home: Path, roles: dict[str, str]) -> LoadedConfig:
-    config = validate_config({"agents": {"roles": roles}}, root=home)
+def loaded(home: Path, models: dict[str, str]) -> LoadedConfig:
+    config = validate_config({"agents": {"models": models}}, root=home)
     return LoadedConfig(root=home, config=config, secrets=Secrets())
 
 

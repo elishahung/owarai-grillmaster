@@ -27,12 +27,12 @@ def isolated_cwd(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def home(isolated_cwd: Path, monkeypatch: pytest.MonkeyPatch, roles_toml: str) -> Path:
+def home(isolated_cwd: Path, monkeypatch: pytest.MonkeyPatch, models_toml: str) -> Path:
     """A working root holding `grill.toml`, made the working directory so no
     other `grill.toml` (the developer's own) is found."""
     root = isolated_cwd / "home"
     root.mkdir()
-    (root / CONFIG_FILE_NAME).write_text(roles_toml, encoding="utf-8")
+    (root / CONFIG_FILE_NAME).write_text(models_toml, encoding="utf-8")
     monkeypatch.chdir(root)
     return root
 

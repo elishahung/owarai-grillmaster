@@ -64,7 +64,7 @@ members is a layout change. `pipeline/registry.py` holds the only lists:
 | 4 | `chat_fetch` | `--chat` only (see live-chat) |
 | 5 | `audio` | `.work/05_audio/audio.ogg` |
 | 6 | `asr` | `.work/06_asr/asr.json` (MAI-Transcribe-2's raw response; its FLAC upload is made and deleted beside it); adds `asr_cost_usd` (an existing `asr.json` costs nothing; a kept pre-MAI Scribe response fails the stage and the transcript, `grill reset <id> --from asr` redoes it); a response with 100+ words stacked on one timestamp (`asr/timing.py`), cached or not, is deleted and fails the stage, so the next run requests a new one |
-| 7 | `reveals` | `[features] reveals` only: `.work/07_reveals/reveals.json`, the postprocess agent's cuts (see `asr/` below) |
+| 7 | `reveals` | `[features] reveals` only: `.work/07_reveals/reveals.json`, the reveals agent's cuts (see `asr/` below) |
 | 8 | `transcript` | `.subs/ja.srt` + `ja.voiced.srt` (same blocks, diarized `[V<n>] ` tags for the agents), a block opened at each reveal cut |
 | 9–12 | `prepass`, `chunks`, `refine`, `glossary` | work dirs only (translate-pipeline, postprocess-and-packaging) |
 | 13 | `proofread` | `--proofread` / `[features] proofread` only: work dir only; adds `watch_clip_cost_usd` (postprocess-and-packaging) |
@@ -266,8 +266,8 @@ from the player's requests (`performance` entries), `yt-dlp` it with `Origin`/`R
 - `grill.toml` (git-ignored) is found walking up from cwd, else
   `$GRILL_HOME/grill.toml`; its directory is the root for `projects/`, `.env`
   and relative paths. `AppConfig` (`model.py`) forbids unknown keys
-  everywhere. Sections: `paths`, `agents` (+ `roles`: prepass, chunk,
-  postprocess (also reveals), editor→postprocess (proofread + notes), utility, image), `asr`, `watch_clip`, `translate`, `features`,
+  everywhere. Sections: `paths`, `agents` (+ `models`: one required
+  `backend/model[/effort][/fast]` per agent step, the `Role` values), `asr`, `watch_clip`, `translate`, `features`,
   `package` (+ `inserts`), `programs.{series,channel}`.
 - Only `cli/`, `pipeline/` and `stages/` see the whole `AppConfig`; stages
   pass domain code only the sections or values it needs. No global settings object.
@@ -343,7 +343,7 @@ from the player's requests (`performance` entries), `yt-dlp` it with `Origin`/`R
   token start from `reveals.json`, opens a block: nothing before it joins,
   what follows joins as usual); `scribe.py` (Scribe v3) only hears
   `watch_clip` spans.
-  `reveals/` (`stages/reveals.py`): the postprocess agent reads the draft
+  `reveals/` (`stages/reveals.py`): the reveals agent reads the draft
   blocks (built without cuts, pauses marked) with `get_frames` and quotes
   where a result, decision or story payoff begins; Python anchors each
   quote to the token `cut_token` opens at and keeps cuts at least

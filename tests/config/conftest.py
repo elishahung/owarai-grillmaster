@@ -10,9 +10,9 @@ if TYPE_CHECKING:
 
 
 @pytest.fixture
-def minimal_data(roles: dict[str, str]) -> dict[str, Any]:
-    """The smallest valid `grill.toml` content: only the required roles."""
-    return {"agents": {"roles": roles}}
+def minimal_data(models: dict[str, str]) -> dict[str, Any]:
+    """The smallest valid `grill.toml` content: only the required models."""
+    return {"agents": {"models": models}}
 
 
 @pytest.fixture

@@ -1,6 +1,6 @@
 """Telop stage, before the notes: once the dialogue subtitles are final, build
 the cards from the scan (waiting for the scan side task, or scanning now
-when it did not finish), let the utility agent keep and translate the
+when it did not finish), let the telop agent keep and translate the
 worthwhile ones beside the final subtitles and the effective briefing, and
 write `.subs/telop.cht.json`, which packaging burns in beside each card and
 the compose delivery step adds to `video.cht.ass`.
@@ -114,5 +114,5 @@ STAGE = StageDef(
     enabled=_telop.enabled,
     applies=_telop.applies,
     preflight=_preflight,
-    params=role_params(Role.UTILITY),
+    params=role_params(Role.TELOP),
 )

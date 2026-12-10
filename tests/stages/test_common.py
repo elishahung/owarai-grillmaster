@@ -47,7 +47,7 @@ def test_side_tasks_run_by_the_flag_or_the_feature(
     task: SideTaskDef[object],
     tmp_path: Path,
     state: ProjectState,
-    roles: dict[str, str],
+    models: dict[str, str],
     *,
     flag: bool,
     feature: bool,
@@ -55,7 +55,7 @@ def test_side_tasks_run_by_the_flag_or_the_feature(
 ):
     name = str(task.key)
     config = validate_config(
-        {"agents": {"roles": roles}, "features": {name: feature}}, root=tmp_path
+        {"agents": {"models": models}, "features": {name: feature}}, root=tmp_path
     )
     options = RunOptions(
         source=state.source_id,
@@ -71,8 +71,8 @@ def test_params_name_the_role_model_tool_and_extras(loaded: LoadedConfig):
     assert audio.STAGE.params(config) == {"tool": "ffmpeg"}
     assert download.STAGE.params(config) == {"tool": "yt-dlp"}
     assert cover.TASK.params(config) == {"model": "codex/gpt-5.5/high"}
-    # Chat translation runs on the utility model.
-    assert chat_translate.STAGE.params(config) == {"model": "codex/gpt-5.5/medium"}
+    # Each step reads its own [agents.models] key.
+    assert chat_translate.STAGE.params(config) == {"model": "codex/gpt-5.5/low"}
     assert date_research.TASK.params(config) == {
         "model": "codex/gpt-5.5/medium",
         "web_search": "on",

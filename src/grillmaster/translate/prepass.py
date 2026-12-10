@@ -5,7 +5,7 @@ The agent sees the full SRT, program context, the whole fixed glossary,
 chunk boundaries. `segment_summaries` is a plain list, so a briefing that
 summarizes only the opening chunk is schema-valid, and long episodes really
 do come back that way; the coverage validator names the missing ranges for
-the `utility` model, which completes the briefing without resending the audio.
+the `repair` model, which completes the briefing without resending the audio.
 """
 
 from __future__ import annotations
@@ -63,7 +63,7 @@ def build_prepass_task(
     add_dirs: tuple[Path, ...] = (),
 ) -> AgentTask[Briefing]:
     """The pre-pass agent call; it may search the web for public facts. A
-    briefing that fails validation goes to the `utility` model with the same
+    briefing that fails validation goes to the `repair` model with the same
     inputs but no audio."""
     assets = inputs.assets
     return AgentTask(
@@ -84,7 +84,7 @@ def build_prepass_task(
         ),
         requires=frozenset({Capability.WEB_SEARCH}),
         handoff=Handoff(
-            Role.UTILITY, prompt.prepass_instruction(inputs, has_audio=False)
+            Role.REPAIR, prompt.prepass_instruction(inputs, has_audio=False)
         ),
     )
 

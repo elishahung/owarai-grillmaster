@@ -25,8 +25,8 @@ timeout_minutes = 40
 # (chunks, chat); each concurrent grill process gets its own allowance.
 max_concurrent = 10
 
-[agents.roles]
-# Each role is "backend/model[/effort][/fast]".
+[agents.models]
+# One model per agent step, all required, each "backend/model[/effort][/fast]".
 # backend: agy | gemini | codex | claude (all subscription agents).
 # effort: low | medium | high | extra | max | ultra (default high).
 # fast: codex only; a faster service tier that spends more quota,
@@ -34,12 +34,18 @@ max_concurrent = 10
 # agy and gemini hear audio; codex and claude work from frames and subtitles.
 # gemini attaches media with @ (fewer turns than agy's view_file) and needs
 # GOOGLE_CLOUD_PROJECT for its Code Assist login, e.g. gemini/gemini-3.8-flash/high.
-prepass = "agy/gemini-3.1-pro/high"      # whole-film analysis
-chunk = "agy/gemini-3.1-pro/high"        # concurrent chunk translation
-postprocess = "codex/gpt-6.1-sol/high" # refine + glossary check
-editor = "claude/claude-opus-5-5/high"   # final proofread (--proofread) + translator's notes; omit to use postprocess
-utility = "codex/gpt-6.1-sol/medium"         # date research, telops, live chat, prepass/chunk fixes
-image = "codex/gpt-6.1-sol/medium"           # cover; needs image generation (codex)
+prepass = "agy/gemini-4-neon/high"          # whole-film analysis
+chunk = "agy/gemini-4-neon/high"            # concurrent chunk translation
+repair = "codex/gpt-6.2-sol/high"           # no-audio fix of a pre-pass/chunk output that failed validation
+reveals = "codex/gpt-6.2-sol/ultra"         # reveal finding ([features] reveals)
+refine = "codex/gpt-6.2-sol/ultra"          # whole-film refine
+glossary = "codex/gpt-6.2-sol/ultra"        # glossary check
+proofread = "claude/claude-opus-5-5/high"   # final proofread (--proofread)
+telop = "codex/gpt-6.2-sol/high"            # telop selection and translation (--telop)
+notes = "claude/claude-opus-5-5/high"       # translator's notes (--notes)
+date_research = "codex/gpt-6.2-sol/high"    # broadcast-date research; needs web search
+chat_translate = "codex/gpt-6.2-sol/high"   # live-chat replay (--chat)
+cover = "codex/gpt-6.2-sol/high"            # cover; needs image generation (codex)
 
 [watch_clip]
 # The proofread's watch_clip tool ([features] proofread_watch_clip), both
@@ -71,7 +77,7 @@ official_subtitles = true
 cover = false
 # Research the broadcast date with a web-searching agent when metadata has none.
 date_research = false
-# Before the Japanese SRT is built, let the postprocess agent find where a
+# Before the Japanese SRT is built, let the reveals agent find where a
 # subtitle would show a reveal (a ranking, a verdict, a winner, a story's
 # payoff) seconds before it is said, and start a subtitle at the answer; it
 # may look at frames. `grill reset <id> --from reveals` redoes it.
@@ -85,12 +91,12 @@ proofread = false
 proofread_watch_clip = false
 # OCR the on-screen text cards (telops) on the GPU while the translation runs
 # (the glossary check and proofread read them as a reference), then, once the
-# subtitles are final, let the utility agent keep and translate the ones the
+# subtitles are final, let the telop agent keep and translate the ones the
 # dialogue does not carry, and burn them in the package (also --telop; a
 # program's `telop` and --no-telop override it; `grill telop <dir>` adds them
 # to a finished project). Needs `uv sync --extra telop`.
 telop = false
-# Once the subtitles and telops are final, let the editor agent add short
+# Once the subtitles and telops are final, let the notes agent add short
 # translator's notes at the top of the picture: the events, people, works and
 # customs the talk leans on that a Taiwanese viewer would miss (also --notes;
 # a program's `notes` and --no-notes override it; `grill notes <dir>` adds

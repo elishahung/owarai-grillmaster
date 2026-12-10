@@ -143,7 +143,7 @@ def build_task(
     """The reveals call over the draft `blocks`."""
     return AgentTask(
         name=TASK_NAME,
-        role=Role.POSTPROCESS,
+        role=Role.REVEALS,
         instructions=join_sections(
             load_prompt(__package__, "reveals.md"), frames_guidance()
         ),

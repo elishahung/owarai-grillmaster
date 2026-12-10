@@ -43,7 +43,7 @@ class Check:
 
 def doctor_command() -> None:
     """Check ffmpeg/ffprobe, the agent CLIs, the Claude login and grill.toml."""
-    # Only the backends the configured roles use must pass.
+    # Only the backends the configured steps use must pass.
     from grillmaster.config.errors import ConfigError
     from grillmaster.config.load import load_config
 
@@ -55,8 +55,8 @@ def doctor_command() -> None:
         checks.append(Check("grill.toml", ok=False, detail=str(error)))
     else:
         checks.append(Check("grill.toml", ok=True, detail=str(loaded.path)))
-        roles = loaded.config.agents.roles.specs()
-        used_backends = {spec.backend for spec in roles.values()}
+        models = loaded.config.agents.models.specs()
+        used_backends = {spec.backend for spec in models.values()}
     # Each probe starts a process; run them side by side, reporting in order.
     with ThreadPoolExecutor() as pool:
         checks += pool.map(_ffmpeg_check, ("ffmpeg", "ffprobe"))

@@ -129,7 +129,7 @@ def build_date_research_task(
     """The research call; no workdir, so the agent cannot touch the project."""
     return AgentTask(
         name=TASK_NAME,
-        role=Role.UTILITY,
+        role=Role.DATE_RESEARCH,
         instructions=load_prompt(__package__, "date_research.md"),
         prompt=render_context(context),
         session_dir=session_dir,

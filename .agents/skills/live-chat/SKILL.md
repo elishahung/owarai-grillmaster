@@ -54,7 +54,7 @@ For registry and ledger rules, see **project-architecture**.
 - Chat has no refine or glossary pass. Both prompts append the shared `name_span_rules()`
   (translate-pipeline) and `prompts/name_form.md`, the glossary check's honorific and
   subject parity rules; keep it in step with that prompt.
-- Both tasks run on `Role.UTILITY` (`[agents.roles] utility`), like the telop selector.
+- Both tasks run on `Role.CHAT_TRANSLATE` (`[agents.models] chat_translate`).
   Concurrency uses the runner's global slots.
 - Caches use fixed filenames and never invalidate themselves; a parseable file skips the agent.
   Deleting a batch file (and `polish.json`, whose stale corrections would still apply) only

@@ -150,7 +150,7 @@ def test_task_shape(inputs: GlossaryInputs, tools: ToolSession):
     task = build(inputs, tools)
 
     assert task.name == TASK_NAME
-    assert task.role is Role.POSTPROCESS
+    assert task.role is Role.GLOSSARY
     assert task.workdir == inputs.workdir
     assert task.output == FilesOutput(
         (Path("checked.srt"),),

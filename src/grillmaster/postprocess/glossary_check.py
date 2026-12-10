@@ -272,7 +272,7 @@ def build_glossary_task(
     )
     return AgentTask(
         name=TASK_NAME,
-        role=Role.POSTPROCESS,
+        role=Role.GLOSSARY,
         instructions=instructions,
         prompt=prompt,
         session_dir=session_dir,

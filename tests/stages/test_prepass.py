@@ -89,7 +89,7 @@ def test_existing_briefing_is_reused_before_any_work(
 
 
 @pytest.mark.parametrize(
-    "config_data", [{"roles": {"prepass": "codex/gpt-5.5/high"}}], indirect=True
+    "config_data", [{"models": {"prepass": "codex/gpt-5.5/high"}}], indirect=True
 )
 def test_backend_without_audio_input_gets_no_audio(
     make_context: MakeContext, agents: FakeAgentRunner, fake_ffmpeg: FakeFfmpeg

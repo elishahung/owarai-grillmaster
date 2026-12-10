@@ -20,7 +20,7 @@ modules take explicit inputs and never import `project`/`config`; only
 
 ## Refine and glossary check (`postprocess/`)
 
-Mandatory stages, role `postprocess`. File-writing agents whose `workdir` is
+Mandatory stages, models `[agents.models] refine` and `glossary`. File-writing agents whose `workdir` is
 their stage dir; other inputs are absolute paths in the prompt, project root
 readable via `add_dirs`. Tools: `get_frames` (into the stage's `frames/`) and
 `check_srt` against the pass's input SRT. Prompts (`postprocess/prompts/*.md`)
@@ -60,8 +60,8 @@ own semantic rules and get `ProgramRules.instruction_text(<stage>)` appended.
 
 ## Proofread (`postprocess/proofread.py`, optional)
 
-`--proofread` / `[features] proofread`, role `editor` (shared with the notes;
-omitted = postprocess), meant for a second model family. It edits, but never writes files: Python builds the dossier
+`--proofread` / `[features] proofread`, model `[agents.models] proofread`,
+meant for a second model family. It edits, but never writes files: Python builds the dossier
 (`aligned.tsv` ja/zh per block; `history.md` earlier versions of changed
 blocks, seams from `split_source`, Latin/kana suspects by number; the
 briefing JSON) and sends it inline in the prompt (as a file it cost
@@ -78,7 +78,7 @@ fields equal the explained ones. Python then writes `answer.json`,
 (checked + fixes) and `briefing.json` only when changed (both deleted at
 stage start). With `[features] proofread_watch_clip` the
 session also gets `watch_clip` (speech from Scribe unless `[watch_clip]
-speech = false`, + Meta Muse captions, not agent roles; the preflight needs
+speech = false`, + Meta Muse captions, not `[agents.models]`; the preflight needs
 `META_API_KEY` and, with speech, `ELEVENLABS_API_KEY`; spans under
 `.work/13_proofread/watch_clip/`) plus `watch_clip_guidance`
 (`proofread_watch_clip.md`, its 発話 rules from
@@ -130,11 +130,11 @@ their `start_after` stage on a thread, never fail the run, joined on manager
 exit even when a stage failed, skipped entirely by `--break-after`; done =
 `state.side_tasks.<key>` record.
 
-- **Cover** (after `download`; `--cover` / `[features] cover`; role `image`,
+- **Cover** (after `download`; `--cover` / `[features] cover`; model `cover`,
   `requires={IMAGE_GENERATION}`, codex only): `poster.jpg` staged into
   `.work/side/cover/`, the agent's `cover.png` moves to the root. Root cover = hit.
 - **Date research** (after `metadata`; `--date-research` / `[features]
-  date_research`; role `utility`, `WEB_SEARCH`, `workdir=None` = throwaway temp
+  date_research`; model `date_research`, `WEB_SEARCH`, `workdir=None` = throwaway temp
   dir): verdict cached at `.work/side/date_research/result.json` (corrupt = redo);
   `DateResearchRecord` feeds `effective_broadcast_date`. Moot once a date or
   record exists; a cached verdict is applied even when skipped (`_on_skip`).
@@ -227,7 +227,7 @@ not `video|cover|info|refine|glossary_check|proofread`.
 
 ## Settings and invariants
 
-- `grill.toml`: `[agents.roles] postprocess|editor|utility|image`; `[watch_clip]
+- `grill.toml`: `[agents.models] refine|glossary|proofread|cover|date_research`; `[watch_clip]
   speech|model|effort`; `[features]
   cover|date_research|proofread|proofread_watch_clip`; `[paths] package|archive`; `[package]
   remix_pool` (default `"default"`), `[[package.inserts]]`;

@@ -95,7 +95,7 @@ def build_refine_task(
     )
     return AgentTask(
         name=TASK_NAME,
-        role=Role.POSTPROCESS,
+        role=Role.REFINE,
         instructions=instructions,
         prompt=frames_guidance(load_prompt(PROMPTS, "refine_frames.md")),
         session_dir=session_dir,

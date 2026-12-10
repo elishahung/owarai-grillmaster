@@ -49,7 +49,7 @@ def role_params(
 
     def params(config: AppConfig) -> dict[str, str]:
         return {
-            "model": str(config.agents.roles.spec(role)),
+            "model": str(config.agents.models.spec(role)),
             **{
                 key: value if isinstance(value, str) else value(config)
                 for key, value in extra.items()

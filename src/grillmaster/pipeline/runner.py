@@ -258,7 +258,7 @@ def _agent_runner(loaded: LoadedConfig, events: EventBus) -> AgentRunner:
     seal_workspace_root(loaded.projects_root)
     settings = loaded.config.agents
     return AgentRunner(
-        settings.roles.specs(),
+        settings.models.specs(),
         AdapterRegistry(),
         max_concurrent=settings.max_concurrent,
         timeout_s=settings.timeout_s,

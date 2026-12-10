@@ -180,7 +180,7 @@ def test_writes_the_notes_from_the_final_subtitles_and_the_cards(
     assert (note.block, note.start, note.text) == (2, 4.0, "事件：說明。")
     assert notes.STAGE.outputs(project) == (project.notes_cht_json,)
     task = agents.task(TASK_NAME)
-    assert task.role is Role.EDITOR
+    assert task.role is Role.NOTES
     assert "Aired 2026-10-28." in task.prompt
     assert "2\t4.0\tline 2\t第2句" in task.prompt
     assert "字卡翻譯" in task.prompt

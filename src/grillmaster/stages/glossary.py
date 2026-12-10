@@ -83,5 +83,5 @@ STAGE = StageDef(
     label="Glossary check",
     weight=2,
     run=_run,
-    params=role_params(Role.POSTPROCESS),
+    params=role_params(Role.GLOSSARY),
 )

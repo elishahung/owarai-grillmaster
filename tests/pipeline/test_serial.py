@@ -143,7 +143,7 @@ def test_failure_stops_the_chain_and_a_rerun_continues_it(
 def test_a_package_failure_after_the_archive_moves_the_chain_past_it(
     *,
     loaded: LoadedConfig,
-    roles: dict[str, str],
+    models: dict[str, str],
     journal: Journal,
     recording_sink: RecordingSink,
     errors: list[str],
@@ -151,7 +151,7 @@ def test_a_package_failure_after_the_archive_moves_the_chain_past_it(
 ):
     archive_root = tmp_path / "archive"
     config = validate_config(
-        {"agents": {"roles": roles}, "paths": {"archive": str(archive_root)}},
+        {"agents": {"models": models}, "paths": {"archive": str(archive_root)}},
         root=loaded.root,
     )
     archiving = LoadedConfig(root=loaded.root, config=config, secrets=loaded.secrets)
@@ -173,14 +173,14 @@ def test_a_package_failure_after_the_archive_moves_the_chain_past_it(
 def test_an_already_archived_source_counts_as_done_and_seeds_the_next(
     *,
     loaded: LoadedConfig,
-    roles: dict[str, str],
+    models: dict[str, str],
     journal: Journal,
     recording_sink: RecordingSink,
     tmp_path: Path,
 ):
     archive_root = tmp_path / "archive"
     config = validate_config(
-        {"agents": {"roles": roles}, "paths": {"archive": str(archive_root)}},
+        {"agents": {"models": models}, "paths": {"archive": str(archive_root)}},
         root=loaded.root,
     )
     archiving = LoadedConfig(root=loaded.root, config=config, secrets=loaded.secrets)

@@ -133,5 +133,5 @@ TASK: SideTaskDef[_Verdict] = SideTaskDef(
     describe=_describe,
     is_done=_is_done,
     on_skip=_on_skip,
-    params=role_params(Role.UTILITY, web_search="on"),
+    params=role_params(Role.DATE_RESEARCH, web_search="on"),
 )

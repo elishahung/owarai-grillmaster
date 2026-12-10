@@ -39,8 +39,8 @@ ProofreadOption = Annotated[
     typer.Option(
         "--proofread",
         help=(
-            "Run the final proofread stage after the glossary check (role "
-            "editor, else postprocess)."
+            "Run the final proofread stage after the glossary check (model "
+            "[agents.models] proofread)."
         ),
     ),
 ]
@@ -64,8 +64,8 @@ NotesOption = Annotated[
         "--notes/--no-notes",
         help=(
             "Add translator's notes at the top of the picture, explaining the "
-            "references a Taiwanese viewer would miss (role editor, else "
-            "postprocess); --no-notes skips them and leaves existing ones out "
+            "references a Taiwanese viewer would miss (model [agents.models] "
+            "notes); --no-notes skips them and leaves existing ones out "
             "of the burn-in. Either overrides [features] notes and the "
             "program's notes."
         ),

@@ -72,7 +72,7 @@ def test_task_writes_in_the_stage_directory(inputs: RefineInputs, tools: ToolSes
     task = build(inputs, tools)
 
     assert task.name == TASK_NAME
-    assert task.role is Role.POSTPROCESS
+    assert task.role is Role.REFINE
     assert task.workdir == inputs.workdir
     assert task.output == FilesOutput(
         (Path("refined.srt"),), optional=(Path("report.md"),)

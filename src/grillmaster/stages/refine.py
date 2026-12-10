@@ -62,5 +62,5 @@ STAGE = StageDef(
     label="Refine subtitles",
     weight=3,
     run=_run,
-    params=role_params(Role.POSTPROCESS),
+    params=role_params(Role.REFINE),
 )

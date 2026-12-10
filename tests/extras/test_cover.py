@@ -53,7 +53,7 @@ def test_task_needs_image_generation_and_reads_the_staged_poster(
     task = build_cover_task(workdir=workdir, session_dir=workdir / "session")
 
     assert task.name == TASK_NAME
-    assert task.role is Role.IMAGE
+    assert task.role is Role.COVER
     assert task.requires == frozenset({Capability.IMAGE_GENERATION})
     assert task.workdir == workdir
     assert task.media == (Media(MediaKind.IMAGE, workdir / POSTER_NAME),)

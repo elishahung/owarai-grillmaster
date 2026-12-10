@@ -402,7 +402,7 @@ def make_task[T](
     """A task named `name` with its session and workdir under `tmp_path`."""
     fields: dict[str, Any] = {
         "name": name,
-        "role": Role.POSTPROCESS,
+        "role": Role.REFINE,
         "instructions": "INSTRUCTIONS",
         "prompt": "PROMPT",
         "session_dir": tmp_path / name / "session",

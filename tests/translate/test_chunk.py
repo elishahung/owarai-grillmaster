@@ -190,7 +190,7 @@ def test_build_chunk_task(
     with pytest.raises(ValidationFailure):
         task.validate(_translation((1, "一")))
     assert task.handoff is not None
-    assert task.handoff.role is Role.UTILITY
+    assert task.handoff.role is Role.REPAIR
     assert "no audio is available for this run" in task.handoff.instructions
 
 

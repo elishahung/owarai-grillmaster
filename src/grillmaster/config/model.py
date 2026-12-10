@@ -68,38 +68,48 @@ class PathsConfig(BaseModel):
     )
 
 
-class AgentRoles(BaseModel):
-    """Model per agent role, as backend/model[/effort][/fast]; all but
-    editor are required."""
+class AgentModels(BaseModel):
+    """Model per agent step (one field per `Role`), as
+    backend/model[/effort][/fast]; all required."""
 
     model_config = _STRICT
 
     prepass: ModelSpecField = Field(description="Whole-film pre-pass analysis.")
     chunk: ModelSpecField = Field(description="Concurrent chunk translation.")
-    postprocess: ModelSpecField = Field(description="Refine and glossary check.")
-    editor: ModelSpecField | None = Field(
-        default=None,
-        description="Final proofread after the glossary check and the translator's notes; omitted means postprocess.",
+    repair: ModelSpecField = Field(
+        description="The no-audio fix of a pre-pass or chunk output that failed validation."
     )
-    utility: ModelSpecField = Field(
-        description=(
-            "Lightweight agents: broadcast-date research, telop "
-            "selection, live-chat replay translation, and the no-audio fix "
-            "of a pre-pass or chunk output that failed validation."
-        )
+    reveals: ModelSpecField = Field(
+        description="Reveal finding before the Japanese SRT is built ([features] reveals)."
     )
-    image: ModelSpecField = Field(
+    refine: ModelSpecField = Field(description="Whole-film subtitle refine.")
+    glossary: ModelSpecField = Field(description="Glossary check after the refine.")
+    proofread: ModelSpecField = Field(
+        description="Final proofread after the glossary check (--proofread)."
+    )
+    telop: ModelSpecField = Field(
+        description="Telop selection and translation (--telop)."
+    )
+    notes: ModelSpecField = Field(
+        description="Translator's notes and their probe (--notes)."
+    )
+    date_research: ModelSpecField = Field(
+        description="Broadcast-date research; the backend must support web search."
+    )
+    chat_translate: ModelSpecField = Field(
+        description="Live-chat replay translation (--chat)."
+    )
+    cover: ModelSpecField = Field(
         description="Cover generation; the backend must support image generation."
     )
 
     def spec(self, role: Role) -> ModelSpec:
-        """The spec for `role`; an omitted `editor` falls back to
-        `postprocess`."""
-        spec: ModelSpec | None = getattr(self, role)
-        return spec or self.postprocess
+        """The spec configured for `role`."""
+        spec: ModelSpec = getattr(self, role)
+        return spec
 
     def specs(self) -> dict[Role, ModelSpec]:
-        """Every role resolved by `spec`."""
+        """Every step's spec."""
         return {role: self.spec(role) for role in Role}
 
 
@@ -116,7 +126,7 @@ class AgentsConfig(BaseModel):
         ge=1,
         description="Agent processes one grill process runs at once across fan-out stages (chunks, chat batches); several grill processes each get this many.",
     )
-    roles: AgentRoles
+    models: AgentModels
 
     @property
     def timeout_s(self) -> float:
@@ -127,7 +137,7 @@ class AgentsConfig(BaseModel):
 class WatchClipConfig(BaseModel):
     """The proofread's `watch_clip` tool: per span, ElevenLabs Scribe v3 for
     the speech (`ELEVENLABS_API_KEY`) and a Meta Muse call for the captions
-    and scene (`META_API_KEY`), not agent roles."""
+    and scene (`META_API_KEY`), not `[agents.models]`."""
 
     model_config = _STRICT
 
@@ -188,7 +198,7 @@ class FeaturesConfig(BaseModel):
     )
     reveals: bool = Field(
         default=False,
-        description="Before the Japanese SRT is built, let the postprocess agent find where a subtitle would show a reveal (a result, a decision, a story's payoff) before it is said, and start a subtitle there.",
+        description="Before the Japanese SRT is built, let the reveals agent find where a subtitle would show a reveal (a result, a decision, a story's payoff) before it is said, and start a subtitle there.",
     )
     proofread: bool = Field(
         default=False,

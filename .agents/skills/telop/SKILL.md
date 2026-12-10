@@ -3,7 +3,7 @@ name: telop
 description: >-
   On-screen text cards (telops) under `src/grillmaster/telop/`: GPU OCR of
   sampled frames (`ocr.py`, optional `telop` extra), rule tracking and
-  grouping into cards (`scan.py`), the utility agent that keeps and
+  grouping into cards (`scan.py`), the telop agent that keeps and
   translates them (`select.py`, `prompts/select.md`), the reference table
   glossary/proofread read (`reference.py`) and the ASS layer packaging burns
   in beside each card (`render.py`); glue `stages/telop_scan.py`
@@ -59,7 +59,7 @@ and, without a flag, stays on while the feature or any program may ask;
 3. **Select** — stage `telop` (15, after `chat_translate`, so no work dir
    was renumbered; `.work/16_telop/` holds `cards.json`, the session and
    `frames/`): waits for the scan, else scans itself; `scan.build_cards`
-   (rewritten every run); the utility agent gets the offered cards as a TSV
+   (rewritten every run); the telop agent gets the offered cards as a TSV
    (seconds, coarse position + `vertical`, `echoes_speech` = numbers of the lines that
    repeat the speech, lines numbered `[n]` and joined ` / `), the
    dialogue as `seconds | ja | final zh` (`ja.srt` paired by index with
@@ -308,7 +308,7 @@ accepted for selecting beside the final subtitles).
 - The selector joins the shared `name_span_rules()` (translate-pipeline):
   a name on a card keeps the span the card writes.
 - The chunk translator never selects or sees telops: the weaker model only
-  translates. Selection belongs to `utility`, after finalize, so card
+  translates. Selection belongs to the `telop` model, after finalize, so card
   wording follows the final subtitles and briefing.
 - Recurring cards are never offered: translated they stayed up far
   too long (owner's call, 2026-10-27).

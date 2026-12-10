@@ -103,13 +103,19 @@ grill status [專案 ID]
 archive = 'NAS:\video\ai'          # stage 完成後的歸檔位置（打包前）
 package = 'NAS:\video\package'     # 燒錄字幕後的成品位置
 
-[agents.roles]                      # 各角色模型，格式為 backend/model[/effort][/fast]（fast 僅 codex，較快但耗更多額度）
+[agents.models]                     # 每個 agent 步驟各自的模型，全部必填，格式為 backend/model[/effort][/fast]（fast 僅 codex，較快但耗更多額度）
 prepass = "agy/gemini-4-neon/high"  # backend：gemini、agy、claude、codex（agy 與 gemini 能聽音檔）
 chunk = "agy/gemini-4-neon/high"
-postprocess = "codex/gpt-6.2-sol/high"
-editor = "claude/claude-opus-5-5/high"     # 最終校對與譯者註；省略則沿用 postprocess
-utility = "codex/gpt-6.2-sol/medium"  # 輕量任務：播出日期查證、字卡（--telop）、聊天室（--chat），以及 prepass／chunk 驗證失敗時的無音檔修補
-image = "codex/gpt-6.2-sol/medium"   # 封面，需要能生圖的 codex
+repair = "codex/gpt-6.2-sol/high"   # prepass／chunk 驗證失敗時的無音檔修補
+reveals = "codex/gpt-6.2-sol/ultra"
+refine = "codex/gpt-6.2-sol/ultra"
+glossary = "codex/gpt-6.2-sol/ultra"
+proofread = "claude/claude-opus-5-5/high"  # 最終校對（--proofread）
+telop = "codex/gpt-6.2-sol/high"    # 字卡（--telop）
+notes = "claude/claude-opus-5-5/high"      # 譯者註（--notes）
+date_research = "codex/gpt-6.2-sol/high"   # 播出日期查證，需要能搜尋網路
+chat_translate = "codex/gpt-6.2-sol/high"  # 聊天室（--chat）
+cover = "codex/gpt-6.2-sol/high"    # 封面，需要能生圖的 codex
 
 [watch_clip]                        # 最終校對的看片工具：發話由 ElevenLabs Scribe v3 聽寫（按音訊時長計費），字卡與場景由 Meta Muse 讀（按 token 計費）
 speech = true                       # false 為不聽寫發話

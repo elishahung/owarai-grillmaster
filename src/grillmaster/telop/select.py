@@ -152,7 +152,7 @@ def build_select_task(
     )
     return AgentTask(
         name=TASK_NAME,
-        role=Role.UTILITY,
+        role=Role.TELOP,
         instructions=join_sections(
             load_prompt(__package__, "select.md"),
             name_span_rules(),

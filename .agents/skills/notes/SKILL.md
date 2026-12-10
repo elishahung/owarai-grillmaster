@@ -1,7 +1,7 @@
 ---
 name: notes
 description: >-
-  Translator's notes (譯者註) under `src/grillmaster/notes/`: the editor agent
+  Translator's notes (譯者註) under `src/grillmaster/notes/`: the notes agent
   that decides what a Taiwanese viewer is missing (an event, a person, a work,
   a custom the talk leans on) and writes short notes (`annotate.py`,
   `prompts/`), the dry-run probe used to tune that decision, and the ASS layer
@@ -17,8 +17,8 @@ description: >-
 
 On for a project like telops (`_common.switch_enabled/switch_applies`):
 `--notes` / `--no-notes`, then the program's tri-state `notes` (series over
-channel), then `[features] notes`. Role `editor` (shared with the proofread;
-omitted = postprocess), `WEB_SEARCH` required.
+channel), then `[features] notes`. Model `[agents.models] notes` (the probe too),
+`WEB_SEARCH` required.
 
 1. **Stage `notes`** (16, the last; `.work/17_notes/` holds the session and
    `frames/`): reads `video.cht.srt` beside `ja.srt` (must align; the plain

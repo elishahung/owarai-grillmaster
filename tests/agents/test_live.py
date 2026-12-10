@@ -59,7 +59,7 @@ def test_schema_mcp_image_and_resume(
     backend: Backend, tmp_path: Path, recording_sink: RecordingSink
 ):
     runner = AgentRunner(
-        {Role.UTILITY: SPECS[backend]},
+        {Role.REPAIR: SPECS[backend]},
         AdapterRegistry(),
         max_concurrent=1,
         timeout_s=600,
@@ -79,7 +79,7 @@ def test_schema_mcp_image_and_resume(
     )
     task = AgentTask(
         name=f"live/{backend}",
-        role=Role.UTILITY,
+        role=Role.REPAIR,
         instructions="This is a short connectivity test; follow it literally.",
         prompt=(
             "Call the get_frames tool once with times [1.0]. Set color to the "

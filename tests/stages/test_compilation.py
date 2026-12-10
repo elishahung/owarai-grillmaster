@@ -49,7 +49,7 @@ INFOS: dict[str, dict[str, Any]] = {
         "channel": "M-1グランプリ",
     },
 }
-GRILL_TOML = '[agents.roles]\nprepass = "agy/gemini-3.1-pro/high"\n'
+GRILL_TOML = '[agents.models]\nprepass = "agy/gemini-3.1-pro/high"\n'
 
 
 @pytest.fixture

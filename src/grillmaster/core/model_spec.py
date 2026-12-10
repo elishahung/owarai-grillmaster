@@ -5,7 +5,7 @@ Lives in core because both `config` (parses it from `grill.toml`) and
 `agents` (resolves adapters from it) need it, and `agents` may not import
 `config`. Each adapter maps `Effort` onto its own CLI vocabulary; `fast`
 (a faster tier that spends more quota) needs the `FAST_MODE` capability. `Role` is
-the key `grill.toml` `[agents.roles]` maps onto a `ModelSpec`;
+the agent step `grill.toml` `[agents.models]` maps onto a `ModelSpec`;
 `ModelSpecField` is the pydantic field written as the spec string
 (`grill.toml`, the tool-session manifest).
 """
@@ -28,14 +28,20 @@ class Backend(StrEnum):
 
 
 class Role(StrEnum):
-    """What an agent call is for; each role resolves to one `ModelSpec`."""
+    """The agent step a call belongs to; each resolves to its own `ModelSpec`."""
 
     PREPASS = "prepass"
     CHUNK = "chunk"
-    POSTPROCESS = "postprocess"
-    EDITOR = "editor"  # the optional proofread and translator's notes
-    UTILITY = "utility"  # date research, telops, live chat, handoff repairs
-    IMAGE = "image"  # cover generation; needs image-generation capability
+    REPAIR = "repair"  # no-audio fix of a pre-pass/chunk output that failed validation
+    REVEALS = "reveals"
+    REFINE = "refine"
+    GLOSSARY = "glossary"
+    PROOFREAD = "proofread"
+    TELOP = "telop"
+    NOTES = "notes"  # translator's notes and their dry-run probe
+    DATE_RESEARCH = "date_research"
+    CHAT_TRANSLATE = "chat_translate"
+    COVER = "cover"  # needs image-generation capability
 
 
 class Effort(StrEnum):

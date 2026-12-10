@@ -1,5 +1,5 @@
 """Notes stage, the last one: once the dialogue subtitles and the translated
-telops are final, the editor agent writes translator's notes for what a
+telops are final, the notes agent writes translator's notes for what a
 Taiwanese viewer is missing, into `.subs/notes.cht.json`, which packaging
 burns in at the top of the picture and the compose delivery step adds to
 `video.cht.ass`.
@@ -154,7 +154,7 @@ STAGE = StageDef(
     outputs=_outputs,
     enabled=switch_enabled("notes"),
     applies=switch_applies("notes"),
-    params=role_params(Role.EDITOR),
+    params=role_params(Role.NOTES),
 )
 # `grill notes --probe`: what the agent would note and why, written beside
 # the stage's work, never recorded in the ledger.
@@ -164,5 +164,5 @@ PROBE = DeliveryStepDef(
     weight=1,
     run=_probe,
     workdir=_workdir,
-    params=role_params(Role.EDITOR),
+    params=role_params(Role.NOTES),
 )

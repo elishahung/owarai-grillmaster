@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from grillmaster.config.model import (
     INSERT_OUTPUT_MAX_LENGTH,
     INSTRUCTION_STAGES,
-    AgentRoles,
+    AgentModels,
     AppConfig,
     ProgramInstruction,
     validate_config,
@@ -31,31 +31,31 @@ def test_minimal_config_fills_in_defaults(minimal_data: dict[str, Any]):
     assert config.programs.series == {}
 
 
-def test_role_strings_parse_into_model_specs(minimal_data: dict[str, Any]):
-    roles = validate_config(minimal_data, root=Path()).agents.roles
-    assert roles.prepass == ModelSpec(Backend.AGY, "gemini-3.1-pro", Effort.HIGH)
-    assert roles.postprocess == ModelSpec(Backend.CODEX, "gpt-5.6-sol", Effort.MEDIUM)
+def test_model_strings_parse_into_model_specs(minimal_data: dict[str, Any]):
+    models = validate_config(minimal_data, root=Path()).agents.models
+    assert models.prepass == ModelSpec(Backend.AGY, "gemini-3.1-pro", Effort.HIGH)
+    assert models.refine == ModelSpec(Backend.CODEX, "gpt-5.6-sol", Effort.MEDIUM)
+    assert models.spec(Role.NOTES) == ModelSpec(
+        Backend.CLAUDE, "claude-opus-5-5", Effort.HIGH
+    )
 
 
-def test_editor_falls_back_to_postprocess(roles: dict[str, str]):
-    agent_roles = AgentRoles.model_validate(roles)
-    assert agent_roles.spec(Role.EDITOR) == agent_roles.postprocess
-    explicit = AgentRoles.model_validate({**roles, "editor": "claude/opus/high"})
-    assert explicit.spec(Role.EDITOR) == ModelSpec(Backend.CLAUDE, "opus", Effort.HIGH)
+def test_specs_cover_every_role(models: dict[str, str]):
+    assert set(AgentModels.model_validate(models).specs()) == set(Role)
+    assert set(AgentModels.model_fields) == {str(role) for role in Role}
 
 
-def test_specs_cover_every_role(roles: dict[str, str]):
-    assert set(AgentRoles.model_validate(roles).specs()) == set(Role)
-    assert set(AgentRoles.model_fields) == {str(role) for role in Role}
-
-
-@pytest.mark.parametrize(
-    "role", ["prepass", "chunk", "postprocess", "utility", "image"]
-)
-def test_every_role_but_editor_is_required(roles: dict[str, str], role: str):
-    del roles[role]
+@pytest.mark.parametrize("role", [str(role) for role in Role])
+def test_every_model_is_required(models: dict[str, str], role: str):
+    del models[role]
     with pytest.raises(ValidationError, match=role):
-        AgentRoles.model_validate(roles)
+        AgentModels.model_validate(models)
+
+
+def test_old_roles_table_fails_loudly(models: dict[str, str]):
+    data = {"agents": {"roles": {"prepass": models["prepass"]}}}
+    with pytest.raises(ValidationError, match="roles"):
+        validate_config(data, root=Path())
 
 
 @pytest.mark.parametrize(
@@ -67,9 +67,9 @@ def test_every_role_but_editor_is_required(roles: dict[str, str], role: str):
         (3, "string"),
     ],
 )
-def test_bad_model_specs_fail(roles: dict[str, str], spec: object, match: str):
+def test_bad_model_specs_fail(models: dict[str, str], spec: object, match: str):
     with pytest.raises(ValidationError, match=match):
-        AgentRoles.model_validate({**roles, "chunk": spec})
+        AgentModels.model_validate({**models, "chunk": spec})
 
 
 @pytest.mark.parametrize(
@@ -91,7 +91,7 @@ def test_bad_model_specs_fail(roles: dict[str, str], spec: object, match: str):
     ],
 )
 def test_schema_pattern_accepts_exactly_what_parses(spec: str):
-    pattern = AgentRoles.model_json_schema()["properties"]["chunk"]["pattern"]
+    pattern = AgentModels.model_json_schema()["properties"]["chunk"]["pattern"]
     try:
         ModelSpec.parse(spec)
     except ValueError:
@@ -103,8 +103,7 @@ def test_schema_pattern_accepts_exactly_what_parses(spec: str):
 
 def test_model_specs_dump_as_strings(minimal_data: dict[str, Any]):
     dumped = validate_config(minimal_data, root=Path()).model_dump(mode="json")
-    assert dumped["agents"]["roles"]["chunk"] == "agy/gemini-3.1-pro/high"
-    assert dumped["agents"]["roles"]["editor"] is None
+    assert dumped["agents"]["models"]["chunk"] == "agy/gemini-3.1-pro/high"
 
 
 @pytest.mark.parametrize(
@@ -241,9 +240,9 @@ def _merge(base: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
 
 
 def test_watch_clip_hears_speech_unless_turned_off(
-    tmp_path: Path, roles: dict[str, str]
+    tmp_path: Path, models: dict[str, str]
 ):
-    base = {"agents": {"roles": roles}}
+    base = {"agents": {"models": models}}
     assert validate_config(base, root=tmp_path).watch_clip.speech
     off = validate_config({**base, "watch_clip": {"speech": False}}, root=tmp_path)
     assert not off.watch_clip.speech

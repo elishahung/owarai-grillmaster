@@ -356,7 +356,7 @@ def test_invalid_output_goes_through_the_validator(
 
 @pytest.mark.parametrize(
     "config_data",
-    [{"roles": {"chunk": "codex/gpt-5.5/high"}}],
+    [{"models": {"chunk": "codex/gpt-5.5/high"}}],
     indirect=True,
 )
 def test_backend_without_audio_input_gets_no_slices(

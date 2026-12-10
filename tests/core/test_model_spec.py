@@ -77,8 +77,14 @@ def test_role_values_match_grill_toml_keys():
     assert [str(role) for role in Role] == [
         "prepass",
         "chunk",
-        "postprocess",
-        "editor",
-        "utility",
-        "image",
+        "repair",
+        "reveals",
+        "refine",
+        "glossary",
+        "proofread",
+        "telop",
+        "notes",
+        "date_research",
+        "chat_translate",
+        "cover",
     ]

@@ -198,7 +198,7 @@ def test_the_prompt_carries_every_input(tmp_path: Path):
 
     task = build_notes_task(inputs, session_dir=tmp_path / "session", tools=tools)
 
-    assert task.role is Role.EDITOR
+    assert task.role is Role.NOTES
     assert task.requires == frozenset({Capability.WEB_SEARCH})
     assert "2\t20.0\t[V2] ロス疑惑の / 三浦さん\t洛杉磯疑案的 / 三浦桑" in task.prompt
     assert task.prompt.startswith("## Broadcast\n\nAired 2026-10-28.")

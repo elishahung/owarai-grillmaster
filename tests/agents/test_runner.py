@@ -376,7 +376,7 @@ def test_missing_role_is_a_config_error(
     tmp_path: Path, make_runner: Callable[..., AgentRunner]
 ):
     runner = make_runner(FakeAdapter(), roles={Role.CHUNK: SPEC})
-    with pytest.raises(AgentConfigError, match="role postprocess"):
+    with pytest.raises(AgentConfigError, match="role refine"):
         runner.run(make_task(tmp_path, TextOutput()))
 
 
@@ -757,7 +757,7 @@ def test_a_prompt_backend_answer_is_read_from_its_final_message(
 # --- handoff -----------------------------------------------------------------------
 
 
-_HANDOFF = Handoff(Role.UTILITY, "FIX INSTRUCTIONS")
+_HANDOFF = Handoff(Role.REPAIR, "FIX INSTRUCTIONS")
 
 
 def _not_red(answer: Answer) -> None:
@@ -853,9 +853,9 @@ def test_an_unconfigured_handoff_role_fails_before_any_session(
     task = make_task(
         tmp_path, SchemaOutput(Answer), validate=_not_red, handoff=_HANDOFF
     )
-    runner = make_runner(adapter, roles={Role.POSTPROCESS: SPEC})
+    runner = make_runner(adapter, roles={Role.REFINE: SPEC})
 
-    with pytest.raises(AgentConfigError, match="role utility"):
+    with pytest.raises(AgentConfigError, match="role repair"):
         runner.run(task)
 
     assert adapter.calls == []
@@ -1484,7 +1484,7 @@ def test_a_quota_error_leaves_other_backends_running(
     agy = FakeAdapter(backend=Backend.AGY, script=lambda call: Turn(final=final("ok")))
     adapters = {codex.backend: codex, agy.backend: agy}
     roles = {
-        Role.POSTPROCESS: SPEC,
+        Role.REFINE: SPEC,
         Role.CHUNK: ModelSpec(Backend.AGY, "gemini-test", Effort.HIGH),
     }
     runner = AgentRunner(

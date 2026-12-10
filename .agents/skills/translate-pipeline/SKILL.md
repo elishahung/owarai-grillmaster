@@ -98,8 +98,8 @@ Stage registry, ledger, `grill reset`, layout: **project-architecture**.
 - Chunk: `Role.CHUNK`, `SchemaOutput(ChunkTranslation)`, `attempts =
   chunk_attempts`; `chunk_validator` reports missing/duplicate/unknown/empty
   indexes via `id_coverage`.
-- Both tasks carry `Handoff(Role.UTILITY, <has_audio=False instruction>)`:
-  every validation failure is fixed by the utility model (same message,
+- Both tasks carry `Handoff(Role.REPAIR, <has_audio=False instruction>)`:
+  every validation failure is fixed by the repair model (same message,
   frames, `get_frames`, no audio), never by the audio model resuming.
 - Media: pre-pass gets one still per `prepass_frame_interval_s` of SRT
   (clamped to 20-40 and the block count) at block starts (+0.2 s), a chunk one
@@ -131,7 +131,7 @@ Stage registry, ledger, `grill reset`, layout: **project-architecture**.
 
 ## Config (`grill.toml`, `config/model.py`)
 
-- `[agents.roles] prepass`, `chunk` — `backend/model[/effort][/fast]`.
+- `[agents.models] prepass`, `chunk`, `repair` — `backend/model[/effort][/fast]`.
 - `[translate]`: `chunk_char_limit` (6000; changing it moves every boundary),
   `chunk_attempts` (3), `prepass_frame_interval_s` (60),
   `chunk_frame_interval_s` (30), `frame_max_side` (768).
@@ -140,7 +140,7 @@ Stage registry, ledger, `grill reset`, layout: **project-architecture**.
 
 ## Comparing models
 
-- Cheap A/B without code: copy a project into a scratch `GRILL_HOME` (roles
+- Cheap A/B without code: copy a project into a scratch `GRILL_HOME` (models
   and `[paths]` changed), drop the ledger entries from the stage on, delete
   only the target chunk's `translation.json` + `session/` (the rest stay
   cached), run `grill <id> --break-after chunks`.

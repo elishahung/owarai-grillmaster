@@ -104,22 +104,29 @@ def recording_sink() -> RecordingSink:
 
 
 @pytest.fixture
-def roles() -> dict[str, str]:
-    """A valid `[agents.roles]` table."""
+def models() -> dict[str, str]:
+    """A valid `[agents.models]` table."""
     return {
         "prepass": "agy/gemini-3.1-pro/high",
         "chunk": "agy/gemini-3.1-pro",
-        "postprocess": "codex/gpt-5.6-sol/medium",
-        "utility": "codex/gpt-5.5/medium",
-        "image": "codex/gpt-5.5/high",
+        "repair": "codex/gpt-5.5/medium",
+        "reveals": "codex/gpt-5.6-sol/medium",
+        "refine": "codex/gpt-5.6-sol/medium",
+        "glossary": "codex/gpt-5.6-sol/medium",
+        "proofread": "claude/claude-opus-5-5/high",
+        "telop": "codex/gpt-5.5/medium",
+        "notes": "claude/claude-opus-5-5/high",
+        "date_research": "codex/gpt-5.5/medium",
+        "chat_translate": "codex/gpt-5.5/low",
+        "cover": "codex/gpt-5.5/high",
     }
 
 
 @pytest.fixture
-def roles_toml(roles: dict[str, str]) -> str:
-    """`[agents.roles]` text equal to the `roles` fixture."""
-    lines = [f'{role} = "{spec}"' for role, spec in roles.items()]
-    return "\n".join(["[agents.roles]", *lines]) + "\n"
+def models_toml(models: dict[str, str]) -> str:
+    """`[agents.models]` text equal to the `models` fixture."""
+    lines = [f'{role} = "{spec}"' for role, spec in models.items()]
+    return "\n".join(["[agents.models]", *lines]) + "\n"
 
 
 @pytest.fixture

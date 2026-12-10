@@ -196,7 +196,7 @@ def _task[T: StrictModel](
     """The notes instructions closed by `closing`, over the same prompt."""
     return AgentTask(
         name=name,
-        role=Role.EDITOR,
+        role=Role.NOTES,
         instructions=join_sections(
             load_prompt(__package__, "notes.md"),
             load_prompt(__package__, closing),

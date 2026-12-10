@@ -56,25 +56,25 @@ def secrets(monkeypatch: pytest.MonkeyPatch) -> Secrets:
 
 @pytest.fixture
 def config_sections() -> dict[str, Any]:
-    """`grill.toml` sections besides `[agents.roles]`; modules override it."""
+    """`grill.toml` sections besides `[agents.models]`; modules override it."""
     return {}
 
 
 @pytest.fixture
 def config_data(
     request: pytest.FixtureRequest,
-    roles: dict[str, str],
+    models: dict[str, str],
     config_sections: dict[str, Any],
 ) -> dict[str, Any]:
-    """The `grill.toml` data: `roles` and `config_sections`.
+    """The `grill.toml` data: `models` and `config_sections`.
 
-    Parametrize it indirectly with overrides: entries under `roles` replace
-    single roles, any other key replaces that whole section.
+    Parametrize it indirectly with overrides: entries under `models` replace
+    single models, any other key replaces that whole section.
     """
     overrides = dict(getattr(request, "param", {}))
-    role_overrides = overrides.pop("roles", {})
+    model_overrides = overrides.pop("models", {})
     return {
-        "agents": {"roles": {**roles, **role_overrides}},
+        "agents": {"models": {**models, **model_overrides}},
         **config_sections,
         **overrides,
     }
@@ -115,7 +115,9 @@ def script() -> dict[str, object]:
 def agents(
     loaded: LoadedConfig, script: dict[str, object], bus: EventBus
 ) -> FakeAgentRunner:
-    return FakeAgentRunner(script, roles=loaded.config.agents.roles.specs(), events=bus)
+    return FakeAgentRunner(
+        script, roles=loaded.config.agents.models.specs(), events=bus
+    )
 
 
 @pytest.fixture

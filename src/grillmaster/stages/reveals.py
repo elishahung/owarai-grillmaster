@@ -80,5 +80,5 @@ STAGE = StageDef(
     run=_run,
     enabled=_enabled,
     applies=_applies,
-    params=role_params(Role.POSTPROCESS),
+    params=role_params(Role.REVEALS),
 )

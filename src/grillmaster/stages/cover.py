@@ -1,4 +1,4 @@
-"""Cover side task: once the download produced `poster.jpg`, the image agent
+"""Cover side task: once the download produced `poster.jpg`, the cover agent
 draws the root `cover.png`, working in `.work/side/cover/`.
 
 Runs when `--cover` or `[features] cover` asks for it; the record in
@@ -38,5 +38,5 @@ TASK: SideTaskDef[str] = SideTaskDef(
     start_after=StageKey.DOWNLOAD,
     run=_run,
     enabled=flag_or_feature("cover"),
-    params=role_params(Role.IMAGE),
+    params=role_params(Role.COVER),
 )

@@ -211,12 +211,12 @@ def test_inserts_for_filters_on_when(
 
 
 def test_registers_new_names_at_the_end_keeping_the_file(
-    tmp_path: Path, roles_toml: str, write_toml: Callable[[Path, str], Path]
+    tmp_path: Path, models_toml: str, write_toml: Callable[[Path, str], Path]
 ):
     original = (
         "#:schema ./grill.schema.json\n"
         "# hand-written comment\n"
-        f"[agents]  # inline comment\n{roles_toml}\n"
+        f"[agents]  # inline comment\n{models_toml}\n"
         '[programs.series."有吉の壁"]\n'
         "remix = true   # keep\n"
     )
@@ -236,9 +236,9 @@ def test_registers_new_names_at_the_end_keeping_the_file(
 
 
 def test_known_names_leave_the_file_untouched(
-    tmp_path: Path, roles_toml: str, write_toml: Callable[[Path, str], Path]
+    tmp_path: Path, models_toml: str, write_toml: Callable[[Path, str], Path]
 ):
-    original = f'{roles_toml}[programs.series."S"]\n[programs.channel."C"]\n'
+    original = f'{models_toml}[programs.series."S"]\n[programs.channel."C"]\n'
     path = write_toml(tmp_path, original)
     before = path.stat().st_mtime_ns
 
@@ -250,26 +250,26 @@ def test_known_names_leave_the_file_untouched(
 
 
 def test_registers_only_the_missing_section(
-    tmp_path: Path, roles_toml: str, write_toml: Callable[[Path, str], Path]
+    tmp_path: Path, models_toml: str, write_toml: Callable[[Path, str], Path]
 ):
-    path = write_toml(tmp_path, f'{roles_toml}[programs.series."S"]\n')
+    path = write_toml(tmp_path, f'{models_toml}[programs.series."S"]\n')
     assert register_program(path, series="S", channel="C") == ["channel 'C'"]
     assert path.read_text(encoding="utf-8").endswith("\n\n[programs.channel.C]\n")
 
 
 def test_names_needing_escapes_round_trip(
-    tmp_path: Path, roles_toml: str, write_toml: Callable[[Path, str], Path]
+    tmp_path: Path, models_toml: str, write_toml: Callable[[Path, str], Path]
 ):
-    path = write_toml(tmp_path, roles_toml)
+    path = write_toml(tmp_path, models_toml)
     name = 'say "hi". \\ back'
     register_program(path, series=name, channel=None)
     assert set(read_config(path).programs.series) == {name}
 
 
 def test_missing_trailing_newline_and_crlf_and_bom_are_kept(
-    tmp_path: Path, roles_toml: str, write_toml: Callable[[Path, str], Path]
+    tmp_path: Path, models_toml: str, write_toml: Callable[[Path, str], Path]
 ):
-    original = "﻿" + roles_toml.replace("\n", "\r\n").removesuffix("\r\n")
+    original = "﻿" + models_toml.replace("\n", "\r\n").removesuffix("\r\n")
     path = write_toml(tmp_path, original)
 
     register_program(path, series="S", channel=None)
@@ -281,9 +281,9 @@ def test_missing_trailing_newline_and_crlf_and_bom_are_kept(
 
 
 def test_programs_written_inline_cannot_be_appended_to(
-    tmp_path: Path, roles_toml: str, write_toml: Callable[[Path, str], Path]
+    tmp_path: Path, models_toml: str, write_toml: Callable[[Path, str], Path]
 ):
-    original = f"programs = {{ series = {{}} }}\n{roles_toml}"
+    original = f"programs = {{ series = {{}} }}\n{models_toml}"
     path = write_toml(tmp_path, original)
     with pytest.raises(ConfigError, match="would break the file"):
         register_program(path, series="S", channel=None)
@@ -291,12 +291,12 @@ def test_programs_written_inline_cannot_be_appended_to(
 
 
 def test_concurrent_registrations_keep_every_entry(
-    tmp_path: Path, roles_toml: str, write_toml: Callable[[Path, str], Path]
+    tmp_path: Path, models_toml: str, write_toml: Callable[[Path, str], Path]
 ):
     # Two downloads register while a third process holds the file's lock and
     # appends its own entry: each writer must re-read under the lock, or the
     # last write drops the others' entries.
-    path = write_toml(tmp_path, roles_toml)
+    path = write_toml(tmp_path, models_toml)
     lock = path.with_name(f"{path.name}.lock")
     writers = [
         threading.Thread(
@@ -310,8 +310,8 @@ def test_concurrent_registrations_keep_every_entry(
         for writer in writers:
             writer.start()
         time.sleep(0.2)
-        assert path.read_text(encoding="utf-8") == roles_toml  # both wait
-        atomic_write_text(path, roles_toml + '\n[programs.channel."C"]\n')
+        assert path.read_text(encoding="utf-8") == models_toml  # both wait
+        atomic_write_text(path, models_toml + '\n[programs.channel."C"]\n')
     for writer in writers:
         writer.join(10)
 
@@ -321,12 +321,12 @@ def test_concurrent_registrations_keep_every_entry(
 
 
 def test_a_stuck_lock_holder_fails_the_registration(
-    tmp_path: Path, roles_toml: str, write_toml: Callable[[Path, str], Path]
+    tmp_path: Path, models_toml: str, write_toml: Callable[[Path, str], Path]
 ):
-    path = write_toml(tmp_path, roles_toml)
+    path = write_toml(tmp_path, models_toml)
     with (
         exclusive_lock(path.with_name(f"{path.name}.lock"), timeout=0),
         pytest.raises(ConfigError, match=r"grill\.toml\.lock"),
     ):
         register_program(path, series="S", channel=None, lock_timeout=0.1)
-    assert path.read_text(encoding="utf-8") == roles_toml
+    assert path.read_text(encoding="utf-8") == models_toml

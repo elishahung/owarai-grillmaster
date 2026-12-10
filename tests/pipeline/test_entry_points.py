@@ -60,7 +60,7 @@ def archive_root(tmp_path: Path) -> Path:
 def archiving(loaded: LoadedConfig, archive_root: Path) -> LoadedConfig:
     """`loaded` with `[paths] archive` set."""
     data = {
-        "agents": {"roles": loaded.config.agents.roles.model_dump()},
+        "agents": {"models": loaded.config.agents.models.model_dump()},
         "paths": {"archive": str(archive_root)},
     }
     config = validate_config(data, root=loaded.root)

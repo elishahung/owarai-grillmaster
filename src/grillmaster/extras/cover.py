@@ -4,7 +4,7 @@ The agent works in its own directory: the poster is staged there as
 `poster.jpg` (the prompt's input name), the agent writes `cover.png` next to
 it, and the finished file moves to the project's cover path. The task
 requires `IMAGE_GENERATION`, so only an image-capable backend (codex) can
-take the `image` role. An existing cover is a cache hit.
+take the `cover` step. An existing cover is a cache hit.
 
 `copy_cover` is the packaging side: the best available cover image for a
 deliverable directory.
@@ -40,7 +40,7 @@ def build_cover_task(
     poster = workdir / POSTER_NAME
     return AgentTask(
         name=TASK_NAME,
-        role=Role.IMAGE,
+        role=Role.COVER,
         instructions=load_prompt(__package__, "cover.md"),
         # The instructions are the whole message, as they have always been.
         prompt="",
@@ -73,7 +73,7 @@ def generate_cover(
 
     workdir.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(poster, workdir / POSTER_NAME)
-    logger.info(f"Invoking the image agent for the cover: {cover}")
+    logger.info(f"Invoking the cover agent for the cover: {cover}")
     agents.run(build_cover_task(workdir=workdir, session_dir=session_dir))
     drawn = workdir / COVER_NAME
     if not drawn.is_file():

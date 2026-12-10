@@ -77,7 +77,7 @@ def test_writes_the_cuts_from_the_draft_transcript(
     (item,) = read_model(response.reveals_json, Reveals).items
     assert (item.block, item.time, item.answer) == (1, 1.2, "却下")
     task = agents.task(TASK_NAME)
-    assert task.role is Role.POSTPROCESS
+    assert task.role is Role.REVEALS
     assert "1\t0.0\t[V1] この書類、まあええけど、却下。" in task.prompt
     for text in ("芸人領収書", "経費の審査", "大悟が審査する"):
         assert text in task.prompt

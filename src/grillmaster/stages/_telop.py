@@ -17,7 +17,8 @@ from typing import TYPE_CHECKING
 
 from loguru import logger
 
-from grillmaster.core.json_artifact import load_model, write_model
+from grillmaster.core.briefing import Briefing
+from grillmaster.core.json_artifact import load_model, read_model, write_model
 from grillmaster.core.srt import read_srt_file
 from grillmaster.core.stage_key import SideTaskKey, StageKey
 from grillmaster.events.progress import track
@@ -99,4 +100,19 @@ def kept_cards(ctx: StageContext) -> TelopCards | None:
     if found is None:
         return None
     transcript = read_srt_file(require(layout.ja_srt, StageKey.TRANSCRIPT))
-    return build_cards(found, transcript)
+    briefing = read_model(
+        require(layout.effective_briefing(), StageKey.PREPASS), Briefing
+    )
+    return build_cards(found, transcript, cast(briefing))
+
+
+def cast(briefing: Briefing) -> list[str]:
+    """The cast's names as cards may write them, for `build_cards`: each
+    `name_jp` and every proper noun rendered as a cast member's `name_zh`
+    (a variant kanji, 山﨑 for 山崎; a short form renders as itself, so it
+    stays out)."""
+    full = {character.name_zh for character in briefing.characters}
+    return [
+        *(character.name_jp for character in briefing.characters),
+        *(term.source for term in briefing.proper_nouns if term.target in full),
+    ]

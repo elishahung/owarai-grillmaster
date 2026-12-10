@@ -135,6 +135,20 @@ location show), not settings.
   (`38歳·男性`) leaves its card. Effect on selection unmeasured (no live
   run; kept selections had translated 3 of ~280 regrouped moments):
   suspect it when a label goes missing from a card.
+- **Recurring cards offered all the same** (thresholds and rejected
+  rules in [the 2026-12-10 report](../../../docs/reports/2026-12-10_telop-recurring-title-cards-and-cast-plates.md)):
+  a title card (`_title_card`: edited in, ≥ `_TITLE_AREA` of the frame,
+  no Japanese line's text shown in its place again; a full-screen topic,
+  question or 説 card whose words become the corner title) and a cast
+  plate (`_cast_plate`: a cast name on screen ≤ `_PLATE_S` in all plus
+  another Japanese line; a guest's plate re-shown each time they speak),
+  less the lines already copied into a card (`_copied`). `build_cards`
+  takes the names as `cast` (`_telop.cast`: `characters` `name_jp` and
+  proper nouns rendered as a `name_zh`), so every caller, the probe
+  included, reads the effective briefing at that moment: a briefing the
+  proofread corrects can change the cards between the reference tables
+  and the telop stage. Rules on place, time or layout alone could not
+  tell these from logos, corner titles and scene text.
 - **Grouping**: same timing (±1 s) and touching: stacked ≤ 0.5 of the
   smaller line height apart, on one row ≤ 0.25 of it apart (a space; two
   memos or name plates side by side sit further apart), or diagonal within
@@ -311,7 +325,9 @@ The owner reviews episodes and reports cards by timestamp. Use
 `scripts/telop_probe.py` (run it from the Bash tool, which shows its UTF-8
 output as is; its docstring lists the commands) rather than ad-hoc scripts.
 It rebuilds cards with the working tree's rules from the kept scan, so no
-OCR or agent run is needed. Per item:
+OCR or agent run is needed; a project needs its briefing (after
+`prepass`), and a baseline `scan.py` must take `cast` (2026-12-10 on).
+Per item:
 
 1. Trace it down the chain before changing anything: `cards <id> <m:ss>`
    (grouping, kind, offered, the last translation), `lines <id> <regex>`
@@ -376,17 +392,16 @@ Where a fix belongs:
 
 Known gap (2026-10-27): whether a text recurs is judged by text alone,
 wherever and however it appears (only labelling looks at places and sizes,
-above). A corner label's text reused elsewhere is absorbed: a
-full-screen title card or break bumper repeating the corner title, an
+above). A corner label's text reused elsewhere is absorbed: an
 intro name plate whose name is also a long-running label (one with a
-fresh line, such as a date, keeps its rows: `_rows_of`). Size/orientation
+fresh line, such as a date, keeps its rows: `_rows_of`), a small card
+(big ones come back as title cards, above). Size/orientation
 "set apart" exceptions were measured and rejected (on other episodes they
 mostly admitted logos, sponsor marks and boards). Recurrence counted only
 at a line's own place was measured and rejected for labelling (2026-10-29):
 memo labels alternate between rows, and a plate's group name recurs only
-as the corner title. Position-aware recurrence is still the open lead for
-the absorbed cards (unmeasured): `_Recurs` already finds each text's
-steadiest places.
+as the corner title. A plate re-shown each time its guest speaks comes
+back as a cast plate (above) only when the briefing names the guest.
 
 Scene text seen once (a poster, a whiteboard) still reaches the selector,
 which drops it (the reference tables keep it on purpose: it tells glossary

@@ -78,7 +78,7 @@ def test_the_next_card_in_the_same_place_starts_a_new_line():
 def test_a_memo_label_and_its_text_form_one_candidate_card():
     frames = [[read(LABEL, "有吉MEMO"), read(MEMO, "ゴミ焼いてるみたいだ")]] * 4
 
-    (card,) = build_cards(scan_of(*frames), []).cards
+    (card,) = build_cards(scan_of(*frames), [], []).cards
 
     assert card.kind is CardKind.CANDIDATE
     assert card.text == "有吉MEMO / ゴミ焼いてるみたいだ"
@@ -94,7 +94,7 @@ def test_noise_is_dropped_before_any_card():
         [read(LABEL, "李")],
         [read(LABEL, "李")],  # a single character
     ]
-    assert build_cards(scan_of(*frames), []).cards == []
+    assert build_cards(scan_of(*frames), [], []).cards == []
 
 
 def test_a_card_without_japanese_is_kept_but_not_offered():
@@ -108,7 +108,7 @@ def test_a_card_without_japanese_is_kept_but_not_offered():
         ]
     ] * 4
 
-    cards = build_cards(scan_of(*frames), [])
+    cards = build_cards(scan_of(*frames), [], [])
 
     assert sorted(card.text for card in cards.cards) == [
         "0:00:10",
@@ -124,7 +124,7 @@ def test_a_card_repeating_the_speech_is_speech():
     frames = [[read(MEMO, "次回からは恋愛続けます!!")]] * 4
     transcript = [cue(1, 0.5, 2.0, "次回からはまたちょっと恋愛続けますか？")]
 
-    (card,) = build_cards(scan_of(*frames), transcript).cards
+    (card,) = build_cards(scan_of(*frames), transcript, []).cards
 
     assert card.kind is CardKind.SPEECH
 
@@ -138,7 +138,7 @@ def test_recurring_text_does_not_swallow_a_label():
             reads += [read(LABEL, "有吉MEMO"), read(MEMO, f"メモ{second // 10}")]
         frames.append(reads)
 
-    cards = build_cards(scan_of(*frames), []).cards
+    cards = build_cards(scan_of(*frames), [], []).cards
 
     assert [card.text for card in cards if card.kind is CardKind.RECURRING] == [
         "有吉クイズ"
@@ -152,7 +152,7 @@ def test_a_short_recurring_phrase_does_not_make_a_longer_card_recurring():
     frames = [[read(phrase, "夏の思い出")] for _ in range(130)]
     frames += [[read(MEMO, "井口さん「夏の思い出」って言葉好きやなぁ")]] * 4
 
-    cards = build_cards(scan_of(*frames), []).cards
+    cards = build_cards(scan_of(*frames), [], []).cards
 
     assert [(card.kind, card.text) for card in cards] == [
         (CardKind.RECURRING, "夏の思い出"),
@@ -179,7 +179,7 @@ def test_memos_side_by_side_stay_apart_each_with_its_label():
         ]
     ] * 4
 
-    cards = build_cards(scan_of(*frames), []).cards
+    cards = build_cards(scan_of(*frames), [], []).cards
 
     assert sorted(card.text for card in cards) == [
         "右MEMO / 右のメモです",
@@ -195,7 +195,7 @@ def test_a_label_kept_up_across_two_memos_labels_each():
     frames += [[read(LABEL, "熊元MEMO"), read(MEMO, "山添さん嬉しい")]] * 6
     frames += [[read(LABEL, "熊元MEMO"), read(MEMO, "お腹空きすぎた")]] * 6
 
-    cards = build_cards(scan_of(*frames), []).offered
+    cards = build_cards(scan_of(*frames), [], []).offered
 
     assert [(card.text, card.start, card.end) for card in cards] == [
         ("熊元MEMO / 山添さん嬉しい", 67.15, 69.85),
@@ -211,7 +211,7 @@ def test_a_fixture_does_not_chain_cards_together():
     frames = [[read(logo, "有吉クイズ")] for _ in range(130)]
     frames += [[*plate, read(logo, "有吉クイズ")] for plate in plates * 4]
 
-    cards = build_cards(scan_of(*frames), []).offered
+    cards = build_cards(scan_of(*frames), [], []).offered
 
     assert sorted(card.text for card in cards) == ["せいや", "有吉弘行"]
 
@@ -221,7 +221,7 @@ def test_lines_of_a_card_read_row_by_row_left_to_right():
     name = (0.205, 0.922, 0.29, 0.975)
     frames = [[read(name, "兼近(35)"), read(group, "EXIT")]] * 4
 
-    (card,) = build_cards(scan_of(*frames), []).cards
+    (card,) = build_cards(scan_of(*frames), [], []).cards
 
     assert card.text == "EXIT / 兼近(35)"
 
@@ -230,7 +230,7 @@ def test_simultaneous_texts_apart_on_screen_stay_separate_cards():
     shirt = (0.6, 0.3, 0.8, 0.4)
     frames = [[read(MEMO, "相変わらず何も知らない"), read(shirt, "LAUGHING")]] * 4
 
-    cards = build_cards(scan_of(*frames), []).cards
+    cards = build_cards(scan_of(*frames), [], []).cards
 
     assert sorted(card.text for card in cards) == ["LAUGHING", "相変わらず何も知らない"]
 
@@ -250,7 +250,7 @@ def test_a_caption_in_two_sizes_stays_one_card():
         ]
     ] * 4
 
-    (card,) = build_cards(scan_of(*frames), []).cards
+    (card,) = build_cards(scan_of(*frames), [], []).cards
 
     assert {line.text for line in card.lines} == {
         "テレビを愛するからこそ出た",
@@ -268,7 +268,7 @@ def test_a_quote_keeps_its_small_attribution():
         ]
     ] * 4
 
-    (card,) = build_cards(scan_of(*frames), []).cards
+    (card,) = build_cards(scan_of(*frames), [], []).cards
 
     assert card.text == "コントは面白いが本人の顔の印象が薄い。 / 49歳·男性"
 
@@ -282,7 +282,7 @@ def test_a_caption_stays_one_card_when_the_speech_repeats_one_line():
     ] * 4
     transcript = [cue(1, 0.0, 2.0, "前回出演のスパイ企画でね")]
 
-    (card,) = build_cards(scan_of(*frames), transcript).cards
+    (card,) = build_cards(scan_of(*frames), transcript, []).cards
 
     assert card.text == "前回出演のスパイ企画で / 奇天烈な行動を起こし現場を混乱させた"
 
@@ -296,7 +296,7 @@ def test_a_name_plate_stays_one_card_when_its_name_is_spoken():
     ] * 4
     transcript = [cue(1, 0.0, 2.0, "サーヤ、どうですか")]
 
-    (card,) = build_cards(scan_of(*frames), transcript).cards
+    (card,) = build_cards(scan_of(*frames), transcript, []).cards
 
     assert card.text == "ラランド / サーヤ"
 
@@ -311,7 +311,7 @@ def test_a_label_shown_again_on_a_later_memo_still_joins_it():
             reads = [read(LABEL, "あいなぷうMEMO"), read(MEMO, "井口さん嬉しい")]
         frames.append(reads)
 
-    cards = build_cards(scan_of(*frames), []).offered
+    cards = build_cards(scan_of(*frames), [], []).offered
 
     assert [card.text for card in cards] == [
         "あいなぷうMEMO / 知らない人だ",
@@ -358,7 +358,7 @@ def test_a_name_plate_and_the_caption_beside_it_are_two_cards(case: str):
     reads = _PLATE_AND_CAPTION[case]
     *plate, caption = reads
 
-    cards = build_cards(scan_of(*[reads] * 4), []).cards
+    cards = build_cards(scan_of(*[reads] * 4), [], []).cards
 
     assert sorted(card.text for card in cards) == sorted(
         [" / ".join(line.text for line in plate), caption.text]
@@ -379,7 +379,7 @@ def test_a_big_caption_does_not_join_a_small_line_it_shares_a_row_with():
     ]
     caption = read((0.084, 0.746, 0.889, 0.999), "背徳秘密結社HSS")
 
-    cards = build_cards(scan_of(*[[*plate, caption]] * 4), []).cards
+    cards = build_cards(scan_of(*[[*plate, caption]] * 4), [], []).cards
 
     assert sorted(card.text for card in cards) == sorted(
         [" / ".join(line.text for line in plate), caption.text]
@@ -396,7 +396,7 @@ def test_a_footnote_under_a_big_title_is_its_own_card():
         ]
     ] * 4
 
-    cards = build_cards(scan_of(*frames), []).cards
+    cards = build_cards(scan_of(*frames), [], []).cards
 
     assert sorted(card.text for card in cards) == [
         "2025年12月20日に放送されたものです",
@@ -432,7 +432,7 @@ _LABEL_AND_TEXT = {
 def test_a_label_set_the_other_way_stays_with_its_text(case: str):
     reads = _LABEL_AND_TEXT[case]
 
-    (card,) = build_cards(scan_of(*[reads] * 4), []).cards
+    (card,) = build_cards(scan_of(*[reads] * 4), [], []).cards
 
     assert {line.text for line in card.lines} == {read.text for read in reads}
 
@@ -460,7 +460,7 @@ _SET_APART = {
 def test_vertical_and_horizontal_text_are_two_cards(case: str):
     vertical, horizontal = _SET_APART[case]
 
-    cards = build_cards(scan_of(*[[*vertical, *horizontal]] * 4), []).cards
+    cards = build_cards(scan_of(*[[*vertical, *horizontal]] * 4), [], []).cards
 
     assert sorted(card.text for card in cards) == sorted(
         [" / ".join(line.text for line in vertical), horizontal[0].text]
@@ -478,7 +478,7 @@ def test_a_vertical_card_reads_its_columns_right_to_left():
         ]
     ] * 4
 
-    (card,) = build_cards(scan_of(*frames), []).cards
+    (card,) = build_cards(scan_of(*frames), [], []).cards
 
     assert card.vertical
     assert card.text == "食べたくて / 座る前に注文"
@@ -495,7 +495,7 @@ def test_a_long_running_title_does_not_label_a_vertical_caption():
     caption = read((0.45573, 0.09537, 0.54896, 0.81389), "へぼを見せてらう")
     frames = [[title] for _ in range(130)] + [[title, caption]] * 4
 
-    cards = build_cards(scan_of(*frames), []).offered
+    cards = build_cards(scan_of(*frames), [], []).offered
 
     assert [card.text for card in cards] == ["へぼを見せてらう"]
 
@@ -511,7 +511,7 @@ def test_a_long_running_title_does_not_label_a_vertical_caption_through_a_tag():
     tag = read((0.550, 0.400, 0.600, 0.440), "えっ")
     frames = [[title] for _ in range(130)] + [[title, caption, tag]] * 4
 
-    (card,) = build_cards(scan_of(*frames), []).offered
+    (card,) = build_cards(scan_of(*frames), [], []).offered
 
     assert {line.text for line in card.lines} == {"へぼを見せてらう", "えっ"}
 
@@ -523,7 +523,7 @@ def test_a_long_running_group_name_labels_the_vertical_name_plate_it_heads():
     name = read((0.821, 0.053, 0.884, 0.393), "濱家隆")
     frames = up_elsewhere(group, name)
 
-    (card,) = build_cards(scan_of(*frames), []).offered
+    (card,) = build_cards(scan_of(*frames), [], []).offered
 
     assert card.vertical
     assert card.text == "かまいたち / 濱家隆"
@@ -536,7 +536,7 @@ def test_vertical_captions_a_column_apart_are_two_cards():
     left = read((0.27, 0.09537, 0.36323, 0.81389), "まだまだ")
     frames = [[right, left]] * 4
 
-    cards = build_cards(scan_of(*frames), []).cards
+    cards = build_cards(scan_of(*frames), [], []).cards
 
     assert sorted(card.text for card in cards) == ["へぼを見せてらう", "まだまだ"]
 
@@ -549,7 +549,7 @@ def test_a_plate_split_by_a_long_running_column_is_one_card():
     title = read((0.849, 0.548, 0.892, 0.977), "世界記録保持者")
     frames = up_elsewhere(event, name, title)
 
-    (card,) = build_cards(scan_of(*frames), []).offered
+    (card,) = build_cards(scan_of(*frames), [], []).offered
 
     assert card.text == "パンサーオガタタカヒロ / 足つぼルームランナー / 世界記録保持者"
 
@@ -562,7 +562,7 @@ def test_a_long_running_score_between_two_plates_does_not_join_them():
     lower = read((0.089, 0.270, 0.156, 0.344), "石井")
     frames = up_elsewhere(score, upper, lower)
 
-    cards = build_cards(scan_of(*frames), []).offered
+    cards = build_cards(scan_of(*frames), [], []).offered
 
     assert sorted(card.text for card in cards) == ["1 pt / 石井", "津田 / 1 pt"]
 
@@ -573,7 +573,7 @@ def test_a_long_running_vertical_tag_still_labels_the_text_beside_it():
     reason = read((0.078, 0.770, 0.958, 0.970), "誕生日を理由に仕事を断る。")
     frames = up_elsewhere(tag, who, reason)
 
-    (card,) = build_cards(scan_of(*frames), []).offered
+    (card,) = build_cards(scan_of(*frames), [], []).offered
 
     assert card.text == "ケツナダル(ワースト2) / 理由 / 誕生日を理由に仕事を断る。"
 
@@ -636,7 +636,7 @@ def test_a_shirt_print_does_not_label_the_name_plate_under_it():
     ]
     title: Shown = (7.75, 89.75, (0.017, 0.013, 0.168, 0.078), "かまいたちの掟")
 
-    cards = build_cards(shown(*plate, *_SHIRT, title), []).offered
+    cards = build_cards(shown(*plate, *_SHIRT, title), [], []).offered
 
     assert cards[0].text == "のリーダー / かまいたち / 濱家隆一"
 
@@ -668,7 +668,7 @@ _CORNER_TITLE_OFF_A_VERTICAL_CARD: dict[str, list[Shown]] = {
 def test_a_corner_title_does_not_label_a_vertical_card_off_to_one_side(case: str):
     lines = _CORNER_TITLE_OFF_A_VERTICAL_CARD[case]
 
-    cards = build_cards(shown(*lines), []).offered
+    cards = build_cards(shown(*lines), [], []).offered
 
     assert [card.text for card in cards] == [lines[-1][3]]
 
@@ -677,7 +677,7 @@ def test_a_corner_title_does_not_label_the_vertical_name_plate_under_it():
     # The other plate sits flush under the title.
     plate: Shown = (81.25, 84.75, (0.039, 0.106, 0.261, 0.892), "佐木隆史")
 
-    cards = build_cards(shown(*_PLATES_TITLE, plate), []).offered
+    cards = build_cards(shown(*_PLATES_TITLE, plate), [], []).offered
 
     assert [card.text for card in cards] == ["佐木隆史"]
 
@@ -708,7 +708,7 @@ def test_a_tag_kept_up_through_each_run_labels_the_card_it_comes_up_with():
         )
     ]
 
-    cards = build_cards(shown(*tag, *runs), []).offered
+    cards = build_cards(shown(*tag, *runs), [], []).offered
 
     assert [card.text for card in cards] == [
         "20秒後から / 徐々にスピードUP / タイム計測中"
@@ -735,7 +735,7 @@ def test_a_label_set_at_one_size_labels_its_plate_wherever_the_plate_is():
         (80.75, 92.75, (0.182, 0.701, 0.298, 0.742), "男性ブランコ"),
     ]
 
-    cards = build_cards(shown(*labels, *plate), []).offered
+    cards = build_cards(shown(*labels, *plate), [], []).offered
 
     assert cards[0].text == "推薦人 / 浦井のりひろ / 男性ブランコ"
 
@@ -762,7 +762,7 @@ def test_a_board_kept_up_afterwards_as_the_corner_title_keeps_all_its_rows():
     # The first row's right half fades in 1.5 s after the board.
     half_row: Shown = (11.75, 15.75, *_BOARD_HALF_ROW)
 
-    cards = build_cards(shown(*_BOARD, half_row), []).offered
+    cards = build_cards(shown(*_BOARD, half_row), [], []).offered
 
     assert [card.text for card in cards] == [
         "2024年4月3日0A / 心霊スポト / 幽霊が出てくるより / 怒った管理人が出てくる方が怖い"
@@ -774,10 +774,168 @@ def test_a_recurring_line_up_for_under_half_a_card_s_time_is_not_its_row():
     # as a logo, a print or a whiteboard line is read for a moment by a card.
     read_late: Shown = (13.75, 15.75, *_BOARD_HALF_ROW)
 
-    cards = build_cards(shown(*_BOARD, read_late), []).offered
+    cards = build_cards(shown(*_BOARD, read_late), [], []).offered
 
     assert [card.text for card in cards] == [
         "2024年4月3日0A / 心霊スポト / 怒った管理人が出てくる方が怖い"
+    ]
+
+
+# A debate's topic, first shown full screen and then kept up as the corner
+# title; the guests' stands on the set carry its two sides in small type.
+_TOPIC_CARD: list[Shown] = [
+    (59.75, 62.25, (0.153, 0.127, 0.845, 0.388), "M-1グランプリ"),
+    (59.75, 62.25, (0.543, 0.394, 0.964, 0.665), "大人数で"),
+    (59.75, 62.25, (0.052, 0.412, 0.444, 0.657), "ひとりで"),
+    (59.75, 62.25, (0.447, 0.543, 0.552, 0.688), "or"),
+    (59.75, 62.25, (0.614, 0.619, 0.889, 0.817), "観たい"),
+    (59.75, 62.25, (0.107, 0.619, 0.379, 0.814), "観たい"),
+]
+_TOPIC_TITLE: Shown = (
+    62.75,
+    317.75,
+    (0.572, 0.043, 0.958, 0.084),
+    "徹底討論「M-1グランプリ大人数で観たいorひとりで観たい」",
+)
+_STANDS: list[Shown] = [
+    line
+    for start, end in [(98.25, 109.25), (114.25, 120.25)]
+    for line in (
+        (start, end, (0.536, 0.813, 0.626, 0.870), "ひとりで"),
+        (start, end, (0.341, 0.815, 0.438, 0.872), "大人数で"),
+        (start, end, (0.552, 0.857, 0.606, 0.899), "観たい"),
+        (start, end, (0.360, 0.861, 0.415, 0.900), "観たい"),
+    )
+]
+
+
+def test_a_full_screen_card_in_the_corner_title_s_words_is_offered():
+    # Every line's words recur in the corner title and on the stands, but
+    # the card is shown in its place once.
+    cards = build_cards(shown(*_TOPIC_CARD, _TOPIC_TITLE, *_STANDS), [], []).offered
+
+    assert [card.text for card in cards] == [
+        "M-1グランプリ / ひとりで / or / 大人数で / 観たい / 観たい"
+    ]
+
+
+def test_a_segment_logo_shown_again_in_its_place_is_not_offered():
+    # The segment's logo opens each debate full screen; the set's screen
+    # shows it all through.
+    screen: list[Shown] = [
+        (start, end, (0.288, 0.118, 0.883, 0.467), "クライシス討論")
+        for start, end in [
+            (0.25, 7.25),
+            (46.25, 55.25),
+            (98.25, 109.25),
+            (114.25, 120.25),
+            (199.25, 209.75),
+            (238.25, 250.25),
+            (265.75, 285.25),
+        ]
+    ]
+    logo: list[Shown] = [
+        (55.75, 58.75, (0.222, 0.267, 0.961, 0.738), "クライシス討論"),
+        (318.25, 321.75, (0.189, 0.268, 0.961, 0.738), "クライシス討論"),
+    ]
+
+    assert build_cards(shown(*screen, *logo), [], []).offered == []
+
+
+# A guest's plate (her stance, name and job), re-shown each time she speaks
+# through two debates: over a minute in all, each stance also in its
+# debate's corner title.
+_GUEST_PLATES: list[Shown] = [
+    *(
+        line
+        for start, end, stance in [
+            (92.75, 97.75, "ひとりで観たい"),
+            (120.75, 134.25, "ひとりで観たい"),
+            (156.25, 163.25, "ひとりで観たい"),
+            (187.25, 198.75, "ひとりで観たい"),
+            (354.75, 359.75, "自分もかまれる"),
+            (375.75, 377.75, "自分もかまれる"),
+            (385.25, 390.25, "自分もかまれる"),
+            (407.25, 413.25, "自分もかまれる"),
+            (425.25, 429.25, "自分もかまれる"),
+            (463.25, 467.25, "自分もかまれる"),
+            (495.75, 499.25, "自分もかまれる"),
+        ]
+        for line in (
+            (start, end, (0.510, 0.759, 0.646, 0.825), stance),
+            (start, end, (0.434, 0.830, 0.566, 0.913), "木島望"),
+            (start, end, (0.470, 0.907, 0.533, 0.944), "トリマー"),
+        )
+    ),
+    _TOPIC_TITLE,
+    (
+        326.25,
+        639.75,
+        (0.571, 0.039, 0.960, 0.086),
+        "徹底討論「親友がゾンビになったら自分もかまれるor逃げる」",
+    ),
+]
+
+
+def test_a_cast_member_s_plate_re_shown_through_the_episode_is_offered():
+    cards = build_cards(shown(*_GUEST_PLATES), [], cast=["木島 望"]).offered
+
+    assert [card.text for card in cards] == [
+        *["ひとりで観たい / 木島望 / トリマー"] * 4,
+        *["自分もかまれる / 木島望 / トリマー"] * 7,
+    ]
+
+
+def test_a_re_shown_plate_without_a_cast_name_stays_recurring():
+    assert build_cards(shown(*_GUEST_PLATES), [], []).offered == []
+
+
+def test_a_logo_naming_the_host_is_not_a_plate():
+    # The show's corner logo, re-shown after each cut all through the
+    # episode (real boxes, times invented): its name is up far longer than
+    # a plate's.
+    logo: list[Shown] = [
+        line
+        for start in range(0, 600, 20)
+        for line in (
+            (start + 2.25, start + 14.25, (0.814, 0.810, 0.896, 0.890), "大悟"),
+            (start + 2.25, start + 14.25, (0.752, 0.868, 0.979, 0.987), "芸人領収書"),
+        )
+    ]
+
+    assert build_cards(shown(*logo), [], cast=["大悟"]).offered == []
+
+
+def test_a_title_card_s_rows_copied_into_a_card_are_not_offered_again():
+    # A 説 card whose wording is then the corner title; OCR misreads that
+    # title's カラオケ as 力うオケ, so that row is fresh and the card is built
+    # around it with every other row copied in. The title card rule must not
+    # offer those rows a second time.
+    title = (
+        "平原綾香の「Jupiter」力うオケで歌うとき冒頭の「Everyday」を"
+        "地声より高く入ったら一巻の終わり"
+    )
+    lines: list[Shown] = [
+        (89.75, 98.75, (0.190, 0.141, 0.795, 0.366), "平原綾香の[Jupiter]"),
+        (89.75, 98.75, (0.216, 0.322, 0.782, 0.522), "カラオケで歌うとき"),
+        (
+            89.75,
+            98.75,
+            (0.009, 0.472, 0.991, 0.732),
+            "冒頭の「Every day」を地声より高く入つたら",
+        ),
+        (89.75, 98.75, (0.230, 0.652, 0.754, 0.880), "一巻の終わり説"),
+        (99.75, 292.75, (0.021, 0.020, 0.757, 0.090), title),
+        (297.75, 339.25, (0.021, 0.027, 0.878, 0.084), title),
+    ]
+
+    cards = build_cards(shown(*lines), [], []).offered
+
+    assert [card.text for card in cards] == [
+        (
+            "平原綾香の[Jupiter] / カラオケで歌うとき / "
+            "冒頭の「Every day」を地声より高く入つたら / 一巻の終わり説"
+        )
     ]
 
 
@@ -800,6 +958,6 @@ def test_a_recurring_row_two_cards_could_claim_joins_neither():
     ]
     frames = [away] * 130 + [[]] * 4 + [[*fresh, *fixtures]] * 4
 
-    cards = build_cards(scan_of(*frames), []).offered
+    cards = build_cards(scan_of(*frames), [], []).offered
 
     assert sorted(card.text for card in cards) == ["あさ / その一", "よる / その二"]

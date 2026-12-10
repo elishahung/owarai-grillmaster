@@ -47,12 +47,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from grillmaster.cli.common import load_or_exit, locate_project_or_exit
+from grillmaster.core.briefing import Briefing
+from grillmaster.core.json_artifact import read_model
 from grillmaster.core.srt import read_srt_file
 from grillmaster.media.ffmpeg import SubprocessFfmpegRunner, ffmpeg
 from grillmaster.media.frames import extract_frames
 from grillmaster.package.render import SubtitleLayer
 from grillmaster.project.layout import ProjectLayout
 from grillmaster.project.naming import archived_dirs
+from grillmaster.stages._telop import cast
 from grillmaster.subtitles.finalize import write_ass
 from grillmaster.telop import render, scan
 from grillmaster.telop.select import TelopSubtitles
@@ -85,7 +88,11 @@ def _layout(project: str) -> ProjectLayout:
 
 def _cards(layout: ProjectLayout, module: ModuleType = scan) -> TelopCards:
     found = module.TelopScan.model_validate_json(layout.telop_scan.read_text("utf-8"))
-    return module.build_cards(found, read_srt_file(layout.ja_srt))
+    return module.build_cards(
+        found,
+        read_srt_file(layout.ja_srt),
+        cast(read_model(layout.effective_briefing(), Briefing)),
+    )
 
 
 def _kept(layout: ProjectLayout) -> list[tuple[float, str, str]]:

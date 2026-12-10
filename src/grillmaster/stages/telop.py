@@ -62,7 +62,7 @@ def _run(ctx: StageContext) -> str:
         require(layout.effective_briefing(), StageKey.PREPASS), Briefing
     )
     ctx.side_tasks.wait(SideTaskKey.TELOP_SCAN)
-    cards = build_cards(_telop.scan(ctx), transcript)
+    cards = build_cards(_telop.scan(ctx), transcript, _telop.cast(briefing))
     write_model(layout.telop_cards, cards)
     offered = cards.offered
     logger.info(

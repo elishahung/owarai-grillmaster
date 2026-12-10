@@ -6,6 +6,7 @@ import pytest
 from tests.fakes import make_blocks, make_briefing
 from tests.stages.conftest import complete_side_task
 
+from grillmaster.core.briefing import Character
 from grillmaster.core.json_artifact import read_model, write_model
 from grillmaster.core.srt import SrtBlock, write_srt_file
 from grillmaster.core.stage_key import SideTaskKey, StageKey
@@ -321,3 +322,17 @@ def test_the_scan_task_is_done_while_its_scan_exists(
 
     assert state.side_tasks.is_done(SideTaskKey.TELOP_SCAN)
     assert not telop_scan.TASK.done(ctx)
+
+
+def test_the_cast_includes_a_variant_spelling_of_a_cast_name() -> None:
+    # A proper noun rendered as a cast member's full name is how cards may
+    # write it (山﨑 for 山崎); a short form renders as itself and stays out.
+    briefing = make_briefing(names=["山崎凱斗", "山崎"]).model_copy(
+        update={
+            "characters": [
+                Character(name_jp="山崎凱斗", name_zh="山崎凱斗", role_note="staff")
+            ]
+        }
+    )
+
+    assert _telop.cast(briefing) == ["山崎凱斗", "jp0"]

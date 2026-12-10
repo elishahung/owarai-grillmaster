@@ -14,7 +14,7 @@ Drop a card when it:
 
 - only repeats what someone is saying (that line already has a subtitle), even when the wording differs a little. `echoes_speech` marks the likely lines; keep a card whose lines are all marked when it carries more than the line does (a label saying whose card it is, a point the subtitle leaves out);
 - is scene text: clothing prints, product labels, signage, posters, licence plates, set decoration, screens and monitors in the set — anything that belongs to the filmed place rather than added in editing;
-- is the show's own logo, a corner or segment title, a broadcast-date or channel bug, a credit or a promotional banner;
+- is the show's own logo, a corner or segment title, a broadcast-date or channel bug, a credit or a promotional banner. A card that states the topic, question or theme the cast is about to take on (a debate's two sides, a quiz question, a premise to test) is a question put to the cast, not a title: keep it when the dialogue does not read it out in full;
 - is a running readout: a timer, clock, counter or meter graphic and its label, whose numbers change while it is up (a card announcing a final result is not one);
 - is unreadable OCR garbage, or a fragment of a card you already kept;
 - would only repeat a name the subtitles already show;

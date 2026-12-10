@@ -43,7 +43,7 @@ from typing import TYPE_CHECKING
 from grillmaster.core.models import StrictModel
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Collection, Iterable, Sequence
 
     from grillmaster.core.srt import SrtBlock
 
@@ -132,12 +132,17 @@ class TelopCard(StrictModel):
     @property
     def box(self) -> Box:
         """The box around every line."""
-        return (
-            min(line.box[0] for line in self.lines),
-            min(line.box[1] for line in self.lines),
-            max(line.box[2] for line in self.lines),
-            max(line.box[3] for line in self.lines),
-        )
+        return _bounds([line.box for line in self.lines])
+
+
+def _bounds(boxes: Sequence[Box]) -> Box:
+    """The box around `boxes`."""
+    return (
+        min(box[0] for box in boxes),
+        min(box[1] for box in boxes),
+        max(box[2] for box in boxes),
+        max(box[3] for box in boxes),
+    )
 
 
 class TelopCards(StrictModel):
@@ -306,10 +311,9 @@ def _overlay(lines: Sequence[_Line]) -> bool:
     return False
 
 
-def _recurring(lines: Sequence[_Line]) -> list[_Recurs]:
-    """Whether each line's text is on screen for over `RECURRING_S` in all,
-    counting every distinct text that holds most of it, and if so whether
-    filmed or edited in."""
+def _shown(lines: Sequence[_Line]) -> dict[str, list[_Line]]:
+    """Each text's lines and those of every distinct text that holds most of
+    it (near-identical reads, longer texts it is a fragment of)."""
     by_text: dict[str, list[_Line]] = {}
     for line in lines:
         by_text.setdefault(line.normalized, []).append(line)
@@ -327,6 +331,12 @@ def _recurring(lines: Sequence[_Line]) -> list[_Recurs]:
                 shown[a] += by_text[b]
             if matched >= _SAME_TEXT * len(b):
                 shown[b] += by_text[a]
+    return shown
+
+
+def _recurring(lines: Sequence[_Line], shown: dict[str, list[_Line]]) -> list[_Recurs]:
+    """Whether each line's text is on screen for over `RECURRING_S` in all
+    (`_shown`), and if so whether filmed or edited in."""
 
     def recurs(text: str) -> _Recurs:
         where = shown[text]
@@ -334,8 +344,69 @@ def _recurring(lines: Sequence[_Line]) -> list[_Recurs]:
             return _Recurs.NO
         return _Recurs.OVERLAY if _overlay(where) else _Recurs.SCENE
 
-    recurrence = {text: recurs(text) for text in texts}
+    recurrence = {text: recurs(text) for text in shown}
     return [recurrence[line.normalized] for line in lines]
+
+
+# A group of recurring lines covering at least this share of the frame is a
+# title card (see `_title_card`). A smaller share let in big animated
+# captions' fragments and repeated name graphics; the thresholds tried and
+# what each let in are in
+# docs/reports/2026-12-10_telop-recurring-title-cards-and-cast-plates.md.
+_TITLE_AREA = 0.2
+
+
+def _area(group: Sequence[_Line]) -> float:
+    """The share of the frame the box around `group` covers."""
+    x0, y0, x1, y1 = _bounds([line.box for line in group])
+    return (x1 - x0) * (y1 - y0)
+
+
+def _title_card(group: Sequence[_Line], shown: dict[str, list[_Line]]) -> bool:
+    """Whether a group of edited-in recurring lines is a card all the same:
+    a big one (`_TITLE_AREA`) whose Japanese lines' texts (`_shown`) are
+    shown nowhere else in their places. A full-screen topic, question or
+    title card whose words are also the corner title (or a stand on the
+    set) is shown there once; logos, corner titles and the set's own text
+    come back to their place. A read up while the card is (its track broken
+    by a fade or a flicker) is the same showing. Recurrence stays
+    episode-wide for labelling (see `_LABELLING`)."""
+    start, end = _span(group)
+    return _area(group) >= _TITLE_AREA and not any(
+        _iou(line.box, other.box) >= _SAME_PLACE
+        and (other.end < start - CARD_TIMING_S or other.start > end + CARD_TIMING_S)
+        for line in group
+        if _JAPANESE.search(line.text)
+        for other in shown[line.normalized]
+    )
+
+
+# A cast member's name up for at most this long in all is on a plate (see
+# `_cast_plate`): up to it the cards let in were guests' plates (a role or
+# group over a name); longer let in judges' labels re-shown all episode
+# and logos naming a host (same report as `_TITLE_AREA`).
+_PLATE_S = 120.0
+
+
+def _cast_plate(
+    group: Sequence[_Line], names: Collection[str], shown: dict[str, list[_Line]]
+) -> bool:
+    """Whether a group of recurring lines is a cast member's plate: a name in
+    `names` (normalized) up for at most `_PLATE_S` in all (`_shown`) and
+    another Japanese line (a role, group or stance). A guest's plate
+    re-shown each time the guest speaks passes `RECURRING_S`. Plates by
+    layout alone (laid out like another card with other words) were
+    measured and rejected (2026-12-10): two-row corner titles and logos
+    re-shown hundreds of times have plates' layouts too."""
+    named = any(
+        line.normalized in names
+        # On screen, not summed: reads of a name overlap (a variant read, a
+        # longer line it is part of).
+        and _covered_s((other.start, other.end) for other in shown[line.normalized])
+        <= _PLATE_S
+        for line in group
+    )
+    return named and sum(1 for line in group if _JAPANESE.search(line.text)) > 1
 
 
 def _repeats_speech(line: _Line, cues: Sequence[tuple[float, float, str]]) -> bool:
@@ -722,8 +793,12 @@ def _reading_order(lines: Sequence[_Line]) -> list[_Line]:
     ]
 
 
-def build_cards(scan: TelopScan, transcript: Sequence[SrtBlock]) -> TelopCards:
-    """The episode's labelled cards (see the module doc)."""
+def build_cards(
+    scan: TelopScan, transcript: Sequence[SrtBlock], cast: Iterable[str]
+) -> TelopCards:
+    """The episode's labelled cards (see the module doc); `cast` are the
+    cast's names as cards write them (the briefing's `name_jp`)."""
+    names = {normalize(name) for name in cast}
     lines: list[_Line] = []
     for tracked in track_lines(scan):
         start, end = tracked.first / scan.fps, (tracked.last + 1) / scan.fps
@@ -736,7 +811,8 @@ def build_cards(scan: TelopScan, transcript: Sequence[SrtBlock]) -> TelopCards:
         ):
             lines.append(_Line(start, end, text, normalized, tracked.box))
     lines.sort(key=lambda line: line.start)
-    recurring = dict(zip(map(id, lines), _recurring(lines), strict=True))
+    shown = _shown(lines)
+    recurring = dict(zip(map(id, lines), _recurring(lines, shown), strict=True))
     cues = [
         (block.time_range.start, block.time_range.end, normalize(block.text))
         for block in transcript
@@ -752,10 +828,27 @@ def build_cards(scan: TelopScan, transcript: Sequence[SrtBlock]) -> TelopCards:
     overlays = [line for line in fixtures if recurring[id(line)] is _Recurs.OVERLAY]
     labels = _labelling(fresh_groups, overlays)
     bridged = _bridged(fresh_groups, labels)
+    # A title card of recurring words (`_title_card`) and a cast member's
+    # plate (`_cast_plate`) are cards all the same, less the lines already
+    # copied into a card (read twice otherwise; leaving the whole group out
+    # lost the lines no card carried, see the report at `_TITLE_AREA`). The
+    # other fixture groups are recurring cards.
+    copied_rows = _copied(bridged, labels, overlays)
+    taken = {id(line) for rows in copied_rows for line in rows}
+
+    def tagged(group: list[_Line]) -> tuple[list[_Line], list[_Line] | None]:
+        if all(recurring[id(line)] is _Recurs.OVERLAY for line in group) and (
+            _title_card(group, shown) or _cast_plate(group, names, shown)
+        ):
+            left = [line for line in group if id(line) not in taken]
+            if left:
+                return left, []
+        return group, None
+
     groups = sorted(
         [
-            *zip(bridged, _copied(bridged, labels, overlays), strict=True),
-            *((group, None) for group in _group(fixtures)),
+            *zip(bridged, copied_rows, strict=True),
+            *map(tagged, _group(fixtures)),
         ],
         key=lambda tagged: tagged[0][0].start,
     )

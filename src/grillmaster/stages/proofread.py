@@ -5,7 +5,8 @@ briefing (+ `answer.json`, `report.md`, and the dossier `aligned.tsv`,
 `history.md`; with telops on, the on-screen text once the telop scan has
 finished). With `[features] proofread_watch_clip` the agent also gets the
 `watch_clip` tool (speech from ElevenLabs Scribe v3 unless `[watch_clip]
-speech = false`; captions and scene from Meta's Muse, `[watch_clip]`), its
+speech = false`; the scene from Meta's Muse, `[watch_clip]`; the captions from
+the telop scan's cards with telops on, else from Muse too), its
 spans kept under `watch_clip/`; the cost of the requests this run made (each
 span's records, cached ones cost nothing) is added to the project's
 `watch_clip_cost_usd`, even when the proofread fails, since it is paid.
@@ -30,7 +31,7 @@ from grillmaster.asr.errors import AsrError
 from grillmaster.config.errors import ConfigError
 from grillmaster.core.model_spec import Role
 from grillmaster.core.stage_key import StageKey
-from grillmaster.core.tool_session import ToolSession, WatchClipTool
+from grillmaster.core.tool_session import TelopSpan, ToolSession, WatchClipTool
 from grillmaster.glossary.fixed import (
     FIXED_GLOSSARY_GUIDE_PATH,
     FIXED_GLOSSARY_PATH,
@@ -47,13 +48,16 @@ from grillmaster.stages._common import (
     split_source,
 )
 from grillmaster.stages.base import StageDef, require
+from grillmaster.telop.reference import render_reference
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from grillmaster.config.model import AppConfig
     from grillmaster.config.secrets import Secrets
     from grillmaster.stages.base import StageContext
+    from grillmaster.telop.scan import TelopCard
 
 
 # The longest span one `watch_clip` call takes: a preview runs ~50 KB/s, so
@@ -71,11 +75,14 @@ def _preflight(config: AppConfig, secrets: Secrets) -> None:
         secrets.require_watch_clip_keys(speech=config.watch_clip.speech)
 
 
-def watch_clip_tool(ctx: StageContext) -> WatchClipTool | None:
+def watch_clip_tool(
+    ctx: StageContext, telops: Sequence[TelopCard] | None
+) -> WatchClipTool | None:
     """`watch_clip` over `video.mp4` into `.work/13_proofread/watch_clip/`
-    when enabled. The tool server reads the keys from `.env` alone, so a key
-    only in the environment (which passes the preflight) fails here, before
-    the proofread starts."""
+    when enabled, its captions from `telops` (the cards the proofread's
+    on-screen text table lists) when the project has them. The tool server
+    reads the keys from `.env` alone, so a key only in the environment (which
+    passes the preflight) fails here, before the proofread starts."""
     if not ctx.config.features.proofread_watch_clip:
         return None
     settings = ctx.config.watch_clip
@@ -96,6 +103,14 @@ def watch_clip_tool(ctx: StageContext) -> WatchClipTool | None:
         env_file=ctx.env_file,
         timeout_s=WATCH_CLIP_TIMEOUT_S,
         max_span_s=WATCH_CLIP_MAX_SPAN_S,
+        telops=(
+            None
+            if telops is None
+            else tuple(
+                TelopSpan(start=card.start, end=card.end, text=card.text)
+                for card in telops
+            )
+        ),
     )
 
 
@@ -116,6 +131,7 @@ def _run(ctx: StageContext) -> str:
         return "skipped: finalize already ran"
     layout = ctx.layout
     _, chunks = split_source(ctx)
+    telops = _telop.offered_cards(ctx)
     frames_dirs = (
         layout.prepass_frames_dir,
         *(layout.chunk_frames_dir(*chunk.index_range) for chunk in chunks),
@@ -146,13 +162,13 @@ def _run(ctx: StageContext) -> str:
         program_instruction=program_rules(
             ctx.config, ctx.state.source
         ).instruction_text(StageKey.PROOFREAD),
-        telop_reference=_telop.reference(ctx),
+        telop_reference=None if telops is None else render_reference(telops),
     )
     tools = ToolSession(
         project_root=layout.root,
         frames=frames_tool(ctx, layout.proofread_frames_dir),
         check_srt=None,
-        watch_clip=watch_clip_tool(ctx),
+        watch_clip=watch_clip_tool(ctx, telops),
     )
     clips_dir = layout.proofread_watch_clip_dir
     seen = billed_records(clips_dir)

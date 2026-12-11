@@ -98,12 +98,11 @@ def tools_section(
             "（區塊數、編號、時間碼、非空），回傳 VALID 或錯誤清單。"
         )
     if tools.watch_clip is not None:
+        heard = "發話、" if tools.watch_clip.speech else ""
         lines.append(
-            "- `watch_clip(start, end)`：另外聽寫並看這段影片，"
-            "回傳日文的發話、畫面字幕與場景描述。"
-            if tools.watch_clip.speech
-            else "- `watch_clip(start, end)`：另外看這段影片，"
-            "回傳日文的畫面字幕與場景描述。"
+            "- `watch_clip(start, end, question)`：另外"
+            f"{'聽寫並' if heard else ''}看這段影片，回傳日文的{heard}"
+            "畫面字幕與場景描述；帶 `question` 時另回答這個關於畫面的問題。"
         )
     if not lines:
         return ""

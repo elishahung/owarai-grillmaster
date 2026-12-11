@@ -79,7 +79,10 @@ def test_the_watch_clip_line_leaves_the_limits_to_the_tool(tmp_path: Path):
     session = ToolSession(
         project_root=tmp_path, frames=None, check_srt=None, watch_clip=watch_clip
     )
-    assert tools_section(session).endswith("回傳日文的發話、畫面字幕與場景描述。")
+    assert tools_section(session).endswith(
+        "- `watch_clip(start, end, question)`：另外聽寫並看這段影片，回傳日文的"
+        "發話、畫面字幕與場景描述；帶 `question` 時另回答這個關於畫面的問題。"
+    )
 
 
 def test_view_file_section_lists_the_paths_by_kind(tmp_path: Path):
@@ -126,4 +129,7 @@ def test_the_watch_clip_line_without_speech_promises_no_hearing(tmp_path: Path):
     session = ToolSession(
         project_root=tmp_path, frames=None, check_srt=None, watch_clip=watch_clip
     )
-    assert tools_section(session).endswith("回傳日文的畫面字幕與場景描述。")
+    assert tools_section(session).endswith(
+        "- `watch_clip(start, end, question)`：另外看這段影片，回傳日文的"
+        "畫面字幕與場景描述；帶 `question` 時另回答這個關於畫面的問題。"
+    )

@@ -35,6 +35,7 @@ from grillmaster.project.layout import session_dir
 from grillmaster.project.store import load_state
 from grillmaster.stages import finalize, proofread
 from grillmaster.stages.base import MissingArtifactError, RunOptions
+from grillmaster.telop.scan import TelopScan, TextRead
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -182,9 +183,42 @@ def test_the_feature_adds_the_watch_clip_tool(
     assert tools.watch_clip.timeout_s == proofread.WATCH_CLIP_TIMEOUT_S
     # MAI wrote ja.srt; Scribe hears the spans, and may hear worse.
     assert tools.watch_clip.speech
+    # Without telops Muse reads the captions.
+    assert tools.watch_clip.telops is None
     prompt = agents.task(TASK_NAME).prompt
-    assert "`watch_clip(start, end)`" in prompt
+    assert "`watch_clip(start, end, question)`" in prompt
     assert "about as accurate as `ja`,\n    possibly less" in prompt
+    assert "テロップ（OCR）" not in prompt
+
+
+@pytest.mark.parametrize(
+    "config_data",
+    [{"features": {"proofread_watch_clip": True, "telop": True}}],
+    indirect=True,
+)
+def test_with_telops_watch_clip_takes_its_captions_from_the_cards(
+    make_context: MakeContext,
+    project: ProjectLayout,
+    agents: FakeAgentRunner,
+    tmp_path: Path,
+):
+    project.video.write_bytes(b"mp4")
+    (tmp_path / ".env").write_text(WATCH_CLIP_ENV, encoding="utf-8")
+    reads = [TextRead(box=(0.05, 0.85, 0.6, 0.95), text="何も知らない", score=0.99)]
+    write_model(project.telop_scan, TelopScan(fps=2.0, frames=[reads] * 4))
+    agents.script[TASK_NAME] = FIX
+
+    proofread.STAGE.run(make_context(StageKey.PROOFREAD))
+
+    task = agents.task(TASK_NAME)
+    assert task.tools is not None
+    assert task.tools.watch_clip is not None
+    telops = task.tools.watch_clip.telops
+    assert telops is not None
+    assert [card.text for card in telops] == ["何も知らない"]
+    # The tool's cards are the ones the on-screen text table lists.
+    assert f"{telops[0].start:.1f}-{telops[0].end:.1f}\t何も知らない" in task.prompt
+    assert "テロップ（OCR）" in task.prompt
 
 
 @pytest.mark.parametrize(
@@ -209,7 +243,7 @@ def test_a_watch_clip_without_speech_leaves_the_hearing_out(
     assert tools.watch_clip is not None
     assert not tools.watch_clip.speech
     prompt = agents.task(TASK_NAME).prompt
-    assert "`watch_clip(start, end)`" in prompt
+    assert "`watch_clip(start, end, question)`" in prompt
     assert "発話" not in prompt
 
 

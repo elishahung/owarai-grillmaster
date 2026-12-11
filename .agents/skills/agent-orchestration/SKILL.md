@@ -277,7 +277,7 @@ tools with a sub-config in `ToolSession` exist; a bad manifest exits 2.
 returned as MCP image content (with `pending_frames`: text only, paths appended
 to that file). `check_srt(path)`: skeleton check of an
 absolute path against `reference_srt` → `VALID` / `INVALID` + problems.
-`watch_clip(start, end)` (`watch_clip.py`, async: parallel calls overlap, ≤8
+`watch_clip(start, end, question="")` (`watch_clip.py`, async: parallel calls overlap, ≤8
 Muse requests at once; `server.py` marks it `readOnlyHint`, without which
 Claude's CLI runs a turn's MCP calls one by one): cuts ≤ `max_span_s` anywhere in `video` into
 `<clips_dir>/<start>-<end>/` as `audio.flac` (`media.audio.slice_audio`, FLAC by suffix) and
@@ -290,11 +290,17 @@ bounded by the manifest's `timeout_s`:
   recognizer), priced by audio length. `speech: false` (config) leaves the
   section, the tool description's mention and the prompt's rules out. Names
   and homophones often get the wrong kanji, and 話者 numbers are per span.
-- テロップ / 場面: Meta's Muse (`meta.py`, `openai` SDK on use, Responses
-  API, the clip inline as a base64 `input_video`, `[watch_clip]
-  model`/`effort`) through `watch_clip.md`, cached as `watch.json`; its
-  captions and their times are reliable. A request billed without an
-  answer leaves a `failed-<n>.json` so its spend still counts.
+- テロップ（OCR）: with the manifest's `telops` (set when telops apply), the
+  cards overlapping the span, no request; without them Muse also reads the
+  captions (`watch_captions.md`; it misreads, see
+  `docs/reports/2026-12-12_watch-clip-gpt-63-astra.md`).
+- 場面: Meta's Muse (`meta.py`, `openai` SDK on use, Responses API, the clip
+  inline as a base64 `input_video`, `[watch_clip] model`/`effort`) through
+  `watch_clip.md`, cached as `watch.json`.
+- 回答, with `question`: its own Muse request (`watch_question.md`) outside
+  the span lock, asked anew each call, kept as `question-<n>.json`.
+A Muse request billed without an answer leaves a `failed-<n>.json` so its
+spend still counts.
 Each section stands alone: a failed request leaves its section naming the
 failure, the other still answers, and only the failed one is asked again.
 The tool shifts every time to video seconds. Keys come from the manifest's

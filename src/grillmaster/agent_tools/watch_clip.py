@@ -3,27 +3,34 @@
 A text-only agent (the proofread on claude or codex) cannot watch the show,
 so an ASR-suspect line it would fix stays unresolved. This tool cuts the
 span from `video.mp4` as a small preview clip (picture and sound) and as
-FLAC audio, then asks two services, each once, no agent session:
+FLAC audio, then reports it in sections, no agent session:
 
 - 発話 from ElevenLabs Scribe v3 (`asr.scribe.ScribeClipHearing`), a
   different recognizer from `ja.srt`'s MAI-Transcribe-2: diarized phrases.
   It keeps the speech and its times; names and homophones may carry the
   wrong kanji. With the manifest's `speech` off the section is left out.
-- テロップ and 場面 from Meta's Muse (`meta.MetaVideoModel`, `watch_clip.md`):
-  every caption and name card verbatim, and a short scene description. Its
-  captions and their times are reliable; its own speech was not (it
-  dropped most lines and copied captions), and gemini, tried in its place,
-  heard well but timed its captions tens of seconds off.
+- テロップ（OCR）: with the manifest's `telops` (the project's OCR'd cards),
+  the cards on screen during the span, no request. Without them Muse reads
+  the captions (`watch_captions.md` within `watch_clip.md`); it misreads
+  names and key words and now and then reports a card that is not there
+  (docs/reports/2026-12-12_watch-clip-gpt-63-astra.md), so it is not asked
+  when OCR has them.
+- 場面 from Meta's Muse (`meta.MetaVideoModel`, `watch_clip.md`). Muse's own
+  speech was poor (it dropped most lines and copied captions), and gemini,
+  tried in its place, heard well but timed its captions tens of seconds off.
+- 回答, with the agent's `question`: Muse's answer to it, a request of its
+  own (`watch_question.md`).
 
-Both answers count from the clip's start; the tool shifts their times to the
-video's so the agent can match `ja.srt`. A span's clip, audio and records
-(`watch_record`: `speech.json`, `watch.json`, plus any Muse request billed
-without an answer) live in `<clips_dir>/<start>-<end>/`; an existing record
-is reused without a new request, and the proofread stage adds the cost of
-each record new since its start to the project's spend
+Muse counts from the clip's start; the tool shifts its times to the video's
+so the agent can match `ja.srt`. A span's clip, audio and records
+(`watch_record`: `speech.json`, `watch.json`, `question-<n>.json`, plus any
+Muse request billed without an answer) live in `<clips_dir>/<start>-<end>/`;
+an existing speech or watch record is reused without a new request (a
+question is asked anew), and the proofread stage adds the cost of each
+record new since its start to the project's spend
 (`watch_record.cost_since`). Each section stands on its own: a failed
-request leaves its section naming the failure, the other section still
-answers, and only the failed one is asked again next time. The handler is
+request leaves its section naming the failure, the others still answer,
+and only the failed one is asked again next time. The handler is
 async and runs the requests on a worker thread, so parallel calls overlap
 (Claude's CLI sends them together only because the server marks the tool
 read-only), at most `MAX_CONCURRENT_REQUESTS` Muse requests at once.
@@ -52,14 +59,16 @@ from grillmaster.agent_tools.watch_record import (
     RECORD_FILE,
     SPEECH_FILE,
     FailedWatch,
+    QuestionRecord,
     SpeechRecord,
     WatchRecord,
     failed_path,
+    question_path,
 )
 from grillmaster.asr import scribe
 from grillmaster.asr.errors import AsrError
 from grillmaster.core.json_artifact import read_model, write_model
-from grillmaster.core.prompts import load_prompt
+from grillmaster.core.prompts import join_sections, load_prompt, render_template
 from grillmaster.core.timecode import TimeRange
 from grillmaster.core.tool_session import WATCH_AUDIO_FILE, WATCH_CLIP_FILE
 from grillmaster.media.audio import slice_audio
@@ -67,13 +76,15 @@ from grillmaster.media.errors import MediaError
 from grillmaster.media.video import slice_preview
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from grillmaster.agent_tools.meta import Usage
     from grillmaster.asr.model import ClipHearing
-    from grillmaster.core.tool_session import WatchClipTool
+    from grillmaster.core.tool_session import TelopSpan, WatchClipTool
     from grillmaster.media.ffmpeg import FfmpegRunner
 
+PROMPTS = "grillmaster.agent_tools"
 # Muse requests one tool server sends at once (the contributor key allows 150
 # RPM); the speech requests are seconds long and run unthrottled.
 MAX_CONCURRENT_REQUESTS = 8
@@ -126,6 +137,17 @@ def render_speech(record: SpeechRecord) -> str:
     return "## 発話\n\n" + ("\n".join(lines) or "（発話なし）")
 
 
+def render_telops(telops: Sequence[TelopSpan], span: TimeRange) -> str:
+    """The `## テロップ（OCR）` section: `[start-end] text` per card on
+    screen during `span`."""
+    lines = [
+        f"[{card.start:.1f}-{card.end:.1f}] {card.text}"
+        for card in telops
+        if span.overlaps(TimeRange(card.start, card.end))
+    ]
+    return "## テロップ（OCR）\n\n" + ("\n".join(lines) or "（なし）")
+
+
 class ClipWatcher:
     """Serves `watch_clip` for one session; probes the video duration once."""
 
@@ -142,9 +164,22 @@ class ClipWatcher:
         self._speech = speech
         self._requests = threading.Semaphore(MAX_CONCURRENT_REQUESTS)
         # One lock per span: a repeated span waits for the first records
-        # instead of cutting and requesting into the same directory.
-        self._span_locks: dict[str, threading.Lock] = {}
+        # instead of cutting and requesting into the same directory. A
+        # question's request runs outside it (it is never cached), taking it
+        # again only to number its record.
+        self._span_locks: dict[str, threading.RLock] = {}
         self._locks_guard = threading.Lock()
+        # Muse reads the captions only when no OCR'd cards supply them.
+        muse_captions = config.telops is None
+        self._watch_prompt = render_template(
+            PROMPTS,
+            "watch_clip.md",
+            headings="exactly these two headings" if muse_captions else "this heading",
+            captions=load_prompt(PROMPTS, "watch_captions.md") + "\n\n"
+            if muse_captions
+            else "",
+        )
+        self._watch_heading = "テロップ" if muse_captions else "場面"
 
     def describe(self) -> str:
         """Tool description with this session's span limit."""
@@ -155,44 +190,61 @@ class ClipWatcher:
             if self._speech is not None
             else ""
         )
+        captions = (
+            "テロップ（OCR） (the OCR'd text cards on screen during the span, "
+            "as in the on-screen text table)"
+            if self._config.telops is not None
+            else "テロップ (every on-screen caption, name card and label, "
+            "verbatim, read by a video model, with its time)"
+        )
         return (
             "Hear and watch the show between `start` and `end` (seconds) "
-            f"independently of ja.srt, in Japanese: {speech}"
-            "テロップ (every on-screen caption, name card and label, verbatim, "
-            "read by a video model, with its time) and 場面 (a short scene "
-            "description). It takes tens of seconds. The span must lie inside "
-            f"the video and last at most {self._config.max_span_s:g}s."
+            f"independently of ja.srt, in Japanese: {speech}{captions}, 場面 "
+            "(what happens on screen, from a video model) and, with "
+            "`question`, 回答 (its answer to that one short question about "
+            "the picture: who does what, a reaction, a gesture). It takes tens "
+            "of seconds. The span must lie inside the video and last at most "
+            f"{self._config.max_span_s:g}s."
         )
 
-    async def call(self, start: float, end: float) -> str:
-        return await anyio.to_thread.run_sync(self.watch, start, end)
+    async def call(self, start: float, end: float, question: str = "") -> str:
+        return await anyio.to_thread.run_sync(self.watch, start, end, question)
 
-    def watch(self, start: float, end: float) -> str:
+    def watch(self, start: float, end: float, question: str = "") -> str:
         span = self._validate(start, end)
+        question = question.strip()
         name = span_name(span)
+        clip_dir = self._config.clips_dir / name
         with self._locks_guard:
-            lock = self._span_locks.setdefault(name, threading.Lock())
+            lock = self._span_locks.setdefault(name, threading.RLock())
         with lock:
-            clip_dir = self._config.clips_dir / name
-            speech = ""
+            speech = None
             if self._speech is not None:
                 try:
                     record = self._speech_record(self._speech, span, clip_dir)
-                    speech = render_speech(record) + "\n\n"
+                    speech = render_speech(record)
                 except (MediaError, AsrError) as error:
                     speech = (
-                        "## 発話\n\n"
-                        f"（取得できず: hearing the clip failed: {error}）\n\n"
+                        f"## 発話\n\n（取得できず: hearing the clip failed: {error}）"
                     )
+            telops = self._config.telops
+            captions = None if telops is None else render_telops(telops, span)
             try:
-                picture = self._watch_record(span, clip_dir).text
+                picture = self._watch_record(span, clip_dir, lock).text
             except (MediaError, MetaError) as error:
                 picture = (
-                    f"## テロップ\n\n（取得できず: watching the clip failed: {error}）"
+                    f"## {self._watch_heading}\n\n"
+                    f"（取得できず: watching the clip failed: {error}）"
                 )
+        answer = None
+        if question:
+            try:
+                answer = self._question_record(span, clip_dir, lock, question).text
+            except (MediaError, MetaError) as error:
+                answer = f"## 回答\n\n（取得できず: asking the clip failed: {error}）"
         return (
-            f"Clip {span.start:.3f}s-{span.end:.3f}s (times are video seconds; "
-            f"テロップ within about 2 s):\n{speech}{picture}"
+            f"Clip {span.start:.3f}s-{span.end:.3f}s (times are video seconds):\n"
+            + join_sections(speech, captions, picture, answer)
         )
 
     def _speech_record(
@@ -220,19 +272,57 @@ class ClipWatcher:
         write_model(path, record)
         return record
 
-    def _watch_record(self, span: TimeRange, clip_dir: Path) -> WatchRecord:
-        """The kept record, else Muse's answer; raises `MediaError` or
+    def _watch_record(
+        self, span: TimeRange, clip_dir: Path, lock: threading.RLock
+    ) -> WatchRecord:
+        """The kept record, else Muse's watch; raises `MediaError` or
         `MetaError` (a billed one leaves a `FailedWatch`)."""
         path = clip_dir / RECORD_FILE
         if path.is_file():
             return read_model(path, WatchRecord)
+        text, usage = self._ask(self._watch_prompt, span, clip_dir, lock)
+        record = WatchRecord(
+            model=self._config.model,
+            effort=self._config.effort,
+            usage=usage,
+            cost_usd=self._cost(usage),
+            text=text,
+        )
+        write_model(path, record)
+        return record
+
+    def _question_record(
+        self, span: TimeRange, clip_dir: Path, lock: threading.RLock, question: str
+    ) -> QuestionRecord:
+        """Muse's answer to `question`, asked anew and kept under the next
+        `question-<n>.json`; raises like `_watch_record`."""
+        prompt = render_template(PROMPTS, "watch_question.md", question=question)
+        text, usage = self._ask(prompt, span, clip_dir, lock)
+        record = QuestionRecord(
+            model=self._config.model,
+            effort=self._config.effort,
+            usage=usage,
+            cost_usd=self._cost(usage),
+            question=question,
+            text=text,
+        )
+        with lock:
+            write_model(question_path(clip_dir), record)
+        return record
+
+    def _ask(
+        self, prompt: str, span: TimeRange, clip_dir: Path, lock: threading.RLock
+    ) -> tuple[str, Usage]:
+        """Muse's answer about the span's clip, its times shifted to the
+        video's; the clip is cut under `lock`, the request runs outside any
+        lock the caller does not hold. A billed failure leaves a
+        `FailedWatch` and raises `MetaError`."""
         clip = clip_dir / WATCH_CLIP_FILE
-        slice_preview(self._runner, self._config.video, clip, span)
+        with lock:
+            slice_preview(self._runner, self._config.video, clip, span)
         try:
             with self._requests:
-                answer = self._model.ask(
-                    load_prompt(__package__, "watch_clip.md"), clip
-                )
+                answer = self._model.ask(prompt, clip)
         except MetaError as error:
             if error.usage is not None:
                 failed = FailedWatch(
@@ -242,17 +332,10 @@ class ClipWatcher:
                     cost_usd=self._cost(error.usage),
                     error=str(error),
                 )
-                write_model(failed_path(clip_dir), failed)
+                with lock:
+                    write_model(failed_path(clip_dir), failed)
             raise
-        record = WatchRecord(
-            model=self._config.model,
-            effort=self._config.effort,
-            usage=answer.usage,
-            cost_usd=self._cost(answer.usage),
-            text=shift_times(answer.text, span.start),
-        )
-        write_model(path, record)
-        return record
+        return shift_times(answer.text, span.start), answer.usage
 
     def _cost(self, usage: Usage) -> float:
         return usage.cost_usd(PRICES[self._config.model])

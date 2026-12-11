@@ -32,6 +32,7 @@ from grillmaster.telop.scan import SAMPLE_FPS, TelopCards, TelopScan, build_card
 
 if TYPE_CHECKING:
     from grillmaster.stages.base import StageContext
+    from grillmaster.telop.scan import TelopCard
 
 PROGRESS_SCOPE = "telop"
 
@@ -72,9 +73,16 @@ def scan(ctx: StageContext) -> TelopScan:
 
 def reference(ctx: StageContext) -> str | None:
     """The on-screen text table for a pass over the dialogue subtitles, once
-    the scan side task has finished; `None` when the project has no telops.
-    A project with telops and no scan fails here: going on without the table
-    would complete the pass on a different input."""
+    the scan side task has finished; `None` when the project has no telops."""
+    cards = offered_cards(ctx)
+    return None if cards is None else render_reference(cards)
+
+
+def offered_cards(ctx: StageContext) -> list[TelopCard] | None:
+    """The cards a pass over the dialogue subtitles sees (`TelopCards.offered`)
+    once the scan side task has finished; `None` when the project has no
+    telops. A project with telops and no scan fails here: going on without
+    the cards would complete the pass on a different input."""
     if not applies(ctx):
         return None
     cards = kept_cards(ctx)
@@ -88,7 +96,7 @@ def reference(ctx: StageContext) -> str | None:
             f"No telop scan at {ctx.layout.telop_scan}: "
             f"the {SideTaskKey.TELOP_SCAN} side task {why}"
         )
-    return render_reference(cards.offered)
+    return cards.offered
 
 
 def kept_cards(ctx: StageContext) -> TelopCards | None:

@@ -19,10 +19,16 @@ from grillmaster.agent_tools.meta import (
 )
 from grillmaster.agent_tools.server import build_server
 from grillmaster.agent_tools.watch_clip import ClipWatcher, shift_times
-from grillmaster.agent_tools.watch_record import cost_since
+from grillmaster.agent_tools.watch_record import QuestionRecord, cost_since
 from grillmaster.asr.mai import MaiError
 from grillmaster.asr.model import Hearing, Phrase, TranscriptionCost
-from grillmaster.core.tool_session import MuseModel, ToolSession, WatchClipTool
+from grillmaster.core.json_artifact import read_model
+from grillmaster.core.tool_session import (
+    MuseModel,
+    TelopSpan,
+    ToolSession,
+    WatchClipTool,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -48,7 +54,7 @@ TRANSCRIPT = Hearing(
     cost=TranscriptionCost.priced(30.5, 0.20),
 )
 SPEECH = "## 発話\n\n[11.5] 話者0: 64歳でした。\n[13.2] 話者1: えー。"
-HEADER = "Clip 10.000s-40.500s (times are video seconds; テロップ within about 2 s):\n"
+HEADER = "Clip 10.000s-40.500s (times are video seconds):\n"
 
 
 class FakeModel:
@@ -57,11 +63,12 @@ class FakeModel:
     def __init__(self, reply: Answer | Exception | Callable[[], Answer]) -> None:
         self.reply = reply
         self.clips: list[Path] = []
+        self.instructions: list[str] = []
 
     def ask(self, instructions: str, video: Path) -> Answer:
-        assert "## テロップ" in instructions
         assert "## 発話" not in instructions
         self.clips.append(video)
+        self.instructions.append(instructions)
         if isinstance(self.reply, Exception):
             raise self.reply
         if callable(self.reply):
@@ -110,6 +117,9 @@ def test_a_span_is_heard_watched_priced_and_kept(
     assert text == f"{HEADER}{SPEECH}\n\n{SHIFTED}"
     clip_dir = config.clips_dir / SPAN_DIR
     assert model.clips == [clip_dir / "clip.mp4"]
+    # Without OCR'd cards Muse reads the captions too.
+    assert "## テロップ" in model.instructions[0]
+    assert "## 回答" not in model.instructions[0]
     assert speech.calls == [clip_dir / "audio.flac"]
     assert (clip_dir / "clip.mp4").is_file()
     assert (clip_dir / "audio.flac").is_file()
@@ -121,6 +131,146 @@ def test_a_span_is_heard_watched_priced_and_kept(
     assert len(model.clips) == 1
     assert len(speech.calls) == 1
     assert len(fake_ffmpeg.calls) == calls
+
+
+TELOPS = (
+    TelopSpan(start=2.0, end=10.0, text="ends as the span starts"),
+    TelopSpan(start=8.0, end=12.5, text="石塚英彦 / ホンジャマカ"),
+    TelopSpan(start=30.0, end=31.0, text="まいう〜"),
+    TelopSpan(start=40.5, end=45.0, text="starts as the span ends"),
+)
+OCR = "## テロップ（OCR）\n\n[8.0-12.5] 石塚英彦 / ホンジャマカ\n[30.0-31.0] まいう〜"
+SCENE = "## 場面\n楽屋。"
+REPLY = "## 回答\n[3.0] 水をかけた。"
+# A placeholder reply, replaced before the first request.
+SCENE_ERROR = MetaError("no reply set")
+
+
+def test_with_ocr_cards_the_captions_are_the_cards_and_muse_sees_the_scene(
+    config: WatchClipTool, fake_ffmpeg: FakeFfmpeg
+):
+    model = FakeModel(Answer(SCENE, USAGE))
+    watcher = ClipWatcher(
+        config.model_copy(update={"telops": TELOPS}), fake_ffmpeg, model, FakeSpeech()
+    )
+
+    assert watcher.watch(10.0, 40.5) == f"{HEADER}{SPEECH}\n\n{OCR}\n\n{SCENE}"
+    assert "## 場面" in model.instructions[0]
+    assert "テロップ" not in model.instructions[0]
+    assert "テロップ（OCR）" in watcher.describe()
+
+
+def test_a_span_without_cards_says_so(config: WatchClipTool, fake_ffmpeg: FakeFfmpeg):
+    watcher = ClipWatcher(
+        config.model_copy(update={"telops": ()}),
+        fake_ffmpeg,
+        FakeModel(Answer(SCENE, USAGE)),
+        None,
+    )
+
+    assert watcher.watch(10.0, 40.5) == (
+        f"{HEADER}## テロップ（OCR）\n\n（なし）\n\n{SCENE}"
+    )
+
+
+def test_a_failed_scene_keeps_the_ocr_cards(
+    config: WatchClipTool, fake_ffmpeg: FakeFfmpeg
+):
+    watcher = ClipWatcher(
+        config.model_copy(update={"telops": TELOPS}),
+        fake_ffmpeg,
+        FakeModel(MetaError("RateLimitError: slow down")),
+        None,
+    )
+
+    assert watcher.watch(10.0, 40.5).startswith(
+        f"{HEADER}{OCR}\n\n## 場面\n\n（取得できず: "
+    )
+
+
+def _scene_or_reply(model: FakeModel) -> Callable[[], Answer]:
+    """Answers a question with `REPLY`, a watch with `SCENE`."""
+
+    def reply() -> Answer:
+        asked = "## 回答" in model.instructions[-1]
+        return Answer(REPLY if asked else SCENE, USAGE)
+
+    return reply
+
+
+def test_a_question_is_its_own_request_asked_anew(
+    config: WatchClipTool, fake_ffmpeg: FakeFfmpeg
+):
+    model = FakeModel(SCENE_ERROR)
+    model.reply = _scene_or_reply(model)
+    watcher = ClipWatcher(
+        config.model_copy(update={"telops": TELOPS}), fake_ffmpeg, model, None
+    )
+
+    for _ in range(2):
+        text = watcher.watch(10.0, 40.5, "  誰が水をかけた？ ")
+        assert text.endswith(f"{SCENE}\n\n## 回答\n[13.0] 水をかけた。")
+    # The scene is watched once and kept; the question is asked each time.
+    assert ["## 回答" in prompt for prompt in model.instructions] == [
+        False,
+        True,
+        True,
+    ]
+    question = model.instructions[1]
+    assert "誰が水をかけた？\n" in question
+    assert question.endswith("（映像からは判断できず）`.")
+    clip_dir = config.clips_dir / SPAN_DIR
+    record = read_model(clip_dir / "question-2.json", QuestionRecord)
+    assert record.question == "誰が水をかけた？"
+    assert cost_since(config.clips_dir, frozenset()) == (
+        3,
+        pytest.approx(3 * USAGE.cost_usd(PRICES[config.model])),
+    )
+
+
+def test_questions_on_one_span_are_asked_together(
+    config: WatchClipTool, fake_ffmpeg: FakeFfmpeg
+):
+    asking = threading.Barrier(2, timeout=5)
+
+    def reply() -> Answer:
+        if "## 回答" in model.instructions[-1]:
+            asking.wait()  # both questions are in flight at once
+        return Answer(REPLY, USAGE)
+
+    model = FakeModel(reply)
+    watcher = ClipWatcher(config, fake_ffmpeg, model, None)
+    watcher.watch(10.0, 40.5)
+    with ThreadPoolExecutor(2) as pool:
+        calls = [pool.submit(watcher.watch, 10.0, 40.5, q) for q in ("誰？", "何？")]
+        assert all("## 回答" in call.result(5) for call in calls)
+    clip_dir = config.clips_dir / SPAN_DIR
+    assert sorted(path.name for path in clip_dir.glob("question-*.json")) == [
+        "question-1.json",
+        "question-2.json",
+    ]
+
+
+def test_a_failed_question_keeps_the_scene(
+    config: WatchClipTool, fake_ffmpeg: FakeFfmpeg
+):
+    model = FakeModel(SCENE_ERROR)
+
+    def reply() -> Answer:
+        if "## 回答" in model.instructions[-1]:
+            raise MetaError("ended incomplete", usage=USAGE)
+        return Answer(SCENE, USAGE)
+
+    model.reply = reply
+    watcher = ClipWatcher(
+        config.model_copy(update={"telops": TELOPS}), fake_ffmpeg, model, None
+    )
+
+    assert watcher.watch(10.0, 40.5, "誰？").endswith(
+        f"{SCENE}\n\n## 回答\n\n（取得できず: asking the clip failed: ended incomplete）"
+    )
+    # Both requests were billed: the scene and the failed question.
+    assert cost_since(config.clips_dir, frozenset())[0] == 2
 
 
 def test_speech_is_priced_by_audio_length():
@@ -260,6 +410,30 @@ def test_the_server_serves_watch_clip(
     names, texts = anyio.run(call)
     assert names == {"get_frames", "check_srt", "watch_clip"}
     assert texts == [f"{HEADER}{SPEECH}\n\n{SHIFTED}"]
+
+
+def test_the_server_passes_the_question_on(
+    session: ToolSession, config: WatchClipTool, fake_ffmpeg: FakeFfmpeg
+):
+    model = FakeModel(Answer(ANSWER, USAGE))
+    server = build_server(
+        session.model_copy(update={"watch_clip": config}),
+        fake_ffmpeg,
+        model,
+        FakeSpeech(),
+    )
+
+    async def call() -> dict[str, object]:
+        tools = {tool.name: tool for tool in await server.list_tools()}
+        await server.call_tool(
+            "watch_clip", {"start": 10.0, "end": 40.5, "question": "誰？"}
+        )
+        return tools["watch_clip"].inputSchema
+
+    schema = anyio.run(call)
+    assert schema["required"] == ["start", "end"]
+    assert "question" in schema["properties"]  # pyright: ignore[reportOperatorIssue]
+    assert "誰？" in model.instructions[1]
 
 
 def test_only_watch_clip_is_marked_read_only_so_its_calls_overlap(

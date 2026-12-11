@@ -89,15 +89,27 @@ class SrtCheckTool(FrozenModel):
     reference_srt: Path
 
 
+class TelopSpan(FrozenModel):
+    """One OCR'd on-screen text card, on screen from `start` to `end` (video
+    seconds); its lines top to bottom, joined with ` / `."""
+
+    start: float
+    end: float
+    text: str
+
+
 class WatchClipTool(FrozenModel):
     """`watch_clip`: a span of `video` heard by ElevenLabs Scribe v3 when
     `speech` (a different recognizer from `ja.srt`'s; off for no 発話) and
-    watched by Meta's `model` at `effort` (captions and scene).
+    watched by Meta's `model` at `effort`.
 
-    The tool server calls both APIs itself (no agent session), with the keys
-    read from `env_file`, each request bounded by `timeout_s`; a span's clip,
-    audio and records go to `<clips_dir>/<start>-<end>/`, and existing records
-    are returned again without a new request."""
+    With `telops` (the project's OCR'd cards) a span's captions are those
+    cards, and Muse describes only the scene; without them Muse reads the
+    captions too. The tool server calls the APIs itself (no agent session),
+    with the keys read from `env_file`, each request bounded by `timeout_s`; a
+    span's clip, audio and records go to `<clips_dir>/<start>-<end>/`, and
+    existing records are returned again without a new request (an answer to
+    a question is always asked anew)."""
 
     video: Path
     clips_dir: Path
@@ -110,6 +122,8 @@ class WatchClipTool(FrozenModel):
     timeout_s: float
     # The longest span one call takes, anywhere in the video.
     max_span_s: float
+    # The project's OCR'd cards; `None` when it has none (Muse reads them).
+    telops: tuple[TelopSpan, ...] | None = None
 
     @model_validator(mode="after")
     def _check_limits(self) -> WatchClipTool:

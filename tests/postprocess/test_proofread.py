@@ -430,10 +430,23 @@ def test_the_watch_clip_tool_brings_its_guidance(
         timeout_s=60.0,
         max_span_s=300.0,
     )
-    assert "`watch_clip(start, end)`" not in build(tools)
-    assert "`watch_clip(start, end)`" in build(
-        tools.model_copy(update={"watch_clip": watch_clip})
+    assert "`watch_clip(start, end, question)`" not in build(tools)
+    muse = build(tools.model_copy(update={"watch_clip": watch_clip}))
+    assert "`watch_clip(start, end, question)`" in muse
+    # Each rule is its own item nested under the trust bullet.
+    assert "  - テロップ is read off the picture" in muse
+    assert "reports a card that is not\n    there" in muse
+    assert (
+        "there: when a fix rests on a caption, check the frame first.\n  - 発話" in muse
     )
+    assert "line and name it in `summary`.\n  - 場面 and 回答" in muse
+    ocr = build(
+        tools.model_copy(
+            update={"watch_clip": watch_clip.model_copy(update={"telops": ()})}
+        )
+    )
+    assert "  - テロップ（OCR） repeats the on-screen text table's cards" in ocr
+    assert "read off the picture" not in ocr
 
 
 def test_report_diffs_the_episode_listing_key_by_key():

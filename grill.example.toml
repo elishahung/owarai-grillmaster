@@ -51,8 +51,9 @@ cover = "codex/gpt-6.2-sol/high"            # cover; needs image generation (cod
 # The proofread's watch_clip tool ([features] proofread_watch_clip), both
 # metered: per span, ElevenLabs Scribe v3 hears the 発話 as a second
 # hearing beside the ASR (ELEVENLABS_API_KEY; $0.20 per audio hour; false
-# for none) and Meta's Muse reads the captions and scene (META_API_KEY). The
-# contributor model is the cheap tier (Meta may train on the clips);
+# for none) and Meta's Muse describes the scene and answers the proofread's
+# question (META_API_KEY); the captions come from the telop cards when
+# telops apply, else Muse reads them too. The contributor model is the cheap tier (Meta may train on the clips);
 # muse-spark-1.3 is the standard one. Effort: minimal | low | medium | high |
 # xhigh.
 speech = true

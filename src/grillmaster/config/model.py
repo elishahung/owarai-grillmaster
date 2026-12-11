@@ -143,12 +143,12 @@ class WatchClipConfig(BaseModel):
 
     speech: bool = Field(
         default=True,
-        description="Hear each span's 発話 with ElevenLabs Scribe v3, a second recognizer beside ja.srt's MAI-Transcribe-2 (ELEVENLABS_API_KEY); false for Muse's captions and scene only.",
+        description="Hear each span's 発話 with ElevenLabs Scribe v3, a second recognizer beside ja.srt's MAI-Transcribe-2 (ELEVENLABS_API_KEY); false for no 発話.",
     )
 
     model: MuseModel = Field(
         default="muse-spark-1.3-contributor",
-        description="Meta Muse model that reads each span's captions and scene; the contributor tier is the cheap one (Meta may train on the clips).",
+        description="Meta Muse model that describes each span's scene and answers the proofread's question (and reads the captions when the project has no telop cards); the contributor tier is the cheap one (Meta may train on the clips).",
     )
     effort: MuseEffort = Field(
         default="high",
@@ -206,7 +206,7 @@ class FeaturesConfig(BaseModel):
     )
     proofread_watch_clip: bool = Field(
         default=False,
-        description="Give the proofread a watch_clip tool: Azure's MAI-Transcribe-2 hears a span of the video and Meta's Muse ([watch_clip]) reads its captions and scene.",
+        description="Give the proofread a watch_clip tool: ElevenLabs Scribe v3 hears a span of the video and Meta's Muse ([watch_clip]) watches it (captions from the telop cards when telops apply).",
     )
     telop: bool = Field(
         default=False,

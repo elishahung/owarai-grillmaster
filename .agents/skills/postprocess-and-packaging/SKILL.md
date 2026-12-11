@@ -78,12 +78,16 @@ fields equal the explained ones. Python then writes `answer.json`,
 (checked + fixes) and `briefing.json` only when changed (both deleted at
 stage start). With `[features] proofread_watch_clip` the
 session also gets `watch_clip` (speech from Scribe unless `[watch_clip]
-speech = false`, + Meta Muse captions, not `[agents.models]`; the preflight needs
+speech = false`, + Meta Muse scene and an optional `question`, not
+`[agents.models]`; テロップ from the telop cards when telops apply, else
+from Muse; the preflight needs
 `META_API_KEY` and, with speech, `ELEVENLABS_API_KEY`; spans under
 `.work/13_proofread/watch_clip/`) plus `watch_clip_guidance`
-(`proofread_watch_clip.md`, its 発話 rules from
-`proofread_watch_clip_speech.md` only with speech: テロップ ground
-truth; 発話 another recognizer's hearing, "about as accurate as `ja`,
+(`proofread_watch_clip.md`; its テロップ rule from
+`proofread_watch_clip_ocr.md` (a lead, like the OCR table) or
+`proofread_watch_clip_captions.md` (Muse: check the frame before a fix
+rests on it); its 発話 rules from `proofread_watch_clip_speech.md` only
+with speech: another recognizer's hearing, "about as accurate as `ja`,
 possibly less", spelling not trusted; agreeing with `zh` keeps it), for
 ASR-suspect lines. The stage adds the cost of the span records new since
 its start to `watch_clip_cost_usd` (also when the proofread fails; never

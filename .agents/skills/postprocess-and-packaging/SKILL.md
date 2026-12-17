@@ -159,7 +159,7 @@ reset` remove it until the next complete run.
 
 Delivery step, not a stage: no ledger entry, runs every complete run when
 `[paths] package` is set, or alone via `grill package <dir|id> [--remix [pool]
-| --no-remix] [--chat-layout] [--crop WxH]`. In a run it comes after the archive move
+| --no-remix] [--no-trim] [--chat-layout] [--crop WxH]`. In a run it comes after the archive move
 (`delivery.run_archive`), so with `[paths] archive` set it reads the archived
 copy; a failure there raises `ArchivedDeliveryError` naming
 `grill package "<archived dir>"`. `grill archive <id>` retries only the move.
@@ -208,7 +208,7 @@ or `--crop`'s), eq/hue,
 stereo, -54 dB pink bed (`amix=normalize=0`). `h264_nvenc` p4/hq/VBR `-cq 21`,
 maxrate 24M, no `-b:v`. The source's first 3 s are dropped (`package_lead_trim`
 over `ProjectState.section.start`: a later `--parts` part or a `--start` cut
-keeps its head); each output is probed
+keeps its head; `--no-trim`, `RunOptions.trim`, keeps it always); each output is probed
 against usable/1.03 (same length = failed speed-up; short = SMB/VPN truncation).
 
 - **One ffmpeg process, one filtergraph**: video parts (`-vf`, `-an`) and one

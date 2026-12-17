@@ -88,7 +88,7 @@ grill reset <專案 ID> --from refine
 grill status [專案 ID]
 ```
 
-其他選項：`--cover`（產生封面）、`--date-research`（查不到播出日時上網找）、`--proofread`（名詞校對後再用另一個模型做最終校對，修正字幕與 briefing）、`--telop` / `--no-telop`（強制開／關字卡翻譯，蓋過 `[features]` 與節目設定）、`--notes` / `--no-notes`（強制開／關譯者註，同上）、`--chat`（翻譯 YouTube 聊天室並燒進畫面，`--chat-layout side|overlay|none`）、`--remix [素材池]` / `--no-remix`（強制開／關 remix，蓋過節目設定）、`--parent <專案資料夾>`（不帶值時，從最近十天處理完的 archived 專案中搜尋挑選）。完整說明見 `grill --help`
+其他選項：`--cover`（產生封面）、`--date-research`（查不到播出日時上網找）、`--proofread`（名詞校對後再用另一個模型做最終校對，修正字幕與 briefing）、`--telop` / `--no-telop`（強制開／關字卡翻譯，蓋過 `[features]` 與節目設定）、`--notes` / `--no-notes`（強制開／關譯者註，同上）、`--chat`（翻譯 YouTube 聊天室並燒進畫面，`--chat-layout side|overlay|none`）、`--remix [素材池]` / `--no-remix`（強制開／關 remix，蓋過節目設定）、`--no-trim`（打包時保留來源開頭的 3 秒，預設會切掉）、`--parent <專案資料夾>`（不帶值時，從最近十天處理完的 archived 專案中搜尋挑選）。完整說明見 `grill --help`
 
 可以同時開多個 `grill` 處理不同影片：每個 agent 工具伺服器都是各自獨立的子行程，互不衝突；同一個 ID 同時只能有一個 `grill` 在處理，第二個會直接報錯
 

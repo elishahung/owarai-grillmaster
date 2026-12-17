@@ -138,14 +138,18 @@ def burn_in_fake(
 
 
 def remix_fake(
-    layout: ProjectLayout, package_root: Path, *, noise_seconds: float = 60.0
+    layout: ProjectLayout,
+    package_root: Path,
+    *,
+    noise_seconds: float = 60.0,
+    lead_trim: float = PACKAGE_LEAD_TRIM_SECONDS,
 ) -> PackageFfmpeg:
     """Pools whose files all last `noise_seconds` (one whole file per cut)
     and remix parts of the right length."""
     segments = select_remix_segments(
         [block.time_range for block in read_srt_file(layout.cht_srt)],
         SOURCE_SECONDS,
-        start_seconds=PACKAGE_LEAD_TRIM_SECONDS,
+        start_seconds=lead_trim,
     )
     parts = {
         package_root / STAGING / f"{index}.mp4": 2 * noise_seconds
@@ -192,19 +196,52 @@ def test_burns_in_and_copies_the_artifacts_first(
     assert fake.cwds[0] == finished.root
 
 
-def test_a_later_part_keeps_its_head(
-    make: MakeContext, finished: ProjectLayout, package_root: Path, state: ProjectState
+@pytest.mark.parametrize(
+    ("section", "trim"),
+    [
+        # Past the source's lead-in, as `--parts` gives part 2 on.
+        pytest.param(
+            Section(start=1800.0, end=1800.0 + SOURCE_SECONDS), True, id="later-part"
+        ),
+        pytest.param(Section(), False, id="no-trim"),
+    ],
+)
+def test_burns_in_from_the_head(
+    make: MakeContext,
+    *,
+    finished: ProjectLayout,
+    package_root: Path,
+    state: ProjectState,
+    section: Section,
+    trim: bool,
 ):
-    # A section past the source's lead-in, as `--parts` gives part 2 on.
-    state.section = Section(start=1800.0, end=1800.0 + SOURCE_SECONDS)
+    state.section = section
     fake = burn_in_fake(finished, package_root, lead_trim=0.0)
 
-    package.STEP.run(make(fake))
+    package.STEP.run(make(fake, trim=trim))
 
     audio = next(argv for argv in encodes(fake) if "-filter_complex" in argv)
     assert arg_after(audio, "-filter_complex") == package_audio_graph(
         0.0, SOURCE_SECONDS
     )
+
+
+def test_no_trim_remixes_from_the_head(
+    make: MakeContext, finished: ProjectLayout, package_root: Path
+):
+    make_pool(package_root, "sleep", 2)
+    make_pool(package_root, "judge", 1)
+    fake = remix_fake(finished, package_root, lead_trim=0.0)
+
+    package.STEP.run(make(fake, remix="sleep", trim=False))
+
+    graphs = [
+        arg_after(argv, "-filter_complex")
+        for argv in encodes(fake)
+        if "-filter_complex" in argv
+    ]
+    # Split in the middle of the gap between the two cues.
+    assert package_audio_graph(0.0, 500.0) in graphs
 
 
 @pytest.mark.parametrize(

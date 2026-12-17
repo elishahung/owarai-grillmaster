@@ -48,7 +48,9 @@ class RunOptions:
     telops or notes out of the burn-in and `video.cht.ass`. `remix` overrides
     the program rules too: the pool `--remix` names, `True` for a bare one
     (`package.remix_pool`), `False` for `--no-remix`, `None` without either.
-    `crop` is `grill package --crop`: the package outputs that centre crop.
+    `trim` is `False` for `--no-trim`: the package keeps the source's
+    lead-in. `crop` is `grill package --crop`: the package outputs that
+    centre crop.
     `section` is where `--start` / `--to` cut the source; it only applies
     while the combine stage has not run. `compilation` is the manifest of a
     `grill <manifest.json>` run, `None` for a video source (and for a
@@ -68,6 +70,7 @@ class RunOptions:
     chat: bool = False
     chat_layout: ChatLayout = DEFAULT_CHAT_LAYOUT
     remix: str | bool | None = None
+    trim: bool = True
     crop: FrameCrop | None = None
     section: Section = field(default_factory=Section)
     compilation: Compilation | None = None

@@ -159,6 +159,23 @@ def test_no_notes_leaves_the_notes_out(
     assert seen.options[0].notes is notes
 
 
+@pytest.mark.parametrize(("flags", "trim"), [([], True), (["--no-trim"], False)])
+def test_no_trim_keeps_the_lead_in(
+    cli: CliRunner,
+    *,
+    packaging_home: Path,
+    layout: ProjectLayout,
+    pipeline: Pipeline,
+    seen: Seen,
+    flags: list[str],
+    trim: bool,
+):
+    result = cli.invoke(app, ["package", layout.root.name, *flags], obj=pipeline)
+
+    assert result.exit_code == 0, result.output
+    assert seen.options[0].trim is trim
+
+
 def test_crop_is_passed_on(
     cli: CliRunner,
     packaging_home: Path,

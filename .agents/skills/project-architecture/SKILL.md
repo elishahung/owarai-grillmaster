@@ -365,7 +365,7 @@ from the player's requests (`performance` entries), `yt-dlp` it with `Origin`/`R
 ## CLI (`cli/`)
 
 `grill <src> [HINT]` = `grill run`; options `--break-after <key>`, `--parent [dir]`,
-`--cover`, `--date-research`, `--proofread`, `--telop/--no-telop`, `--notes/--no-notes`, `--chat`, `--chat-layout`, `--remix [pool]`, `--no-remix`,
+`--cover`, `--date-research`, `--proofread`, `--telop/--no-telop`, `--notes/--no-notes`, `--chat`, `--chat-layout`, `--remix [pool]`, `--no-remix`, `--no-trim`,
 `--start`, `--to`, `--parts`. Also `serial`, `plan <playlist>`, `package <dir|id> [--crop WxH]`, `telop <dir|id>`, `notes <dir|id> [--probe]`, `archive <id>`,
 `reset <id> --from|--only <key>`, `status [<id>]`, `doctor`. `package`,
 `archive` and `status` resolve an ID locally only (pass an archived

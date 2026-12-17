@@ -112,6 +112,13 @@ NoRemixOption = Annotated[
         help="Package as a plain burn-in, whatever the program's remix says.",
     ),
 ]
+NoTrimOption = Annotated[
+    bool,
+    typer.Option(
+        "--no-trim",
+        help="Keep the source's first 3 seconds, which the package drops by default.",
+    ),
+]
 
 
 def resolve_remix(value: str | None, *, no_remix: bool) -> str | bool | None:
@@ -175,6 +182,7 @@ def run_command(
     chat_layout: ChatLayoutOption = DEFAULT_CHAT_LAYOUT,
     remix: RemixOption = None,
     no_remix: NoRemixOption = False,
+    no_trim: NoTrimOption = False,
     start: Annotated[
         str | None,
         typer.Option(
@@ -256,6 +264,7 @@ def run_command(
         chat=chat,
         chat_layout=chat_layout,
         remix=resolve_remix(remix, no_remix=no_remix),
+        trim=not no_trim,
         section=section,
         compilation=compilation,
         local=local,

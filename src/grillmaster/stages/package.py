@@ -15,7 +15,8 @@ present and not `--no-notes`) to
 of the frame instead (`package.render.FrameCrop`). A remix comes from
 `--remix [pool]` or a program rule (`remix = true`, using `package.remix_pool`),
 which `--no-remix` overrides; either render drops the lead-in
-`package_lead_trim` derives from `ProjectState.section`. Inserts follow `[[package.inserts]]` and the
+`package_lead_trim` derives from `ProjectState.section`, unless `--no-trim`
+keeps it. Inserts follow `[[package.inserts]]` and the
 program's `inserts`. Pools are checked and the remix segments picked before any
 pool cursor moves; the folder is built under a staging name and replaces the previous deliverable
 only on success; a locked previous deliverable fails before the render
@@ -88,7 +89,7 @@ def _run(ctx: StageContext) -> str:
         ctx.state, package_root, reserve=PACKAGE_INNER_PATH_RESERVE
     )
     check_replaceable(destination)
-    lead_trim = package_lead_trim(ctx.state.section.start)
+    lead_trim = package_lead_trim(ctx.state.section.start) if ctx.options.trim else 0.0
     remix = (
         None
         if pool is None

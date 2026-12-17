@@ -124,6 +124,24 @@ def test_remix_and_no_remix_are_refused_together(
     assert not projects_root.exists()
 
 
+@pytest.mark.parametrize("command", [[], ["serial"]], ids=["run", "serial"])
+@pytest.mark.parametrize(("flags", "trim"), [([], True), (["--no-trim"], False)])
+def test_no_trim_keeps_the_lead_in(
+    cli: CliRunner,
+    *,
+    projects_root: Path,
+    pipeline: Pipeline,
+    seen: Seen,
+    command: list[str],
+    flags: list[str],
+    trim: bool,
+):
+    result = cli.invoke(app, [*command, "epnew1", *flags], obj=pipeline)
+
+    assert result.exit_code == 0, result.output
+    assert [options.trim for options in seen.options] == [trim]
+
+
 def test_run_passes_the_hint(cli: CliRunner, projects_root: Path):
     result = cli.invoke(app, ["epnew1", "漫才の大会"])
     assert result.exit_code == 0, result.output

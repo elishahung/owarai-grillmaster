@@ -14,7 +14,12 @@ from grillmaster.cli.common import (
     pipeline_from,
 )
 from grillmaster.cli.live import run_or_exit
-from grillmaster.cli.run import NoRemixOption, RemixOption, resolve_remix
+from grillmaster.cli.run import (
+    NoRemixOption,
+    NoTrimOption,
+    RemixOption,
+    resolve_remix,
+)
 from grillmaster.live_chat.layout import DEFAULT_CHAT_LAYOUT, ChatLayout
 
 
@@ -33,6 +38,7 @@ def package_command(
     *,
     remix: RemixOption = None,
     no_remix: NoRemixOption = False,
+    no_trim: NoTrimOption = False,
     chat_layout: Annotated[
         ChatLayout,
         typer.Option(
@@ -98,6 +104,7 @@ def package_command(
         telop=False if no_telop else None,
         notes=False if no_notes else None,
         remix=resolve_remix(remix, no_remix=no_remix),
+        trim=not no_trim,
         crop=frame_crop,
     )
     pipeline = pipeline_from(ctx)

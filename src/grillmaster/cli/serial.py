@@ -18,6 +18,7 @@ from grillmaster.cli.run import (
     DateResearchOption,
     NoRemixOption,
     NotesOption,
+    NoTrimOption,
     ProofreadOption,
     RemixOption,
     TelopOption,
@@ -53,6 +54,7 @@ def serial_command(
     chat_layout: ChatLayoutOption = DEFAULT_CHAT_LAYOUT,
     remix: RemixOption = None,
     no_remix: NoRemixOption = False,
+    no_trim: NoTrimOption = False,
 ) -> None:
     """Process several videos in order, seeding each from the previous one."""
     from grillmaster.core.source_id import parse_source
@@ -79,6 +81,7 @@ def serial_command(
                 chat=chat,
                 chat_layout=chat_layout,
                 remix=resolve_remix(remix, no_remix=no_remix),
+                trim=not no_trim,
             ),
         )
     except ValueError as error:

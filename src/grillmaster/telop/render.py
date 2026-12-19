@@ -42,6 +42,7 @@ from grillmaster.telop.placement import (
     dialogue_cues,
     frame_box,
 )
+from grillmaster.telop.plates import ROW_HEIGHT
 from grillmaster.telop.settle import settled
 
 if TYPE_CHECKING:
@@ -61,15 +62,32 @@ STYLE_NAME = "Telop"
 # upright and a Latin run lies along the column.
 VERTICAL_STYLE_NAME = "TelopVertical"
 TEXT_COLOR = "FFEC8B"
+# A translation on plates, by `Placed.bold`: a gothic, as most of the boards
+# they cover are (owner's pick, 2026-12-20). Both fonts must be installed (see
+# the README).
+PLATE_STYLE_NAMES = {False: "TelopPlate", True: "TelopPlateBold"}
+# libass sizes a font by the height of its line: for characters as big as
+# `FONT_NAME`'s (1.12 em a line) the gothic (1.448 em) takes a bigger size. They
+# sit this share of it under the middle of the line.
+_PLATE_FONT_SCALE = 1.448 / 1.12
+_PLATE_FONT_LOW = 0.04
 
 
-def _style(name: str, font: str, angle: int, alignment: int) -> str:
+def _style(
+    name: str,
+    font: str,
+    angle: int,
+    alignment: int,
+    *,
+    bold: bool = False,
+    edges: str = "5,2",
+) -> str:
     """The margins keep the wrapping inside the picture. Every event carries
     its own `\\pos` (and a horizontal one its `\\an`), so the alignment of
-    `STYLE_NAME` is a placeholder."""
+    `STYLE_NAME` is a placeholder. `edges` are the outline and the shadow."""
     return (
         f"Style: {name},{font},{FONT_SIZE},&H00{bgr(TEXT_COLOR)},&H000000FF,"
-        f"&H00000000,&H7D000000,0,0,0,0,100,100,0,{angle},1,5,2,{alignment},"
+        f"&H00000000,&H7D000000,{-bold},0,0,0,100,100,0,{angle},1,{edges},{alignment},"
         f"{MARGIN_H},{MARGIN_H},{MARGIN_V},1"
     )
 
@@ -77,8 +95,17 @@ def _style(name: str, font: str, angle: int, alignment: int) -> str:
 STYLES = [
     _style(STYLE_NAME, FONT_NAME, 0, 8),
     _style(VERTICAL_STYLE_NAME, f"@{FONT_NAME}", 270, 7),
+    _style(PLATE_STYLE_NAMES[False], "Noto Sans CJK TC Medium", 0, 5, edges="0,0"),
+    _style(PLATE_STYLE_NAMES[True], "Noto Sans CJK TC", 0, 5, bold=True, edges="0,0"),
 ]
 HEADER = script_header(CANVAS_INFO, STYLES)
+
+
+def _prefix(each: Placed, style: str, margins: str) -> str:
+    """An event up as long as the translation is, all but its text."""
+    start = format_ass_centiseconds(ass_centiseconds(each.shown.start))
+    end = format_ass_centiseconds(ass_centiseconds(each.shown.end))
+    return f"Dialogue: 0,{start},{end},{style},,{margins},,"
 
 
 def _anchor(rect: Rect, card: Card) -> str:
@@ -91,24 +118,28 @@ def _anchor(rect: Rect, card: Card) -> str:
     return f"{{\\an8\\pos({x:.0f},{rect.y0:.0f})}}"
 
 
-def _plate_texts(plate: Plate, box: Rect) -> tuple[str, str]:
-    """The texts of the two events that draw a plate in `box`: the box, and
-    the translation centred on it."""
+def _plate_texts(plate: Plate, box: Rect) -> tuple[str, list[str]]:
+    """The texts of the events that draw a plate in `box`: the box, and the
+    translation centred on it, an event per row (the font's own line pitch is
+    too wide)."""
     fill, ink = (
         bgr("".join(f"{value:02X}" for value in colour))
         for colour in (plate.ground.plate, plate.ground.ink)
     )
     x0, y0, x1, y1 = (round(edge) for edge in (box.x0, box.y0, box.x1, box.y1))
     drawn = (
-        f"{{\\an7\\pos(0,0)\\bord0\\shad0\\1c&H{fill}&\\p1}}"
+        f"{{\\an7\\pos(0,0)\\1c&H{fill}&\\p1}}"
         f"m {x0} {y0} l {x1} {y0} {x1} {y1} {x0} {y1}"
     )
+    size = round(plate.font_size * _PLATE_FONT_SCALE)
     narrow = "" if plate.narrow == 1 else f"\\fscx{100 * plate.narrow:.0f}"
-    written = (
-        f"{{\\an5\\pos({(x0 + x1) / 2:.0f},{(y0 + y1) / 2:.0f})\\bord0\\shad0"
-        f"\\fs{plate.font_size}{narrow}\\1c&H{ink}&}}"
-        + "\\N".join(escape_text(row) for row in plate.rows)
-    )
+    pitch = plate.font_size * ROW_HEIGHT
+    first = (y0 + y1 - pitch * (len(plate.rows) - 1)) / 2 - _PLATE_FONT_LOW * size
+    written = [
+        f"{{\\pos({(x0 + x1) / 2:.0f},{first + n * pitch:.0f})\\fs{size}{narrow}"
+        f"\\1c&H{ink}&}}{escape_text(row)}"
+        for n, row in enumerate(plate.rows)
+    ]
     return drawn, written
 
 
@@ -156,17 +187,16 @@ def draw(
         if each.left_out:
             continue
         card, rect, layout = each.card, each.rect, each.layout
-        start = format_ass_centiseconds(ass_centiseconds(each.shown.start))
-        end = format_ass_centiseconds(ass_centiseconds(each.shown.end))
-        style = VERTICAL_STYLE_NAME if layout.vertical else STYLE_NAME
-        prefix = f"Dialogue: 0,{start},{end},{style},,{margins},,"
         if each.plates and screen is not None:
+            prefix = _prefix(each, PLATE_STYLE_NAMES[each.bold], margins)
             for plate in each.plates:
                 box = screen.seen(frame_box(plate.box, frame))
                 drawn, written = _plate_texts(plate, canvas_rect(box, frame))
                 boxes.append(prefix + drawn)
-                events.append(prefix + written)
+                events += [prefix + row for row in written]
             continue
+        style = VERTICAL_STYLE_NAME if layout.vertical else STYLE_NAME
+        prefix = _prefix(each, style, margins)
         if not layout.vertical:
             events.append(
                 prefix

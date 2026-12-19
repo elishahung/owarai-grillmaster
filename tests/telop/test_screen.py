@@ -18,7 +18,7 @@ from grillmaster.telop.geometry import Rect, span
 from grillmaster.telop.ground import Ground
 from grillmaster.telop.placement import Card, card_of
 from grillmaster.telop.plates import Entry, rows_for, set_on_plates
-from grillmaster.telop.render import render_telop_ass
+from grillmaster.telop.render import PLATE_STYLE_NAMES, render_telop_ass
 from grillmaster.telop.scan import TelopScan, TextRead
 from grillmaster.telop.screen import (
     PictureLook,
@@ -46,19 +46,29 @@ START, END = 10.0, 16.0
 
 @dataclass(slots=True)
 class FlatScreen(Screen):
-    """A screen whose texts are all set on a blue plate, but the `bare`."""
+    """A screen whose texts are all set on a blue plate, but the `bare`, in
+    bold, but the `thin`."""
 
     bare: Collection[Box] = field(default_factory=tuple["Box", ...])
+    thin: Collection[Box] = field(default_factory=tuple["Box", ...])
 
     def ground(
         self, time: float, box: Box, among: Collection[Colour] = ()
     ) -> Ground | None:
-        bare = any(abs(box[1] - each[1]) < 0.02 for each in self.bare)
-        plate = next(iter(among), None) if bare else BLUE
-        return None if plate is None else Ground(plate, WHITE)
+        def among_these(boxes: Collection[Box]) -> bool:
+            return any(abs(box[1] - each[1]) < 0.02 for each in boxes)
+
+        plate = next(iter(among), None) if among_these(self.bare) else BLUE
+        if plate is None:
+            return None
+        return Ground(plate, WHITE, 0.25 if among_these(self.thin) else 0.5)
 
     def cell_around(self, time: float, text: Box, outer: Box, plate: Colour) -> Box:
         return outer
+
+
+def colours(ground: Ground | None) -> tuple[Colour, Colour] | None:
+    return None if ground is None else (ground.plate, ground.ink)
 
 
 def flat_screen(
@@ -67,6 +77,7 @@ def flat_screen(
     *,
     moving: Collection[Box] = (),
     bare: Collection[Box] = (),
+    thin: Collection[Box] = (),
 ) -> FlatScreen:
     return FlatScreen(
         [
@@ -78,6 +89,7 @@ def flat_screen(
         fake_ffmpeg,
         Path("video.mp4"),
         bare=bare,
+        thin=thin,
     )
 
 
@@ -140,7 +152,7 @@ def test_a_board_whose_rows_hide_text_is_set_on_its_plates(fake_ffmpeg: FakeFfmp
         "工作人員",
     ]
     # On the block itself, in white on the dark blue.
-    assert drawn[5].startswith("{\\an5\\pos(492,310)\\bord0\\shad0\\fs54\\1c&HFFFFFF&}")
+    assert drawn[5].startswith("{\\pos(492,308)\\fs70\\1c&HFFFFFF&}")
 
 
 def test_off_a_board_translations_that_hide_nothing_keep_their_spots(
@@ -436,7 +448,7 @@ def on_plates(lines: list[str], own: list[Rect]) -> list[tuple[Rect, tuple[str, 
             span([rect for row in rows for rect in row]),
             rows=len(rows),
             height=min(rect.height for row in rows for rect in row),
-            ground=Ground(BLUE, WHITE),
+            ground=Ground(BLUE, WHITE, 0.5),
             cell=view,
         )
         for line, rows in zip(lines, paired, strict=True)
@@ -601,7 +613,7 @@ def test_a_text_as_high_as_its_strip_shows_the_strip_beside_it(
     screen = Screen([], fake_ffmpeg, Path("video.mp4"))
 
     # Black text is no colour of its own: it takes the black that reads here.
-    assert screen.ground(1.0, (0.2, 0.2, 0.5, 0.3)) == Ground(strip, (16, 16, 16))
+    assert colours(screen.ground(1.0, (0.2, 0.2, 0.5, 0.3))) == (strip, (16, 16, 16))
 
 
 def test_a_table_s_cell_is_not_the_colour_of_its_lines(
@@ -622,13 +634,13 @@ def test_a_table_s_cell_is_not_the_colour_of_its_lines(
 
     screen = Screen([], fake_ffmpeg, Path("video.mp4"))
 
-    assert screen.ground(1.0, cell) == Ground(paper, (16, 16, 16))
+    assert colours(screen.ground(1.0, cell)) == (paper, (16, 16, 16))
     # A box off the picture has nothing to read, one over all of it no
     # surroundings; one that reaches past both sides (a package enlarges the
     # picture) is read as far as it is seen.
     assert screen.ground(1.0, (1.1, 0.2, 1.2, 0.26)) is None
     assert screen.ground(1.0, (-0.1, -0.1, 1.1, 1.1)) is None
-    assert screen.ground(1.0, (-0.01, 0.6, 1.01, 0.7)) == Ground((0, 120, 0), WHITE)
+    assert colours(screen.ground(1.0, (-0.01, 0.6, 1.01, 0.7))) == ((0, 120, 0), WHITE)
 
 
 def test_a_plate_stops_at_the_lines_around_its_cell(
@@ -767,6 +779,39 @@ def test_the_letters_of_a_board_are_about_one_size(fake_ffmpeg: FakeFfmpeg):
     assert 75 <= int(narrow) < 80
 
 
+@pytest.mark.parametrize(("thin", "bold"), [(2, True), (3, False)])
+def test_a_board_is_set_in_one_weight_as_most_of_its_texts_are(
+    fake_ffmpeg: FakeFfmpeg, thin: int, bold: bool
+):
+    rows: list[Box] = [(0.3, 0.2 + n * 0.1, 0.6, 0.25 + n * 0.1) for n in range(5)]
+    board = telops(*((f"第{n}列", [row]) for n, row in enumerate(rows)))
+
+    ass = render_telop_ass(
+        board, screen=flat_screen(fake_ffmpeg, rows, thin=rows[:thin])
+    )
+
+    styles = re.findall(r"^Dialogue: [^,]*,[^,]*,[^,]*,([^,]*),", ass, re.MULTILINE)
+    assert styles == [PLATE_STYLE_NAMES[bold]] * 10
+
+
+def test_the_rows_of_a_plate_keep_the_pitch_they_were_sized_for(
+    fake_ffmpeg: FakeFfmpeg,
+):
+    # 2026-10-31, 19:44: a chat's bubbles; the gothic's own line pitch is wider.
+    rows: list[Box] = [(0.3, 0.1 + n * 0.16, 0.5, 0.2 + n * 0.16) for n in range(5)]
+    chat = telops(*(("不好意思，我去針灸，現在剛結束！", [row]) for row in rows))
+
+    drawn = events(render_telop_ass(chat, screen=flat_screen(fake_ffmpeg, rows)))
+
+    first, second = (
+        next(event for event in drawn if text in event) for text in ("不好", "結束")
+    )
+    tops = [int(re.findall(r"\\pos\(\d+,(\d+)\)", each)[0]) for each in (first, second)]
+    size = int(re.findall(r"\\fs(\d+)", first)[0]) / 1.293
+    assert tops[1] - tops[0] == pytest.approx(1.15 * size, abs=1.5)
+    assert sum(tops) / 2 < (rows[0][1] + rows[0][3]) / 2 * 1080
+
+
 def test_a_translation_beside_its_card_keeps_off_a_board_s_plates(
     fake_ffmpeg: FakeFfmpeg,
 ):
@@ -806,7 +851,11 @@ def test_a_chip_as_tight_as_its_text_keeps_its_colours(
 
     screen = Screen([], fake_ffmpeg, Path("video.mp4"))
 
-    assert screen.ground(1.0, (0.1, 0.8, 0.2, 0.9)) == Ground(green, WHITE)
+    ground = screen.ground(1.0, (0.1, 0.8, 0.2, 0.9))
+    assert colours(ground) == (green, WHITE)
+    # The share of the box the four strokes take up.
+    assert ground is not None
+    assert ground.strokes == pytest.approx(0.24, abs=0.03)
 
 
 def test_plates_follow_what_a_render_does_to_the_picture(fake_ffmpeg: FakeFfmpeg):
@@ -837,8 +886,9 @@ def test_a_plate_s_colour_is_read_around_the_text(
     screen = Screen([], fake_ffmpeg, Path("video.mp4"))
     caption: Box = (0.5, 0.5, 0.8, 0.6)
 
-    assert screen.ground(3.0, (0.12, 0.12, 0.38, 0.18)) == Ground(
-        (240, 235, 230), (200, 20, 20)
+    assert colours(screen.ground(3.0, (0.12, 0.12, 0.38, 0.18))) == (
+        (240, 235, 230),
+        (200, 20, 20),
     )
     # Set straight on the picture: no plate, unless its board has them.
     assert screen.ground(3.02, caption) is None

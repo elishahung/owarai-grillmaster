@@ -9,7 +9,7 @@ from statistics import median
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Collection, Iterable, Sequence
 
     from grillmaster.telop.scan import Box
 
@@ -19,10 +19,12 @@ type Colour = tuple[int, int, int]
 @dataclass(frozen=True, slots=True)
 class Ground:
     """What a text looks like on the picture: the colour of the `plate` it is
-    set on and of its `ink`."""
+    set on and of its `ink`, and the share of its box its letters take up
+    (`strokes`, their outline included): how bold they are."""
 
     plate: Colour
     ink: Colour
+    strokes: float
 
 
 # A colour that fills `_FIELD` of a text's box and of the ring around it is its
@@ -50,6 +52,9 @@ _RING = 4
 _NEAR = 48
 _FLAT = 0.15
 _SIDES = 0.4
+# Letters that take up this share of their box, measured with `_NEAR`, are bold
+# (docs/reports/2026-12-20_telop-hiding-untranslated-text.md).
+_BOLD = 0.34
 # The text's own colour is taken when it is one (its channels `_TINT` apart;
 # outlined in white, black text reads on plates it would not alone), stands out
 # from the plate by `_CONTRAST` of luma and fills `_INK` of the box; else black
@@ -162,6 +167,11 @@ def cell_around(
     )
 
 
+def in_bold(grounds: Iterable[Ground]) -> bool:
+    """Whether most of the texts on these `grounds` are set in bold."""
+    return median(ground.strokes for ground in grounds) >= _BOLD
+
+
 def read_ground(
     still: bytes, size: tuple[int, int], box: Box, among: Collection[Colour] = ()
 ) -> Ground | None:
@@ -198,7 +208,10 @@ def read_ground(
     )
     if plate is None and among:
         plate = max(among, key=lambda colour: _near(colour, [*inside, *ring]))
-    return None if plate is None else Ground(plate, _ink(inside, plate))
+    if plate is None:
+        return None
+    strokes = 1 - _near(plate, inside) / len(inside)
+    return Ground(plate, _ink(inside, plate), strokes)
 
 
 def _field(

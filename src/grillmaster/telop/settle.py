@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 
 from grillmaster.telop.boards import together
 from grillmaster.telop.geometry import Rect, span
+from grillmaster.telop.ground import in_bold
 from grillmaster.telop.placement import (
     COVER_DIALOGUE,
     CROWDED,
@@ -150,6 +151,7 @@ def settled(
             and not _under_dialogue(each.card, plates, cues)
         ):
             each.plates, each.off = plates, None
+            _in_weight([each])
     return placed
 
 
@@ -245,6 +247,7 @@ class _Settling:
         rest = [n for n in fullest if n not in own]
         set_on(rest, [*before, *own.values()], colours)
         self._level(own, around)
+        _in_weight(list(own.values()))
         on_plates |= own
         return set(board) - set(own)
 
@@ -365,6 +368,14 @@ class _Settling:
         ]
         found = [ground for ground in grounds if ground is not None]
         return found if len(found) == len(grounds) else None
+
+
+def _in_weight(board: Sequence[Placed]) -> None:
+    """Sets a board's translations in bold, all of them or none, as most of the
+    texts they stand for are."""
+    bold = in_bold(plate.ground for each in board for plate in each.plates or ())
+    for each in board:
+        each.bold = bold
 
 
 def _with_letters(text: Rect) -> Rect:

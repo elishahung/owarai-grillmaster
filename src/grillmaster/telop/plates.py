@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 # stood for (at least `_USUAL`), so a big plate does not end up near empty.
 _BIGGEST, _USUAL, _SMALLEST = 72, 42, 22
 _LIKE = 0.8
-_ROW_HEIGHT = 1.15
+ROW_HEIGHT = 1.15
 # The box reaches this far past the text it stands for (its outline) and may
 # be this much taller when the translation needs two rows.
 _PAD = 4
@@ -247,7 +247,7 @@ def _set_at(entry: Entry, size: int, room: float, within: Rect) -> Plate | None:
     for rows in ways:
         width = max(text_width(row, size) for row in rows)
         narrow = min(1.0, room / width)
-        height = len(rows) * size * _ROW_HEIGHT
+        height = len(rows) * size * ROW_HEIGHT
         if narrow >= _NARROWEST and height <= tall:
             box = _over(entry.text, narrow * width, height, within)
             return Plate(box, entry.ground, rows, size, narrow)

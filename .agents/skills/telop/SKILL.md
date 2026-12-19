@@ -333,6 +333,13 @@ grid, a strip's frame); cut afterwards, the letters no longer fitted and the
 grid was lost. In the cell letters are set narrower (down to `_NARROWEST`, as
 broadcast captions are) before smaller, and on a board no bigger than most of
 those over texts of about the same height (`settle._level`; owner, 2026-12-20).
+Plates are set in one gothic, Noto Sans CJK TC (`render.PLATE_STYLE_NAMES`; owner,
+2026-12-20: most boards are gothic, few rounded), everything else stays in the
+rounded subtitle font. Its Medium or Bold is chosen for a board as a whole
+(`ground.in_bold`, by the share of their boxes the original letters take up).
+Serif boards are not followed: strokes do not tell them reliably. Both files
+must be installed (README): without them libass silently takes another font,
+the thinnest instance of a variable one.
 A rank OCR read as one with its row (`14 山内健司`) is covered with it: too rare
 to cut apart by rule (14 of 2,183 lines, half of them misread), so
 `preview_board` tells the selector to write it.

@@ -18,7 +18,7 @@ from grillmaster.asr.model import Phrase
 from grillmaster.config.errors import ConfigError
 from grillmaster.config.model import validate_config
 from grillmaster.config.secrets import Secrets
-from grillmaster.core.briefing import Briefing
+from grillmaster.core.briefing import Briefing, TermMapping
 from grillmaster.core.json_artifact import read_model, write_model
 from grillmaster.core.srt import read_srt_file, write_srt_file
 from grillmaster.core.stage_key import StageKey
@@ -31,7 +31,7 @@ from grillmaster.postprocess.proofread import (
     FixCategory,
     ProofreadAnswer,
 )
-from grillmaster.project.layout import session_dir
+from grillmaster.project.layout import ProjectLayout, session_dir
 from grillmaster.project.store import load_state
 from grillmaster.stages import finalize, proofread
 from grillmaster.stages.base import MissingArtifactError, RunOptions
@@ -43,7 +43,6 @@ if TYPE_CHECKING:
     from tests.stages.conftest import MakeContext
 
     from grillmaster.config.model import AppConfig
-    from grillmaster.project.layout import ProjectLayout
     from grillmaster.project.state import ProjectState
 
 FIX = ProofreadAnswer(
@@ -122,6 +121,7 @@ def test_proofreads_in_the_stage_directory(
     assert task.tools.frames.frames_dir == project.proofread_frames_dir
     assert task.tools.check_srt is None
     assert '"summary": "summary"' in task.prompt
+    assert "Previous episode's renderings" not in task.instructions
 
 
 PROOFREAD_WATCH_CLIP = {"features": {"proofread_watch_clip": True}}
@@ -469,3 +469,30 @@ def test_runs_by_the_flag_or_the_feature(
     options = RunOptions(source=state.source_id, proofread=flag)
 
     assert proofread.STAGE.enabled(options, config) is expected
+
+
+def test_the_parents_renderings_join_the_instructions(
+    tmp_path: Path,
+    make_context: MakeContext,
+    project: ProjectLayout,
+    state: ProjectState,
+    agents: FakeAgentRunner,
+):
+    parent = ProjectLayout(tmp_path / "parent")
+    write_model(parent.prepass_briefing, make_briefing())
+    write_model(
+        parent.glossary_briefing,
+        make_briefing(summary="前回").model_copy(
+            update={"proper_nouns": [TermMapping(source="なかおき", target="中沖")]}
+        ),
+    )
+    state.parent = parent.root
+    agents.script[TASK_NAME] = FIX
+
+    proofread.STAGE.run(make_context(StageKey.PROOFREAD))
+
+    instructions = agents.task(TASK_NAME).instructions
+    assert "## Previous episode's renderings" in instructions
+    assert '"なかおき": "中沖"' in instructions
+    # Only renderings: the parent's story is not this episode's.
+    assert "前回" not in instructions

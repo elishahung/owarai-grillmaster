@@ -41,6 +41,7 @@ from grillmaster.core.prompts import (
 from grillmaster.postprocess._shared import (
     PROMPTS,
     check_skeleton,
+    parent_section,
     read_reference,
     session_copies,
     session_copy_paths,
@@ -101,6 +102,8 @@ class GlossaryInputs:
     program_instruction: str = ""
     # The on-screen text table (`telop.reference`); `None` without telops.
     telop_reference: str | None = None
+    # The previous episode's briefing; `None` without a parent.
+    parent_briefing: Briefing | None = None
 
     @property
     def glossary_copies(self) -> tuple[Path, Path]:
@@ -252,6 +255,7 @@ def build_glossary_task(
             briefing_out=workdir_name(inputs.briefing_candidate, inputs.workdir),
         ),
         name_span_rules(),
+        parent_section(inputs.parent_briefing),
         (
             render_template(
                 PROMPTS,

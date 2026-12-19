@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from grillmaster.config.programs import ProgramRules
     from grillmaster.core.model_spec import Role
     from grillmaster.core.srt import SrtBlock
-    from grillmaster.project.state import SourceInfo
+    from grillmaster.project.state import ProjectState, SourceInfo
     from grillmaster.sources.base import SourcePlatform
     from grillmaster.stages.base import RunOptions, StageContext
 
@@ -205,11 +205,6 @@ def source_context(
     state = ctx.state
     info = state.source
     official = ctx.layout.ja_official_srt
-    parent_briefing = None
-    if with_parent and state.parent is not None:
-        parent_briefing = read_model(
-            ProjectLayout(state.parent).effective_briefing(), Briefing
-        )
     return SourceContext(
         title=info.title,
         description=info.description,
@@ -217,12 +212,20 @@ def source_context(
         talents=tuple(info.talents),
         program_instruction=program_rules(ctx.config, info).instruction_text(stage),
         official_subtitles=tuple(read_srt_file(official)) if official.exists() else (),
-        parent_briefing=parent_briefing,
+        parent_briefing=parent_briefing(state) if with_parent else None,
         segments=tuple(
             SourceSegment(segment.title, TimeRange(segment.start, segment.end))
             for segment in state.segments
         ),
     )
+
+
+def parent_briefing(state: ProjectState) -> Briefing | None:
+    """The parent project's effective briefing, or `None` without a parent; a
+    configured parent whose briefing is missing fails."""
+    if state.parent is None:
+        return None
+    return read_model(ProjectLayout(state.parent).effective_briefing(), Briefing)
 
 
 def official_srt(layout: ProjectLayout) -> Path | None:

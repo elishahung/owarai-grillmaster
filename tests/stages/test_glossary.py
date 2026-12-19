@@ -7,12 +7,12 @@ import pytest
 from tests.fakes import FakeAgentRunner, make_blocks, make_briefing
 
 from grillmaster.agents.errors import AgentOutputError
-from grillmaster.core.briefing import Briefing
+from grillmaster.core.briefing import Briefing, TermMapping
 from grillmaster.core.json_artifact import read_model, write_model
 from grillmaster.core.srt import write_srt_file
 from grillmaster.core.stage_key import StageKey
 from grillmaster.postprocess.glossary_check import TASK_NAME
-from grillmaster.project.layout import session_dir
+from grillmaster.project.layout import ProjectLayout, session_dir
 from grillmaster.stages import glossary
 
 if TYPE_CHECKING:
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from tests.stages.conftest import MakeContext
 
     from grillmaster.agents.task import AgentTask
-    from grillmaster.project.layout import ProjectLayout
+    from grillmaster.project.state import ProjectState
 
 BRIEFING = make_briefing()
 CORRECTED = BRIEFING.model_copy(update={"summary": "fixed"})
@@ -73,6 +73,7 @@ def test_checks_in_the_stage_directory(
     assert task.tools.check_srt.reference_srt == project.refined_srt
     assert str(project.prepass_briefing) in task.instructions
     assert "Official CC reference" not in task.instructions
+    assert "Previous episode's renderings" not in task.instructions
 
 
 def test_a_briefing_correction_becomes_effective(
@@ -162,3 +163,30 @@ def test_official_captions_join_the_prompt(
     instructions = agents.task(TASK_NAME).instructions
     assert "Official CC reference" in instructions
     assert str(project.ja_official_srt) in instructions
+
+
+def test_the_parents_renderings_join_the_instructions(
+    tmp_path: Path,
+    make_context: MakeContext,
+    project: ProjectLayout,
+    state: ProjectState,
+    agents: FakeAgentRunner,
+):
+    parent = ProjectLayout(tmp_path / "parent")
+    write_model(parent.prepass_briefing, make_briefing())
+    write_model(
+        parent.glossary_briefing,
+        make_briefing(summary="前回").model_copy(
+            update={"proper_nouns": [TermMapping(source="なかおき", target="中沖")]}
+        ),
+    )
+    state.parent = parent.root
+    agents.script[TASK_NAME] = agent_writing(report=False)
+
+    glossary.STAGE.run(make_context(StageKey.GLOSSARY))
+
+    instructions = agents.task(TASK_NAME).instructions
+    assert "## Previous episode's renderings" in instructions
+    assert '"なかおき": "中沖"' in instructions
+    # Only renderings: the parent's story is not this episode's.
+    assert "前回" not in instructions

@@ -173,9 +173,9 @@ interrupted deletion still reruns, then `on_reset` hooks run, then files go.
 a re-run; `grill reset` refuses directories outside `projects/`.
 
 **Serial (`pipeline/serial.py`):** each project's final directory (archived
-one when `[paths] archive` is set) becomes the next `--parent`; the pre-pass
-reads `ProjectLayout(parent).effective_briefing()`. Stops at the first failure
-and logs the resume command (sources as full URLs; an `ArchivedDeliveryError` project counts as done,
+one when `[paths] archive` is set) becomes the next `--parent`; the pre-pass,
+glossary and proofread read `ProjectLayout(parent).effective_briefing()`.
+Stops at the first failure and logs the resume command (sources as full URLs; an `ArchivedDeliveryError` project counts as done,
 since re-running its source would start over, and so does a source already
 archived (`ArchivedProjectError`): its archived dir seeds the next item); emits `BatchItemStarted`.
 

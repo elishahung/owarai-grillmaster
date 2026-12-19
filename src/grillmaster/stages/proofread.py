@@ -3,8 +3,8 @@ proofread of `.work/12_glossary/checked.srt` into
 `.work/13_proofread/proofread.srt`, plus `briefing.json` when it corrected the
 briefing (+ `answer.json`, `report.md`, and the dossier `aligned.tsv`,
 `history.md`; with telops on, the on-screen text once the telop scan has
-finished). With `[features] proofread_watch_clip` the agent also gets the
-`watch_clip` tool (speech from ElevenLabs Scribe v3 unless `[watch_clip]
+finished, and with a parent the previous episode's renderings). With
+`[features] proofread_watch_clip` the agent also gets the `watch_clip` tool (speech from ElevenLabs Scribe v3 unless `[watch_clip]
 speech = false`; the scene from Meta's Muse, `[watch_clip]`; the captions from
 the telop scan's cards with telops on, else from Muse too), its
 spans kept under `watch_clip/`; the cost of the requests this run made (each
@@ -43,6 +43,7 @@ from grillmaster.stages._common import (
     flag_or_feature,
     frames_tool,
     official_srt,
+    parent_briefing,
     program_rules,
     role_params,
     split_source,
@@ -163,6 +164,7 @@ def _run(ctx: StageContext) -> str:
             ctx.config, ctx.state.source
         ).instruction_text(StageKey.PROOFREAD),
         telop_reference=None if telops is None else render_reference(telops),
+        parent_briefing=parent_briefing(ctx.state),
     )
     tools = ToolSession(
         project_root=layout.root,

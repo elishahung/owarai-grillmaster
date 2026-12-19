@@ -2,7 +2,8 @@
 into `.work/12_glossary/checked.srt` (+ `report.md` on changes, `briefing.json`
 on an accepted briefing correction, which then becomes the effective
 briefing). With telops on, it first waits for the telop scan and gets the
-on-screen text as a reference.
+on-screen text as a reference. With a parent, it also gets the previous
+episode's renderings.
 
 The agent's files are declared outputs, deleted before each fresh attempt;
 its correction is a candidate promoted only after acceptance.
@@ -27,6 +28,7 @@ from grillmaster.stages import _telop
 from grillmaster.stages._common import (
     frames_tool,
     official_srt,
+    parent_briefing,
     program_rules,
     role_params,
 )
@@ -56,6 +58,7 @@ def _run(ctx: StageContext) -> None:
             ctx.config, ctx.state.source
         ).instruction_text(StageKey.GLOSSARY),
         telop_reference=_telop.reference(ctx),
+        parent_briefing=parent_briefing(ctx.state),
     )
     tools = ToolSession(
         project_root=layout.root,

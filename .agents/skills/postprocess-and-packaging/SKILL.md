@@ -46,6 +46,11 @@ own semantic rules and get `ProgramRules.instruction_text(<stage>)` appended.
   table in the prompt (`telop_reference.md`: evidence for names and misheard
   lines, a lead not ground truth, never copied into the dialogue). No scan
   (failed side task) → the stage fails.
+- **Parent** (`--parent`, serial, `--parts`): glossary and proofread get the
+  parent's effective renderings (`_shared.parent_section`,
+  `parent_renderings.md`: names, terms, catchphrases; no summary). Consistency
+  wins over refinement (a verified kanji name does not replace the parent's
+  romanization); only a plainly wrong rendering or the fixed glossary changes one.
 - **Validation** (failure = repair round): `_shared.check_skeleton` →
   `subtitles.structure.check_aligned` (count, indexes, timecodes, non-empty).
   Glossary also needs `report.md` if the SRT or briefing changed, and a

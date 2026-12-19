@@ -57,6 +57,7 @@ from grillmaster.core.prompts import (
 from grillmaster.core.srt import SrtBlock, write_srt_file
 from grillmaster.postprocess._shared import (
     PROMPTS,
+    parent_section,
     read_reference,
     session_copies,
     session_copy_paths,
@@ -193,6 +194,8 @@ class ProofreadInputs:
     program_instruction: str = ""
     # The on-screen text table (`telop.reference`); `None` without telops.
     telop_reference: str | None = None
+    # The previous episode's briefing; `None` without a parent.
+    parent_briefing: Briefing | None = None
 
     @property
     def glossary_copies(self) -> tuple[Path, Path]:
@@ -367,6 +370,7 @@ def build_proofread_task(
             or "  - (none)",
         ),
         name_span_rules(),
+        parent_section(inputs.parent_briefing),
         (
             render_template(
                 PROMPTS,

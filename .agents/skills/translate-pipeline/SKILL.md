@@ -40,7 +40,8 @@ Stage registry, ledger, `grill reset`, layout: **project-architecture**.
 - `.work/10_chunks/<from>-<to>/` (`chunk_range_name`, `0001-0119`): `frames/`,
   `audio.ogg`, `translation.json`, `session/`; the dir is also the agent cwd.
 - `.work/10_chunks/merged.srt` — renumbered 1..N on Japanese timecodes (refine input).
-- The chunks stage and the pre-pass's parent briefing (`--parent` or serial)
+- The chunks stage and the parent briefing (`--parent` or serial;
+  `stages._common.parent_briefing`, for the pre-pass, glossary and proofread)
   read `layout.effective_briefing()` (a proofread, else glossary, copy wins when present).
 
 ## Invariants

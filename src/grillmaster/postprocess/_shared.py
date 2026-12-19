@@ -1,10 +1,11 @@
 """What the post-processing passes share: their prompt package, the
-on-screen text section, naming the files the agent writes, session copies
-of package files, reading the input SRT, the skeleton check of an
-agent-written SRT and settling a corrected briefing."""
+on-screen text and previous-episode sections, naming the files the agent
+writes, session copies of package files, reading the input SRT, the
+skeleton check of an agent-written SRT and settling a corrected briefing."""
 
 from __future__ import annotations
 
+import json
 import shutil
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
@@ -27,12 +28,29 @@ if TYPE_CHECKING:
 # Where refine and glossary check keep their prompt templates.
 PROMPTS = "grillmaster.postprocess"
 
+# The briefing fields that say how a name or term is rendered.
+_RENDERING_FIELDS = ("characters", "proper_nouns", "glossary", "catchphrases")
+
 
 def telop_section(table: str | None) -> str | None:
     """The on-screen text reference section, when the project has one."""
     if table is None:
         return None
     return render_template(PROMPTS, "telop_reference.md", telops=table)
+
+
+def parent_section(parent: Briefing | None) -> str | None:
+    """The previous episode's name and term renderings with the rule for
+    changing one, when the project has a parent."""
+    if parent is None:
+        return None
+    view = parent.prompt_dict()
+    renderings = {field: view[field] for field in _RENDERING_FIELDS}
+    return render_template(
+        PROMPTS,
+        "parent_renderings.md",
+        renderings=json.dumps(renderings, ensure_ascii=False, indent=2),
+    )
 
 
 def workdir_name(path: Path, workdir: Path) -> str:

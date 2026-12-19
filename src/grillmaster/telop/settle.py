@@ -87,6 +87,9 @@ _BOARD_SHARE = 0.5
 _CAPTION = 2.0
 # Texts whose heights are within this ratio are set alike on a board (`_level`).
 _ALIKE = 0.8
+# The letters of a text left as it is reach about this share of its height past
+# the box read for it.
+_PAST = 0.1
 # Off a board, only text up to this high (in frame heights) goes under a plate:
 # a strip's title, a row of a list. A big caption is part of the picture and
 # keeps its look.
@@ -288,7 +291,8 @@ class _Settling:
                 line,
                 text,
                 rows=len(rows),
-                height=min(rect.height for rect in own),
+                # That of its main text, not of a small label read beside it.
+                height=max(own, key=lambda rect: rect.area).height,
                 ground=ground,
                 cell=self._cell(card, text, ground.plate),
             )
@@ -297,7 +301,8 @@ class _Settling:
             )
         ]
         # A line that reads like its text (a score, a name in kanji) is left to
-        # the original, when the others have room beside that.
+        # the original, when the others have room beside that; a label right above
+        # a name has not, and cutting into the name looks worse than setting both.
         read = dict(zip(card.own, card.texts, strict=False))
         new = [
             entry
@@ -305,12 +310,10 @@ class _Settling:
             if normalize(entry.line)
             != normalize("".join(read.get(rect, "") for rect in own))
         ]
-        if 0 < len(new) < len(every):
-            kept = [entry.text for entry in every if entry not in new]
-            self._entries[n] = [
-                replace(entry, cell=_off_rows(entry, kept)) for entry in new
-            ]
-            self._kept[n] = kept
+        kept = [_with_letters(entry.text) for entry in every if entry not in new]
+        cut = [replace(entry, cell=_off_rows(entry, kept)) for entry in new]
+        if cut and kept and all(map(_keeps_text, new, cut)):
+            self._entries[n], self._kept[n] = cut, kept
             if isinstance(plates := self._set(n, others), list):
                 return plates
         self._entries[n], self._kept[n] = every, []
@@ -319,8 +322,9 @@ class _Settling:
     def _set(self, n: int, others: Sequence[Rect]) -> list[Plate] | OffPlate:
         return set_on_plates(
             self._entries[n],
-            texts=[*self.around[n].texts, *self._kept[n], *others],
+            texts=[*self.around[n].texts, *others],
             view=_rect(self._frame.visible),
+            kept=self._kept[n],
         )
 
     def _cell(self, card: Card, text: Rect, plate: Colour) -> Rect:
@@ -361,6 +365,22 @@ class _Settling:
         ]
         found = [ground for ground in grounds if ground is not None]
         return found if len(found) == len(grounds) else None
+
+
+def _with_letters(text: Rect) -> Rect:
+    """The box read for a `text` with all of its letters in it."""
+    past = _PAST * text.height
+    return Rect(text.x0, text.y0 - past, text.x1, text.y1 + past)
+
+
+def _keeps_text(entry: Entry, cut: Entry) -> bool:
+    """Whether an entry whose cell was `cut` back still covers its own text, but
+    for what its box and that of the row beside it overlap by anyway."""
+    before, after = (
+        min(each.cell.y1, entry.text.y1) - max(each.cell.y0, entry.text.y0)
+        for each in (entry, cut)
+    )
+    return before - after <= _PAST * entry.text.height
 
 
 def _off_rows(entry: Entry, kept: Sequence[Rect]) -> Rect:

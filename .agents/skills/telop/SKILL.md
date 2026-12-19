@@ -325,7 +325,8 @@ translation such texts made as many spots worse as better, 2026-10-28):
   into one block: no placement saves them, the selector must answer by row.
 A line that reads like its text (a score, a kanji name) is left to the
 original when the rest has room beside it: set again, scores stood smaller than
-those next to them. The box over a text fills at most its **cell**, read before
+those next to them. A label right above a name has none, so both are set again
+rather than one cutting into the other. The box over a text fills at most its **cell**, read before
 its letters are sized (`ground.cell_around`): up to the lines around it, known by
 some plate between them and the text or by going on past the text (a table's
 grid, a strip's frame); cut afterwards, the letters no longer fitted and the

@@ -81,11 +81,11 @@ def flat_screen(
     )
 
 
-def telops(*cards: tuple[str, Sequence[Box]]) -> TelopSubtitles:
+def telops(*cards: tuple[str, Sequence[Box]], ja: str = "ja") -> TelopSubtitles:
     return TelopSubtitles(
         items=[
             TelopSubtitle(
-                id=n, start=START, end=END, ja="ja", zh=zh, boxes=list(boxes), beside=[]
+                id=n, start=START, end=END, ja=ja, zh=zh, boxes=list(boxes), beside=[]
             )
             for n, (zh, boxes) in enumerate(cards, 1)
         ]
@@ -697,19 +697,9 @@ def test_a_line_that_reads_like_its_text_is_left_as_it_is(fake_ffmpeg: FakeFfmpe
     scores: list[Box] = [
         (0.08 + n * 0.18, 0.3, 0.17 + n * 0.18, 0.42) for n in range(5)
     ]
-    board = TelopSubtitles(
-        items=[
-            TelopSubtitle(
-                id=n,
-                start=START,
-                end=END,
-                ja="ウエストランド / 98",
-                zh="Westland\n98",
-                boxes=[name, score],
-                beside=[],
-            )
-            for n, (name, score) in enumerate(zip(names, scores, strict=True), 1)
-        ]
+    board = telops(
+        *(("Westland\n98", pair) for pair in zip(names, scores, strict=True)),
+        ja="ウエストランド / 98",
     )
 
     drawn = events(
@@ -717,6 +707,48 @@ def test_a_line_that_reads_like_its_text_is_left_as_it_is(fake_ffmpeg: FakeFfmpe
     )
 
     assert [event.rpartition("}")[2] for event in drawn[5:]] == ["Westland"] * 5
+
+
+def test_a_label_right_above_a_kept_name_does_not_cut_into_it(
+    fake_ffmpeg: FakeFfmpeg,
+):
+    # 水曜日のダウンタウン 2026-12-16, 33:54: the box of アイドル runs into that
+    # of 宮本琢磨, whose letters lost their tops.
+    names: list[Box] = [
+        (0.1 + n * 0.17, 0.686, 0.2 + n * 0.17, 0.723) for n in range(5)
+    ]
+    labels: list[Box] = [(x0, 0.672, x0 + 0.03, 0.691) for x0, *_ in names]
+    board = telops(
+        *(("偶像\n宮本琢磨", pair) for pair in zip(labels, names, strict=True)),
+        ja="アイドル / 宮本琢磨",
+    )
+
+    drawn = events(
+        render_telop_ass(board, screen=flat_screen(fake_ffmpeg, [*names, *labels]))
+    )
+
+    # There is no room beside the name: both are set again.
+    assert sum(event.endswith("宮本琢磨") for event in drawn) == 5
+
+
+def test_a_small_label_beside_a_text_does_not_set_its_size(fake_ffmpeg: FakeFfmpeg):
+    # 水曜日のダウンタウン 2025-12-24, 62:20: 死亡原因 in small print and the cause
+    # in big letters are one entry, set as small as the label.
+    rows: list[list[Box]] = [
+        [(0.2, y, 0.25, y + 0.028), (0.255, y, 0.6, y + 0.055)]
+        for y in (0.1 + n * 0.15 for n in range(5))
+    ]
+    board = telops(*(("死因：失血身亡", row) for row in rows))
+
+    drawn = events(
+        render_telop_ass(
+            board, screen=flat_screen(fake_ffmpeg, [box for row in rows for box in row])
+        )
+    )
+
+    sizes = [int(size) for size in re.findall(r"\\fs(\d+)", "".join(drawn))]
+    assert len(sizes) == 5
+    assert min(sizes) >= 42
 
 
 def test_the_letters_of_a_board_are_about_one_size(fake_ffmpeg: FakeFfmpeg):

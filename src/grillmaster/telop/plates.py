@@ -120,11 +120,16 @@ def widest_box(text: Rect) -> Rect:
 
 
 def set_on_plates(
-    entries: Sequence[Entry], *, texts: Sequence[Rect], view: Rect
+    entries: Sequence[Entry],
+    *,
+    texts: Sequence[Rect],
+    view: Rect,
+    kept: Sequence[Rect] = (),
 ) -> list[Plate] | OffPlate:
     """Each entry on the box of the text it stands for, its letters about as
     big as that text's; the reason when one does not fit without covering one
-    of the other `texts`."""
+    of the other `texts` or touching a `kept` one, which is left as it is right
+    beside them."""
     plates: list[Plate] = []
     for n, entry in enumerate(entries):
         # Off the card's other rows when it can be. A label right above a name
@@ -135,11 +140,12 @@ def set_on_plates(
             *(other.text for other in entries[n + 1 :]),
         ]
         as_high = min(entry.biggest, max(round(entry.height), _SMALLEST))
-        fitted = _fitted(entry, view, [*texts, *rows], entry.biggest) or _fitted(
-            entry, view, texts, as_high
+        fitted = _fitted(entry, view, [*texts, *rows], kept, entry.biggest) or _fitted(
+            entry, view, texts, kept, as_high
         )
         if fitted is None:
-            shortest = _fitted(replace(entry, line="\u5b57"), view, texts, _SMALLEST)
+            short = replace(entry, line="\u5b57")
+            shortest = _fitted(short, view, texts, kept, _SMALLEST)
             return OffPlate.LONG if shortest else OffPlate.ROOM
         plates.append(fitted)
     return plates
@@ -196,7 +202,11 @@ def rows_for(
 
 
 def _fitted(
-    entry: Entry, view: Rect, texts: Sequence[Rect], biggest: int
+    entry: Entry,
+    view: Rect,
+    texts: Sequence[Rect],
+    kept: Sequence[Rect],
+    biggest: int,
 ) -> Plate | None:
     """The plate over an entry's text with its line at the biggest size up to
     `biggest` that fits: inside its cell, else over the lines around it."""
@@ -208,7 +218,12 @@ def _fitted(
             room = min(wider * entry.text.width + 2 * _PAD, _around(entry.text, within))
             smallest = best.font_size + 1 if best else _SMALLEST
             for size in range(biggest, smallest - 1, -2):
-                if plate := _set_at(entry, size, room, within, texts):
+                plate = _set_at(entry, size, room, within)
+                if (
+                    plate is not None
+                    and not any(_covers(plate.box, text, entry.text) for text in texts)
+                    and not any(plate.box.overlap(row) for row in kept)
+                ):
                     best = plate
                     break
             if best is not None and best.font_size >= READABLE:
@@ -218,9 +233,7 @@ def _fitted(
     return None
 
 
-def _set_at(
-    entry: Entry, size: int, room: float, within: Rect, texts: Sequence[Rect]
-) -> Plate | None:
+def _set_at(entry: Entry, size: int, room: float, within: Rect) -> Plate | None:
     """The plate with the line set at `size` in a box `room` wide. A text of one
     row keeps to one, its letters narrower, rather than breaking into two; one
     of several keeps its rows."""
@@ -235,10 +248,8 @@ def _set_at(
         width = max(text_width(row, size) for row in rows)
         narrow = min(1.0, room / width)
         height = len(rows) * size * _ROW_HEIGHT
-        if narrow < _NARROWEST or height > tall:
-            continue
-        box = _over(entry.text, narrow * width, height, within)
-        if not any(_covers(box, text, entry.text) for text in texts):
+        if narrow >= _NARROWEST and height <= tall:
+            box = _over(entry.text, narrow * width, height, within)
             return Plate(box, entry.ground, rows, size, narrow)
     return None
 

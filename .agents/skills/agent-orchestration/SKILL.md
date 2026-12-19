@@ -91,7 +91,7 @@ claude and gemini TOOL_ISOLATION, only codex IMAGE_GENERATION and FAST_MODE. Req
 WEB_SEARCH for prepass/date research) + derived: schema→SCHEMA_OUTPUT,
 `max_repairs > 0`→RESUME, each media kind→its `MEDIA_KINDS` capability,
 `builtin_tools=False`→TOOL_ISOLATION, tools→MCP,
-frames tool on a `NEXT_MESSAGE` backend→RESUME + IMAGE_INPUT.
+a tool that shows stills on a `NEXT_MESSAGE` backend→RESUME + IMAGE_INPUT.
 Stages check `runner.capabilities(role)` (`accepts_audio`) before adding audio.
 
 ## Adapters (`adapters/`, loaded lazily by `AdapterRegistry`)
@@ -99,8 +99,8 @@ Stages check `runner.capabilities(role)` (`accepts_audio`) before adding audio.
 `base.py`: `media_delivery` (`ATTACHED`, or `VIEW_FILE`: the runner lists
 absolute paths to open in one parallel turn), `tool_image_delivery` (frames
 tool images: `INLINE`, `VIEW_FILE`, or `NEXT_MESSAGE`: the runner writes
-`tools.json` with `frames.pending_frames` = `<session>/frames_pending.txt`,
-`get_frames` returns text and appends paths there (`core.tool_session`
+`tools.json` with `pending_frames` = `<session>/frames_pending.txt`,
+the tool returns text and appends paths there (`core.tool_session`
 `leave_`/`take_pending_frames`), and the runner resumes with
 `prompt.frames_message()` + those images; not a repair, at most
 `MAX_FRAME_TURNS`, counted as `frame_turns` in `result.json`), `schema_delivery` (`NATIVE`; `FINISH_TOOL`: the runner
@@ -277,6 +277,11 @@ tools with a sub-config in `ToolSession` exist; a bad manifest exits 2.
 returned as MCP image content (with `pending_frames`: text only, paths appended
 to that file). `check_srt(path)`: skeleton check of an
 absolute path against `reference_srt` → `VALID` / `INVALID` + problems.
+`preview_board(entries)`: a draft of one telop board drawn on the video, with
+notes (telop skill); at most `MAX_PREVIEWS` (3) per board and session. It
+calls `telop`, hence `agent_tools` sits above `telop` in `.importlinter`.
+Tools that show stills (`ToolSession.shows_stills`) return them through
+`_media.with_stills`, which honours `pending_frames`.
 `watch_clip(start, end, question="")` (`watch_clip.py`, async: parallel calls overlap, ≤8
 Muse requests at once; `server.py` marks it `readOnlyHint`, without which
 Claude's CLI runs a turn's MCP calls one by one): cuts ≤ `max_span_s` anywhere in `video` into

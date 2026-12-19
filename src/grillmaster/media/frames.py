@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 
 _FRAME_TIMEOUT_S = 120.0
 _JPEG_QUALITY = "2"  # mjpeg qscale: 2 is near-lossless
+_JPEG = ("-f", "image2", "-update", "1", "-c:v", "mjpeg", "-q:v", _JPEG_QUALITY)
 _MAX_WORKERS = 4
 
 
@@ -73,10 +74,9 @@ def _extract_one(
 ) -> None:
     # Unique per worker: parallel tool calls may extract the same timestamp.
     partial = path.with_name(f".{path.name}.{os.getpid()}-{threading.get_ident()}.tmp")
-    landscape = "gte(iw,ih)"
-    scale = f"scale='if({landscape},{max_side},-2)':'if({landscape},-2,{max_side})'"
-    jpeg = ("-f", "image2", "-update", "1", "-c:v", "mjpeg", "-q:v", _JPEG_QUALITY)
-    _write_frame(runner, video, time, partial, scale=scale, encoding=jpeg)
+    _write_frame(
+        runner, video, time, partial, filters=_fitted(max_side), encoding=_JPEG
+    )
     partial.replace(path)
 
 
@@ -97,8 +97,36 @@ def read_frame(
         scale = f"scale={width}:{height}"
         if filters is not None:
             scale = f"{filters},{scale}"
-        _write_frame(runner, video, time, out, scale=scale, encoding=rgb)
+        _write_frame(runner, video, time, out, filters=scale, encoding=rgb)
         return out.read_bytes()
+
+
+def burned_frame(
+    runner: FfmpegRunner,
+    video: Path,
+    time: float,
+    out: Path,
+    *,
+    subtitles: Path,
+    max_side: int,
+) -> None:
+    """The frame at `time` as a JPEG of `max_side`, with the ASS file
+    `subtitles` (a plain name: ffmpeg's filter syntax) burned in."""
+    burn = f"setpts=PTS-STARTPTS+{time:.3f}/TB,subtitles={subtitles.name}"
+    _write_frame(
+        runner,
+        video.resolve(),
+        time,
+        out.resolve(),
+        filters=f"{burn},{_fitted(max_side)}",
+        encoding=_JPEG,
+        cwd=subtitles.parent,
+    )
+
+
+def _fitted(max_side: int) -> str:
+    landscape = "gte(iw,ih)"
+    return f"scale='if({landscape},{max_side},-2)':'if({landscape},-2,{max_side})'"
 
 
 def _write_frame(
@@ -107,8 +135,9 @@ def _write_frame(
     time: float,
     out: Path,
     *,
-    scale: str,
+    filters: str,
     encoding: tuple[str, ...],
+    cwd: Path | None = None,
 ) -> None:
     """Writes the frame at `time` to `out`, or raises leaving nothing there."""
     runner.run(
@@ -120,11 +149,12 @@ def _write_frame(
             "-frames:v",
             "1",
             "-vf",
-            scale,
+            filters,
             *encoding,
             str(out),
         ),
         timeout=_FRAME_TIMEOUT_S,
+        cwd=cwd,
     )
     # A seek past the last frame exits 0 without writing anything.
     if not out.exists() or out.stat().st_size == 0:

@@ -368,8 +368,8 @@ def test_boards_close_in_time_settle_each_translation_once(fake_ffmpeg: FakeFfmp
 
     first, second = _boards(cards)
 
-    assert first == list(range(10))
-    assert second == list(range(10, 15))
+    assert first == (list(range(10)), [])
+    assert second == (list(range(10, 15)), [])
 
 
 def card_at(start: float, n: int) -> Card:
@@ -435,7 +435,8 @@ def on_plates(lines: list[str], own: list[Rect]) -> list[tuple[Rect, tuple[str, 
         texts=[],
         view=Rect(0, 0, 1920, 1080),
     )
-    return [(plate.box, plate.rows) for plate in plates or []]
+    assert isinstance(plates, list)
+    return [(plate.box, plate.rows) for plate in plates]
 
 
 def test_a_group_over_a_name_is_one_entry():
@@ -455,6 +456,18 @@ def test_a_group_over_a_name_is_one_entry():
     assert own[1].y1 < first.y1 < own[2].y0
     assert own[1].y1 < second.y0 < own[2].y0
     assert second.y1 > own[3].y1
+
+
+def test_a_paragraph_with_a_short_last_line_is_one_entry():
+    # ブクロ連載 2026-10-31, 19:44: a chat bubble of two lines.
+    first, last = Rect(150, 410, 700, 445), Rect(152, 455, 260, 490)
+
+    ((box, _),) = on_plates(["不好意思，我去針灸，現在剛結束！"], [first, last])
+
+    assert box.x1 >= first.x1
+    # Set elsewhere than at the start of the line it is something else.
+    answer = Rect(590, 455, 700, 490)
+    assert on_plates(["不好意思"], [first, answer]) == []
 
 
 def test_lines_that_cannot_be_told_apart_are_not_set_on_plates():

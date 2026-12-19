@@ -39,22 +39,17 @@ class ToolName(StrEnum):
     GET_FRAMES = "get_frames"
     CHECK_SRT = "check_srt"
     WATCH_CLIP = "watch_clip"
+    PREVIEW_BOARD = "preview_board"
 
 
 class FramesTool(FrozenModel):
-    """`get_frames`: stills from `video`, cached under `frames_dir`.
-
-    With `pending_frames` (set by the agent runner for a backend whose tool
-    results cannot carry images) the tool returns text only and appends each
-    frame's path to that file, one per line; the runner attaches them to the
-    session's next message."""
+    """`get_frames`: stills from `video`, cached under `frames_dir`."""
 
     video: Path
     frames_dir: Path
     # Seconds; `None` as the end means "to the end of the video".
     window: tuple[float, float | None]
     max_side: int
-    pending_frames: Path | None = None
 
     @model_validator(mode="after")
     def _check_ranges(self) -> FramesTool:
@@ -67,7 +62,7 @@ class FramesTool(FrozenModel):
 
 
 def leave_pending_frames(path: Path, frames: Iterable[Path]) -> None:
-    """Add `frames` to the pending list at `path` (`FramesTool.pending_frames`)."""
+    """Add `frames` to the pending list at `path` (`ToolSession.pending_frames`)."""
     with path.open("a", encoding="utf-8") as handle:
         handle.writelines(f"{frame}\n" for frame in frames)
 
@@ -135,11 +130,36 @@ class WatchClipTool(FrozenModel):
         return self
 
 
+class PreviewBoardTool(FrozenModel):
+    """`preview_board`: a draft of one board's telop translations drawn on
+    `video`. `cards` is the project's `cards.json`, `scan` its OCR scan,
+    `dialogue` the final subtitles; stills (longest side `max_side`) go to
+    `previews_dir`."""
+
+    video: Path
+    cards: Path
+    scan: Path
+    dialogue: Path
+    previews_dir: Path
+    max_side: int
+
+
 class ToolSession(FrozenModel):
+    """With `pending_frames` (set by the agent runner for a backend whose tool
+    results cannot carry images) the tools that show stills return text only
+    and append each still's path to that file, one per line; the runner
+    attaches them to the session's next message."""
+
     project_root: Path
     frames: FramesTool | None
     check_srt: SrtCheckTool | None
     watch_clip: WatchClipTool | None
+    preview_board: PreviewBoardTool | None = None
+    pending_frames: Path | None = None
+
+    @property
+    def shows_stills(self) -> bool:
+        return self.frames is not None or self.preview_board is not None
 
     @property
     def allowed(self) -> frozenset[ToolName]:
@@ -148,6 +168,7 @@ class ToolSession(FrozenModel):
             ToolName.GET_FRAMES: self.frames,
             ToolName.CHECK_SRT: self.check_srt,
             ToolName.WATCH_CLIP: self.watch_clip,
+            ToolName.PREVIEW_BOARD: self.preview_board,
         }
         return frozenset(name for name, config in tools.items() if config is not None)
 

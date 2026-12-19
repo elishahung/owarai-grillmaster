@@ -50,7 +50,7 @@ if TYPE_CHECKING:
 
     from grillmaster.core.srt import SrtBlock
     from grillmaster.telop.geometry import Rect
-    from grillmaster.telop.placement import Card, Cue
+    from grillmaster.telop.placement import Card, Placed
     from grillmaster.telop.plates import Plate
     from grillmaster.telop.screen import Screen
     from grillmaster.telop.select import TelopSubtitles
@@ -111,29 +111,42 @@ def _plate_texts(plate: Plate, box: Rect) -> tuple[str, str]:
     return drawn, written
 
 
-def _events(
+def place(
     subtitles: TelopSubtitles,
-    frame: PictureBox,
-    cues: Sequence[Cue],
+    frame: PictureBox = FULL_PICTURE,
     *,
-    screen: Screen | None,
-    clear_covered: bool,
-) -> list[str]:
-    view = frame.visible
-    # Event margins keep the wrapping width inside the picture.
-    margins = (
-        f"{view.x + MARGIN_H},{PLAY_RES_X - view.x - view.width + MARGIN_H},"
-        f"{view.y + MARGIN_V}"
-    )
+    dialogue: Sequence[SrtBlock] = (),
+    margins: DialogueMargins = DIALOGUE_MARGINS,
+    screen: Screen | None = None,
+    clear_covered: bool = False,
+) -> list[Placed]:
+    """Where each translation goes inside `frame`, in the order they come up:
+    off the `dialogue` set within `margins` where it can be (with
+    `clear_covered`, clear of it over a card it covers: `_clear_of_cues`) and
+    off the untranslated text of the `screen` (`settled`)."""
+    cues = dialogue_cues(dialogue, margins)
     cards = [
         card
         for item in sorted(subtitles.items, key=lambda item: (item.start, item.id))
         if (card := card_of(item, frame)) is not None
     ]
-    placed = (
-        beside_cards(cards, view, cues, clear_covered=clear_covered)
-        if screen is None
-        else settled(cards, screen, frame, cues, clear_covered=clear_covered)
+    if screen is None:
+        return beside_cards(cards, frame.visible, cues, clear_covered=clear_covered)
+    return settled(cards, screen, frame, cues, clear_covered=clear_covered)
+
+
+def draw(
+    placed: Sequence[Placed],
+    frame: PictureBox = FULL_PICTURE,
+    *,
+    screen: Screen | None = None,
+) -> list[str]:
+    """The `Dialogue` events of the `placed` translations."""
+    view = frame.visible
+    # Event margins keep the wrapping width inside the picture.
+    margins = (
+        f"{view.x + MARGIN_H},{PLAY_RES_X - view.x - view.width + MARGIN_H},"
+        f"{view.y + MARGIN_V}"
     )
     # Under every text: the boxes of tight rows run into the rows beside them.
     boxes: list[str] = []
@@ -179,17 +192,16 @@ def telop_events(
     screen: Screen | None = None,
     clear_covered: bool = False,
 ) -> list[str]:
-    """The telop layer's `Dialogue` events inside `frame`, kept off the
-    `dialogue` set within `margins` where it can be (with `clear_covered`,
-    clear of it over a card it covers: `_clear_of_cues`) and off the
-    untranslated text of the `screen` (`settled`); they take `STYLES`."""
-    return _events(
+    """The telop layer's `Dialogue` events (`place`); they take `STYLES`."""
+    placed = place(
         subtitles,
         frame,
-        dialogue_cues(dialogue, margins),
+        dialogue=dialogue,
+        margins=margins,
         screen=screen,
         clear_covered=clear_covered,
     )
+    return draw(placed, frame, screen=screen)
 
 
 def render_telop_ass(

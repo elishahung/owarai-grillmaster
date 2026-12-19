@@ -2,9 +2,7 @@
 
 Frames are also kept under the manifest's `frames_dir` for auditing; the
 text item lists each timestamp with its file path, so a backend that drops
-image results can still open the files itself. With the manifest's
-`pending_frames` the images are not returned at all: their paths go to that
-file for the runner to attach to the next message.
+image results can still open the files itself.
 """
 
 from __future__ import annotations
@@ -14,33 +12,32 @@ from functools import cached_property
 from typing import TYPE_CHECKING
 
 from mcp.server.fastmcp.exceptions import ToolError
-from mcp.server.fastmcp.utilities.types import Image
-from mcp.types import ImageContent, TextContent
 
-from grillmaster.agent_tools._media import media_duration
-from grillmaster.core.tool_session import leave_pending_frames
+# At runtime: the tool's schema is built from the handler's annotations.
+from mcp.types import ImageContent, TextContent  # noqa: TC002
+
+from grillmaster.agent_tools._media import media_duration, with_stills
 from grillmaster.media.errors import MediaError
 from grillmaster.media.frames import extract_frames
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from grillmaster.core.tool_session import FramesTool
     from grillmaster.media.ffmpeg import FfmpegRunner
 
 MAX_FRAMES_PER_CALL = 20
-# The reply's tail when the frames are left for the next message.
-PENDING_NOTE = (
-    "The images are not in this result: they are attached to the next "
-    "message. End this turn now with a short note and continue once they "
-    "arrive."
-)
 
 
 class FrameGrabber:
     """Serves `get_frames` for one session; probes the video duration once."""
 
-    def __init__(self, config: FramesTool, runner: FfmpegRunner) -> None:
+    def __init__(
+        self, config: FramesTool, runner: FfmpegRunner, pending: Path | None
+    ) -> None:
         self._config = config
         self._runner = runner
+        self._pending = pending
 
     def describe(self) -> str:
         """Tool description with this session's window and limit."""
@@ -48,7 +45,7 @@ class FrameGrabber:
         end_text = "the end of the video (exclusive)" if end is None else f"{end:.3f}s"
         delivery = (
             "attach them to your next message"
-            if self._config.pending_frames is not None
+            if self._pending is not None
             else "return them as images"
         )
         return (
@@ -74,15 +71,8 @@ class FrameGrabber:
         listing = "\n".join(
             f"{time:.3f}s: {path}" for time, path in zip(timestamps, paths, strict=True)
         )
-        if (pending := self._config.pending_frames) is not None:
-            leave_pending_frames(pending, paths)
-            text = f"{len(paths)} frame(s) extracted:\n{listing}\n{PENDING_NOTE}"
-            return [TextContent(type="text", text=text)]
-        header = TextContent(
-            type="text",
-            text=f"{len(paths)} frame(s), images follow in this order:\n{listing}",
-        )
-        return [header, *(Image(path=path).to_image_content() for path in paths)]
+        text = f"{len(paths)} frame(s), images in this order:\n{listing}"
+        return with_stills(text, paths, self._pending)
 
     def _validate(self, times: list[float]) -> list[float]:
         """Sorted, millisecond-unique timestamps; raises `ToolError` otherwise."""

@@ -432,6 +432,11 @@ class ProjectLayout:
         return self.work_dir(StageKey.TELOP) / "frames"
 
     @property
+    def telop_previews_dir(self) -> Path:
+        """Drafts of boards the telop selector drew with `preview_board`."""
+        return self.work_dir(StageKey.TELOP) / "previews"
+
+    @property
     def telop_cht_json(self) -> Path:
         """Selected, translated telops; burned in at package time."""
         return self.subs_dir / "telop.cht.json"

@@ -16,7 +16,7 @@ from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP, Image
 
-from grillmaster.agent_tools.frames import PENDING_NOTE
+from grillmaster.agent_tools._media import PENDING_NOTE
 from grillmaster.core.tool_session import ToolSession, leave_pending_frames
 
 GREEN = (0, 170, 0)
@@ -29,12 +29,13 @@ _session: ToolSession | None = None
 def get_frames(times: list[float]) -> Image | str:
     """Return the video frame at the given timestamps (seconds) as an image."""
     frames = _session.frames if _session is not None else None
-    if frames is None or frames.pending_frames is None:
+    pending = _session.pending_frames if _session is not None else None
+    if frames is None or pending is None:
         return Image(data=solid_png(GREEN), format="png")
     frames.frames_dir.mkdir(parents=True, exist_ok=True)
     frame = frames.frames_dir / "frame_green.png"
     frame.write_bytes(solid_png(GREEN))
-    leave_pending_frames(frames.pending_frames, [frame])
+    leave_pending_frames(pending, [frame])
     return f"{len(times)} frame(s) extracted:\n{frame}\n{PENDING_NOTE}"
 
 

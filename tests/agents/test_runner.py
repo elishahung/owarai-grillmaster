@@ -630,9 +630,8 @@ def _ask_for_frames(*frames: Path) -> Callable[[TurnRequest], None]:
 
     def leave(request: TurnRequest) -> None:
         manifest = ToolSession.load(request.session_dir / "tools.json")
-        assert manifest.frames is not None
-        assert manifest.frames.pending_frames is not None
-        leave_pending_frames(manifest.frames.pending_frames, frames)
+        assert manifest.pending_frames is not None
+        leave_pending_frames(manifest.pending_frames, frames)
 
     return leave
 
@@ -660,7 +659,7 @@ def test_requested_frames_come_with_the_next_message_without_a_repair(
     assert frames_turn.request.media == (Media(MediaKind.IMAGE, frame),)
     assert frames_turn.request.message.startswith("【畫面】")
     assert not (tmp_path / "refine" / "session" / "frames_pending.txt").exists()
-    assert (ActivityKind.TOOL_RESULT, "get_frames: 1 frame(s) attached") in activities(
+    assert (ActivityKind.TOOL_RESULT, "1 frame(s) attached") in activities(
         recording_sink
     )
 

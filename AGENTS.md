@@ -8,7 +8,7 @@ touching (paths under `src/grillmaster/`):
 | Touching…                                                                 | Read first |
 |---------------------------------------------------------------------------|------------|
 | `pipeline/`, `stages/` (stage API, metadata → transcript stages), `project/`, `config/`, `events/`, `tui/`, `cli/`, `core/`, `sources/`, `media/`, `asr/`, `glossary/`, `reveals/` | **project-architecture** |
-| `agents/` (runner, adapters, schema, repair, sessions), `agent_tools/` (MCP `get_frames`, `check_srt`) | **agent-orchestration** |
+| `agents/` (runner, adapters, schema, repair, sessions), `agent_tools/` (MCP `get_frames`, `check_srt`, `watch_clip`, `preview_board`) | **agent-orchestration** |
 | `translate/`, `stages/prepass.py`, `stages/chunks.py`, `core/briefing.py` | **translate-pipeline** |
 | `postprocess/`, `extras/`, `subtitles/`, `package/`, their stages, side tasks, delivery | **postprocess-and-packaging** |
 | `live_chat/`, `stages/chat_fetch.py`, `stages/chat_translate.py` (`--chat`) | **live-chat** |

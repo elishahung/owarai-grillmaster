@@ -11,6 +11,7 @@ boxes were tried on 2026-10-27 and withdrawn).
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import Enum
 from itertools import pairwise
 from typing import TYPE_CHECKING
 
@@ -32,15 +33,17 @@ _ROW_HEIGHT = 1.15
 _PAD = 4
 _TALLER = 16
 # How much wider than the text it stands for the box may be, least first; a
-# wider one is taken only for text too small (under `_READABLE`) otherwise.
+# wider one is taken only for text too small (under `READABLE`) otherwise.
 _WIDER = (1.0, 1.25, 1.5)
-_READABLE = 32
+READABLE = 32
 # Share of another text (of the smaller of the two) a box may cover.
 _COVERS = 0.15
 # Share of an entry's box its rows fill: less is a sparse block (a table's
 # column of cells, a form's label and answer), whose box would hide what is
-# between them.
+# between them. Rows of one box each that start within `_FLUSH` of their height
+# of the entry's left edge are a paragraph: right of a short one is its plate.
 _FILLED = 0.6
+_FLUSH = 0.5
 # Rows of the card an entry may take, every entry as many: one line for a
 # whole list, or for a heading with its notes, names no row of it.
 _ROWS = 3
@@ -48,6 +51,29 @@ _ROWS = 3
 # the gaps inside them, and `_PAD` more: in evenly spaced rows nothing tells
 # which translation line stands for which.
 _APART = 1.5
+
+
+class OffPlate(Enum):
+    """Why a translation is not set on its card's own lines."""
+
+    # Too little comes up with it to be a board.
+    ALONE = "alone"
+    # It is a caption up with a board, much bigger than its entries.
+    CAPTION = "caption"
+    # It could be, but less than half of its board can.
+    BOARD = "board"
+    # The card is vertical or its lines move.
+    MOVING = "moving"
+    # The text stands on the picture, not on a flat plate.
+    PICTURE = "picture"
+    # Another reading of the same row has its translation there.
+    TWICE = "twice"
+    # Its lines do not pair with the card's rows (`rows_for`).
+    ROWS = "rows"
+    # It is too long; a shorter one fits.
+    LONG = "long"
+    # Not even one letter fits without covering another text.
+    ROOM = "room"
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,17 +93,18 @@ def set_on_plates(
     like: float,
     texts: Sequence[Rect],
     view: Rect,
-) -> list[Plate] | None:
+) -> list[Plate] | OffPlate:
     """Each entry's translation on the box of the text it stands for, set
-    about as big as that text's characters (`like`); `None` when one does not
-    fit or would cover one of the other `texts`."""
+    about as big as that text's characters (`like`); the reason when one does
+    not fit without covering one of the other `texts`."""
     biggest = round(min(max(_LIKE * like, _USUAL), _BIGGEST))
     plates: list[Plate] = []
     for line, entry, ground in entries:
         others = [*texts, *(plate.box for plate in plates)]
         fitted = _fitted(line, entry, view, others, biggest)
         if fitted is None:
-            return None
+            shortest = _fitted("\u5b57", entry, view, others, biggest)
+            return OffPlate.LONG if shortest else OffPlate.ROOM
         box, rows, size = fitted
         plates.append(Plate(box, ground, rows, size))
     return plates
@@ -115,9 +142,17 @@ def rows_for(lines: Sequence[str], own: Sequence[Rect]) -> list[Rect] | None:
     if len(sizes) > 1 or max(sizes) > _ROWS:
         return None
     for start, end in pairwise(cuts):
-        parts = [rect for row in rows[start:end] for rect in row]
-        entry = span(parts)
-        if sum(rect.area for rect in parts) < _FILLED * entry.area:
+        group = rows[start:end]
+        entry = span([rect for row in group for rect in row])
+        flush = all(
+            len(row) == 1 and row[0].x0 - entry.x0 <= _FLUSH * row[0].height
+            for row in group
+        )
+        filled = sum(
+            entry.width * row[0].height if flush else sum(rect.area for rect in row)
+            for row in group
+        )
+        if filled < _FILLED * entry.area:
             return None
         entries.append(entry)
     return entries
@@ -146,7 +181,7 @@ def _fitted(
                 continue
             best = (box, rows, size)
             break
-        if best is not None and best[2] >= _READABLE:
+        if best is not None and best[2] >= READABLE:
             break
     return best
 

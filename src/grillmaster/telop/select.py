@@ -167,6 +167,7 @@ def build_select_task(
         role=Role.TELOP,
         instructions=join_sections(
             load_prompt(__package__, "select.md"),
+            load_prompt(__package__, "preview.md") if tools.preview_board else None,
             name_span_rules(),
             render_program_instruction(inputs.program_instruction),
         ),

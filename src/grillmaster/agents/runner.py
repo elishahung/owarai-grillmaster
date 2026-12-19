@@ -452,12 +452,11 @@ class AgentRunner:
         tools = task.tools
         if (
             tools is not None
-            and tools.frames is not None
+            and tools.shows_stills
             and adapter.tool_image_delivery is ToolImageDelivery.NEXT_MESSAGE
         ):
             pending = session_dir / PENDING_FRAMES_FILE
-            frames = tools.frames.model_copy(update={"pending_frames": pending})
-            tools = tools.model_copy(update={"frames": frames})
+            tools = tools.model_copy(update={"pending_frames": pending})
         message = prompt.compose_message(
             task.instructions,
             task.prompt,
@@ -585,7 +584,7 @@ class AgentRunner:
                     )
                 self._check_resumable(task.name, final.session_id, "a frames turn")
                 state.frame_turns += 1
-                summary = f"get_frames: {len(frames)} frame(s) attached"
+                summary = f"{len(frames)} frame(s) attached"
                 self._activity(task.name, ActivityKind.TOOL_RESULT, summary)
                 message = prompt.frames_message()
                 images = tuple(Media(MediaKind.IMAGE, frame) for frame in frames)
@@ -834,10 +833,7 @@ def _required_capabilities(
         required.add(Capability.TOOL_ISOLATION)
     if task.tools is not None:
         required.add(Capability.MCP)
-        if (
-            task.tools.frames is not None
-            and tool_images is ToolImageDelivery.NEXT_MESSAGE
-        ):
+        if task.tools.shows_stills and tool_images is ToolImageDelivery.NEXT_MESSAGE:
             required |= {Capability.RESUME, Capability.IMAGE_INPUT}
     return frozenset(required)
 

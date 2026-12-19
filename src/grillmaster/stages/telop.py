@@ -6,8 +6,8 @@ write `.subs/telop.cht.json`, which packaging burns in beside each card and
 the compose delivery step adds to `video.cht.ass`.
 
 Whether it runs is decided in `stages._telop`. `.work/16_telop/` keeps
-`cards.json` (the rules' view, rewritten every run), the session and the
-fetched frames. The deliverable is hand-editable; `grill reset <id> --only
+`cards.json` (the rules' view, rewritten every run), the session, the
+fetched frames and the previews of boards. The deliverable is hand-editable; `grill reset <id> --only
 telop` selects again from the kept scan. `grill telop` runs this stage on a
 finished or archived project whatever its ledger says, then composes
 `video.cht.ass` again; `grill package` burns it in.
@@ -24,11 +24,12 @@ from grillmaster.core.json_artifact import read_model, write_model
 from grillmaster.core.model_spec import Role
 from grillmaster.core.srt import read_srt_file
 from grillmaster.core.stage_key import SideTaskKey, StageKey
-from grillmaster.core.tool_session import ToolSession
+from grillmaster.core.tool_session import PreviewBoardTool, ToolSession
 from grillmaster.stages import _telop
 from grillmaster.stages._common import frames_tool, program_rules, role_params
 from grillmaster.stages.base import StageDef, require
 from grillmaster.subtitles.structure import check_aligned
+from grillmaster.telop.boards import find_boards
 from grillmaster.telop.errors import TelopError
 from grillmaster.telop.ocr import require_packages
 from grillmaster.telop.scan import build_cards
@@ -47,6 +48,9 @@ if TYPE_CHECKING:
     from grillmaster.config.secrets import Secrets
     from grillmaster.project.layout import ProjectLayout
     from grillmaster.stages.base import StageContext
+
+# A board's small print must stay legible in its preview.
+_PREVIEW_SIDE = 1280
 
 
 def _run(ctx: StageContext) -> str:
@@ -76,6 +80,16 @@ def _run(ctx: StageContext) -> str:
             frames=frames_tool(ctx, layout.telop_frames_dir),
             check_srt=None,
             watch_clip=None,
+            preview_board=PreviewBoardTool(
+                video=layout.video,
+                cards=layout.telop_cards,
+                scan=layout.telop_scan,
+                dialogue=layout.cht_srt,
+                previews_dir=layout.telop_previews_dir,
+                max_side=_PREVIEW_SIDE,
+            )
+            if find_boards(cards)
+            else None,
         )
         inputs = SelectInputs(
             cards=cards,

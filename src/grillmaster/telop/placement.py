@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 
     from grillmaster.core.srt import SrtBlock
     from grillmaster.subtitles.ass import DialogueMargins, PictureBox
-    from grillmaster.telop.plates import Plate
+    from grillmaster.telop.plates import OffPlate, Plate
     from grillmaster.telop.scan import Box
     from grillmaster.telop.select import TelopSubtitle
 
@@ -616,13 +616,15 @@ def up_with(card: Card, cards: Iterable[Card]) -> list[Card]:
 @dataclass(slots=True)
 class Placed:
     """A translation where it is drawn: `layout` in `rect`, or on its card's
-    own lines when it has `plates`, or not at all (`left_out`)."""
+    own lines when it has `plates`, or not at all (`left_out`); `off` is why
+    it has none, when that was tried (`settle.py`)."""
 
     card: Card
     rect: Rect
     layout: Layout
     plates: list[Plate] | None = None
     left_out: bool = False
+    off: OffPlate | None = None
 
     @classmethod
     def on_plates(cls, card: Card, plates: list[Plate]) -> Placed:

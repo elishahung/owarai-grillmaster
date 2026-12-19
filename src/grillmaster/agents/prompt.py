@@ -72,22 +72,22 @@ def tools_section(
     tools: ToolSession, tool_images: ToolImageDelivery = ToolImageDelivery.INLINE
 ) -> str:
     lines: list[str] = []
+    match tool_images:
+        case ToolImageDelivery.INLINE:
+            returned = "直接以圖片回傳"
+        case ToolImageDelivery.VIEW_FILE:
+            returned = (
+                "回傳畫面的圖片檔路徑；要看到畫面，須在下一輪用 view_file "
+                "同時開啟全部回傳的路徑"
+            )
+        case ToolImageDelivery.NEXT_MESSAGE:
+            returned = (
+                "畫面不在工具結果裡，而是附在下一則訊息；"
+                "呼叫後就簡短說明並結束這一輪，收到畫面再繼續"
+            )
     if tools.frames is not None:
         start, end = tools.frames.window
         until = f"{end:.3f} 秒" if end is not None else "影片結尾"
-        match tool_images:
-            case ToolImageDelivery.INLINE:
-                returned = "直接以圖片回傳"
-            case ToolImageDelivery.VIEW_FILE:
-                returned = (
-                    "回傳畫面的圖片檔路徑；要看到畫面，須在下一輪用 view_file "
-                    "同時開啟全部回傳的路徑"
-                )
-            case ToolImageDelivery.NEXT_MESSAGE:
-                returned = (
-                    "畫面不在工具結果裡，而是附在下一則訊息；"
-                    "呼叫後就簡短說明並結束這一輪，收到畫面再繼續"
-                )
         lines.append(
             f"- `get_frames(times)`：擷取影片指定秒數的畫面，{returned}"
             f"（時間需介於 {start:.3f} 秒與{until}之間）。"
@@ -103,6 +103,11 @@ def tools_section(
             "- `watch_clip(start, end, question)`：另外"
             f"{'聽寫並' if heard else ''}看這段影片，回傳日文的{heard}"
             "畫面字幕與場景描述；帶 `question` 時另回答這個關於畫面的問題。"
+        )
+    if tools.preview_board is not None:
+        lines.append(
+            "- `preview_board(entries)`：把一張版面的譯文草稿畫在影片畫面上，"
+            f"附上沒畫好的地方；{returned}。"
         )
     if not lines:
         return ""
@@ -163,7 +168,7 @@ def answer_schema_section(schema: JsonSchema) -> str:
 def frames_message() -> str:
     """The whole user message that delivers frames the model asked for
     (`ToolImageDelivery.NEXT_MESSAGE`); the backend attaches the images."""
-    return "【畫面】你用 get_frames 要求的畫面已附在這則訊息，請據此繼續完成任務。"
+    return "【畫面】你用工具要求的畫面已附在這則訊息，請據此繼續完成任務。"
 
 
 def handoff_section(failed_output: str, failure: str) -> str:

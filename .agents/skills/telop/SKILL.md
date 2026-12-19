@@ -67,8 +67,8 @@ and, without a flag, stays on while the feature or any program may ask;
    Measured on 有吉 (2026-10-27): used as cited evidence by both passes, no
    sign it misled them.
 3. **Select** — stage `telop` (15, after `chat_translate`, so no work dir
-   was renumbered; `.work/16_telop/` holds `cards.json`, the session and
-   `frames/`): waits for the scan, else scans itself; `scan.build_cards`
+   was renumbered; `.work/16_telop/` holds `cards.json`, the session,
+   `frames/` and `previews/`): waits for the scan, else scans itself; `scan.build_cards`
    (rewritten every run); the telop agent gets the offered cards as a TSV
    (seconds, coarse position + `vertical`, `echoes_speech` = numbers of the lines that
    repeat the speech, lines numbered `[n]` and joined ` / `), the
@@ -87,6 +87,16 @@ and, without a flag, stays on while the feature or any program may ask;
    (`{id, lines, zh}`), a ranking or table one entry per row or cell, so an
    `id` may come back with other lines; validation: known id, non-empty
    `zh`, `lines` non-empty and on the card, no line translated twice.
+   Before it answers it draws each board with the MCP tool `preview_board`
+   (`telop/preview.py`, guidance `prompts/preview.md`, given only when there
+   are boards): a still of the draft placed by the code that places the final
+   one, which works since boards are placed before everything else, and notes
+   on what is wrong. `settle.py` records why an entry is off its plates
+   (`plates.OffPlate`, on `Placed.off`) and the notes say it in words, with
+   whether wording can change it: told only that an entry was not over its
+   text, the model rewrote hopeless ones three times. A new reason to refuse a
+   plate is a new member there
+   ([report](../../../docs/reports/2026-12-20_telop-hiding-untranslated-text.md)).
    The item's `ja` and `boxes` (one per line) are those lines', its
    `beside` the boxes of the card's lines no entry translates (avoided, not anchored
    on), so the translation sits beside them: a name plate grouping joined to a caption that repeats the

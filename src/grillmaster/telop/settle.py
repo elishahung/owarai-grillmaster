@@ -38,7 +38,7 @@ from grillmaster.telop.placement import (
     on_canvas,
     up_with,
 )
-from grillmaster.telop.plates import rows_for, set_on_plates
+from grillmaster.telop.plates import OffPlate, rows_for, set_on_plates
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Sequence
@@ -64,14 +64,14 @@ _SAME_TEXT = 0.6
 # picture read twice, in different words. A label copied into several cards
 # (one group name under three names) has the very same box in each.
 _READ_TWICE = 0.5
-# Translations coming up `together`, at least `_BOARD` of them, are a board: it
+# Translations coming up `together`, at least `BOARD` of them, are a board: it
 # goes on its plates as a whole when at least `_BOARD_SHARE` of it can, whether
 # or not a translation hides text. Beside their cards that many cover what the
 # board shows between its texts (the faces over name plates) or push each other
 # out of place. The rest then take their neighbours' plate, and one that still
 # finds no room is not drawn: on a full board it would lie over another entry
 # (owner's preference: a missing translation over a superfluous one).
-_BOARD = 5
+BOARD = 5
 _BOARD_SHARE = 0.5
 # A line this many times as high as the board's usual one counts towards a
 # board but is not an entry of it: a caption up at the same time (a heading is
@@ -103,9 +103,11 @@ def settled(
     up."""
     settling = _Settling(cards, screen, frame)
     on_plates: dict[int, Placed] = {}
+    off: dict[int, OffPlate] = {}
     crowded: set[int] = set()
-    for board in _boards(cards):
-        crowded |= settling.set_board(board, on_plates)
+    for board, captions in _boards(cards):
+        off |= dict.fromkeys(captions, OffPlate.CAPTION)
+        crowded |= settling.set_board(board, on_plates, off)
     view = frame.visible
     placed = beside_cards(
         cards, view, cues, settled=on_plates, clear_covered=clear_covered
@@ -113,6 +115,7 @@ def settled(
     for n, (each, around) in enumerate(zip(placed, settling.around, strict=True)):
         if each.plates:
             continue
+        each.off = off.get(n, OffPlate.ALONE)
         others = boxes_up_with(each.card, (*placed[:n], *placed[n + 1 :]))
         if n in crowded:
             stays = not any(
@@ -130,21 +133,28 @@ def settled(
             each.left_out = True
         elif (
             max(line.height for line in each.card.own) <= _LONE_HEIGHT * frame.height
-            and (plates := settling.plates(n, others))
+            and isinstance(plates := settling.plates(n, others), list)
             and not _under_dialogue(each.card, plates, cues)
         ):
-            each.plates = plates
+            each.plates, each.off = plates, None
     return placed
 
 
-def _boards(cards: Sequence[Card]) -> list[list[int]]:
-    """The boards among the `cards`, the entries of each by index."""
+def faded_in(start: float, end: float) -> float:
+    """When to look at a board up from `start` to `end`."""
+    return start + min(_SETTLED_S, (end - start) / 2)
+
+
+def _boards(cards: Sequence[Card]) -> list[tuple[list[int], list[int]]]:
+    """The boards among the `cards`, by index: the entries of each, and the
+    captions up with it."""
     starts = [card.item.start for card in cards]
     height = [max(line.height for line in card.own) for card in cards]
-    boards: list[list[int]] = []
-    for run in together(starts, lambda run: len(run) >= _BOARD):
-        usual = median(height[n] for n in run)
-        boards.append([n for n in run if height[n] < _CAPTION * usual])
+    boards: list[tuple[list[int], list[int]]] = []
+    for run in together(starts, lambda run: len(run) >= BOARD):
+        limit = _CAPTION * median(height[n] for n in run)
+        entries = [n for n in run if height[n] < limit]
+        boards.append((entries, [n for n in run if height[n] >= limit]))
     return boards
 
 
@@ -174,16 +184,22 @@ class _Settling:
         self.around = [_surroundings(card, cards, texts) for card in cards]
 
     def set_board(
-        self, board: Collection[int], on_plates: dict[int, Placed]
+        self,
+        board: Collection[int],
+        on_plates: dict[int, Placed],
+        off: dict[int, OffPlate],
     ) -> set[int]:
         """Sets a whole board on its plates, when enough of it can be, next to
-        those already `on_plates`, and returns those it has no plate for."""
+        those already `on_plates`, and returns those it has no plate for;
+        `off` gets the reasons."""
 
         before = list(on_plates.values())
         own: dict[int, Placed] = {}
 
         def set_on(
-            entries: Iterable[int], off: Iterable[Placed], among: Collection[Colour]
+            entries: Iterable[int],
+            others: Collection[Placed],
+            among: Collection[Colour],
         ) -> None:
             for n in entries:
                 card = self._cards[n]
@@ -191,14 +207,19 @@ class _Settling:
                     each.shown.overlaps(card.shown) and _read_twice(card, each.card)
                     for each in (*before, *own.values())
                 ):
+                    off[n] = OffPlate.TWICE
                     continue
-                if plates := self.plates(n, boxes_up_with(card, off), among):
+                plates = self.plates(n, boxes_up_with(card, others), among)
+                if isinstance(plates, list):
                     own[n] = Placed.on_plates(card, plates)
+                else:
+                    off[n] = plates
 
         # Of a row read twice the fuller reading comes first.
         fullest = sorted(board, key=lambda n: -sum(r.area for r in self._cards[n].own))
         set_on(fullest, before, ())
         if len(own) < _BOARD_SHARE * len(board):
+            off |= dict.fromkeys(own, OffPlate.BOARD)
             return set()
         colours = {
             plate.ground.plate for each in own.values() for plate in each.plates or ()
@@ -210,17 +231,16 @@ class _Settling:
 
     def plates(
         self, n: int, others: Sequence[Rect], among: Collection[Colour] = ()
-    ) -> list[Plate] | None:
+    ) -> list[Plate] | OffPlate:
         """The `n`th translation on its card's own lines, off every other text
-        and the `others`; `None` when it cannot be: a vertical card, lines
-        that move, are not on a plate (`_grounds`), cannot be paired with the
-        translation's or have no room."""
+        and the `others`, or why it cannot be."""
         card = self._cards[n]
         if not self.around[n].in_place or card.layouts[0].vertical:
-            return None
-        entries = rows_for(card.lines, card.own)
-        if entries is None or (grounds := self._grounds(card, entries, among)) is None:
-            return None
+            return OffPlate.MOVING
+        if (entries := rows_for(card.lines, card.own)) is None:
+            return OffPlate.ROWS
+        if (grounds := self._grounds(card, entries, among)) is None:
+            return OffPlate.PICTURE
         return set_on_plates(
             list(zip(card.lines, entries, grounds, strict=True)),
             like=min(line.height for line in card.own),
@@ -236,7 +256,7 @@ class _Settling:
         tight cell shows its frame) takes one of its card's, when half of
         them have one, or of those `among`; `None` when there is none."""
         shown = card.shown
-        time = shown.start + min(_SETTLED_S, shown.duration / 2)
+        time = faded_in(shown.start, shown.end)
         boxes = [frame_box(entry, self._frame) for entry in entries]
         own = [self._screen.ground(time, box) for box in boxes]
         plates = set(among)

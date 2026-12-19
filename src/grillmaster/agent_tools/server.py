@@ -17,6 +17,7 @@ from mcp.types import ToolAnnotations
 
 from grillmaster.agent_tools import srt_check
 from grillmaster.agent_tools.frames import FrameGrabber
+from grillmaster.agent_tools.preview_board import BoardPreviewer
 from grillmaster.agent_tools.watch_clip import ClipWatcher, build_model, build_speech
 from grillmaster.core.tool_session import ToolName
 from grillmaster.media.ffmpeg import SubprocessFfmpegRunner
@@ -65,7 +66,11 @@ def _tool(
     """The handler and description of one allowed tool."""
     match name:
         case ToolName.GET_FRAMES if session.frames is not None:
-            grabber = FrameGrabber(session.frames, runner or SubprocessFfmpegRunner())
+            grabber = FrameGrabber(
+                session.frames,
+                runner or SubprocessFfmpegRunner(),
+                session.pending_frames,
+            )
             return grabber.get_frames, grabber.describe()
         case ToolName.CHECK_SRT if session.check_srt is not None:
             checker = srt_check.SrtChecker(session.check_srt)
@@ -78,4 +83,11 @@ def _tool(
                 speech or build_speech(session.watch_clip),
             )
             return watcher.call, watcher.describe()
+        case ToolName.PREVIEW_BOARD if session.preview_board is not None:
+            previewer = BoardPreviewer(
+                session.preview_board,
+                runner or SubprocessFfmpegRunner(),
+                session.pending_frames,
+            )
+            return previewer.preview_board, previewer.describe()
     raise AssertionError(f"{name} is allowed but has no config")  # pragma: no cover

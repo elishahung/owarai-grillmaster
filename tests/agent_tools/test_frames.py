@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 @pytest.fixture
 def grabber(frames_config: FramesTool, fake_ffmpeg: FakeFfmpeg) -> FrameGrabber:
-    return FrameGrabber(frames_config, fake_ffmpeg)
+    return FrameGrabber(frames_config, fake_ffmpeg, None)
 
 
 def test_returns_a_listing_then_one_image_per_frame(
@@ -46,8 +46,7 @@ def test_pending_frames_are_left_for_the_next_message_instead_of_returned(
     frames_config: FramesTool, fake_ffmpeg: FakeFfmpeg, tmp_path: Path
 ):
     pending = tmp_path / "frames_pending.txt"
-    config = frames_config.model_copy(update={"pending_frames": pending})
-    grabber = FrameGrabber(config, fake_ffmpeg)
+    grabber = FrameGrabber(frames_config, fake_ffmpeg, pending)
     assert "attach them to your next message" in grabber.describe()
 
     (note,) = grabber.get_frames([12.5])
@@ -56,8 +55,8 @@ def test_pending_frames_are_left_for_the_next_message_instead_of_returned(
     assert isinstance(again, TextContent)
     assert "next message" in note.text
     assert pending.read_text(encoding="utf-8").splitlines() == [
-        str(config.frames_dir / "frame_000012.500_768.jpg"),
-        str(config.frames_dir / "frame_000042.000_768.jpg"),
+        str(frames_config.frames_dir / "frame_000012.500_768.jpg"),
+        str(frames_config.frames_dir / "frame_000042.000_768.jpg"),
     ]
 
 
@@ -108,7 +107,7 @@ def test_last_millisecond_before_the_end_is_allowed(grabber: FrameGrabber):
 
 def test_window_end_caps_the_range(frames_config: FramesTool, fake_ffmpeg: FakeFfmpeg):
     narrow = FrameGrabber(
-        frames_config.model_copy(update={"window": (10.0, 30.0)}), fake_ffmpeg
+        frames_config.model_copy(update={"window": (10.0, 30.0)}), fake_ffmpeg, None
     )
     assert "30.000s" in narrow.describe()
     with pytest.raises(ToolError, match=r"10\.000s-30\.000s: 31"):

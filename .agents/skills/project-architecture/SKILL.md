@@ -32,7 +32,8 @@ tui | pipeline
 stages
 translate | postprocess | extras | package
 notes
-live_chat | agent_tools | telop | reveals
+agent_tools
+live_chat | telop | reveals
 sources | asr | subtitles
 agents
 project | config

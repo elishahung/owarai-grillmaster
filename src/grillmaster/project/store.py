@@ -42,7 +42,7 @@ if TYPE_CHECKING:
     from grillmaster.core.source_id import SourceId
     from grillmaster.project.state import Compilation, LocalVideo
 
-# Under the local projects root: one `<id>.lock` per project (`project_lock`).
+# Under the local projects root: the locks grill processes share (`locks_dir`).
 LOCKS_DIR_NAME = ".locks"
 # Concurrent `project.json` reads when listing the archive (`recent_archived`).
 _LISTING_READERS = 16
@@ -239,6 +239,12 @@ def locate_project(
     return None
 
 
+def locks_dir(projects_root: Path) -> Path:
+    """Where the locks every grill process shares live; `project_lock` keeps
+    one `<id>.lock` per project in it."""
+    return projects_root / LOCKS_DIR_NAME
+
+
 @contextmanager
 def project_lock(projects_root: Path, video_id: str) -> Iterator[None]:
     """Hold project `video_id` for one mutating command (run, package,
@@ -252,9 +258,7 @@ def project_lock(projects_root: Path, video_id: str) -> Iterator[None]:
     """
     held = False
     try:
-        with exclusive_lock(
-            projects_root / LOCKS_DIR_NAME / f"{video_id}.lock", timeout=0
-        ):
+        with exclusive_lock(locks_dir(projects_root) / f"{video_id}.lock", timeout=0):
             held = True
             yield
     except TimeoutError as error:

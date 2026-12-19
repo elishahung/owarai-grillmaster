@@ -267,7 +267,7 @@ from the player's requests (`performance` entries), `yt-dlp` it with `Origin`/`R
   `$GRILL_HOME/grill.toml`; its directory is the root for `projects/`, `.env`
   and relative paths. `AppConfig` (`model.py`) forbids unknown keys
   everywhere. Sections: `paths`, `agents` (+ `models`: one required
-  `backend/model[/effort][/fast]` per agent step, the `Role` values), `asr`, `watch_clip`, `translate`, `features`,
+  `backend/model[/effort][/fast]` per agent step, the `Role` values), `watch_clip`, `translate`, `telop`, `features`,
   `package` (+ `inserts`), `programs.{series,channel}`.
 - Only `cli/`, `pipeline/` and `stages/` see the whole `AppConfig`; stages
   pass domain code only the sections or values it needs. No global settings object.
@@ -358,7 +358,9 @@ from the player's requests (`performance` entries), `yt-dlp` it with `Origin`/`R
   entry refuses such a kept build instead of deleting it, removes an
   unmarked one, and restores a crash's `<name>.old`; `check_replaceable`
   probes both before long work), `fs.exclusive_lock` (OS-level, released
-  when the holder dies; the lock file stays), JSON artifacts (`load_model` = corrupt is a miss),
+  when the holder dies; the lock file stays), `fs.slot_lock` (the same for
+  up to N holders, waiting without limit; the telop scan's slots in
+  `projects/.locks/telop_scan/`, `StageContext.locks_dir`), JSON artifacts (`load_model` = corrupt is a miss),
   prompt loading (`render_template` demands exact slots), `ModelSpec`,
   `Briefing`, path budgets.
 

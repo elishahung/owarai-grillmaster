@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from loguru import logger
@@ -131,7 +132,13 @@ def gpu_engine() -> OcrEngine:
             "EngineConfig.onnxruntime.cuda_ep_cfg.arena_extend_strategy": "kSameAsRequested",
         }
     )
-    return lambda image: _reads(engine(str(image)))
+    # Not a closure: a failed read's frames would keep the engine, and its
+    # VRAM, past `traceback.clear_frames` (`stages._telop.scan`).
+    return partial(_read_image, engine)
+
+
+def _read_image(engine: Any, image: Path) -> list[TextRead]:
+    return _reads(engine(str(image)))
 
 
 class _Batch(StrictModel):

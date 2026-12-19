@@ -1,16 +1,21 @@
 from __future__ import annotations
 
+import weakref
 from typing import TYPE_CHECKING, Any
+from unittest.mock import MagicMock
 
 import pytest
 from tests.fakes import make_blocks, make_briefing
 from tests.stages.conftest import complete_side_task
 
 from grillmaster.core.briefing import Character
+from grillmaster.core.fs import slot_lock
 from grillmaster.core.json_artifact import read_model, write_model
+from grillmaster.core.process import ABORT
 from grillmaster.core.srt import SrtBlock, write_srt_file
 from grillmaster.core.stage_key import SideTaskKey, StageKey
 from grillmaster.core.timecode import format_timecode_line
+from grillmaster.events.types import ProgressStarted
 from grillmaster.pipeline.registry import STAGES, TELOP_ONLY
 from grillmaster.project.state import SourceInfo
 from grillmaster.project.store import load_state
@@ -30,7 +35,7 @@ from grillmaster.telop.select import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from tests.fakes import FakeAgentRunner
+    from tests.fakes import FakeAgentRunner, RecordingSink
     from tests.stages.conftest import MakeContext
 
     from grillmaster.config.load import LoadedConfig
@@ -279,6 +284,87 @@ def test_a_scan_cut_short_resumes_and_drops_its_batches(
     assert scan.frames == [caption, caption, [], [], []]
     assert read_model(project.telop_scan, TelopScan) == scan
     assert not project.telop_scan_batches.exists()
+
+
+@pytest.mark.parametrize(
+    "config_data", [{"telop": {"max_concurrent_scans": 1}}], indirect=True
+)
+def test_a_scan_past_the_limit_waits_for_a_slot(
+    make_context: MakeContext,
+    project: ProjectLayout,
+    recording_sink: RecordingSink,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ctx = make_context(SideTaskKey.TELOP_SCAN)
+    # Another grill process's scan, holding the one slot.
+    other = slot_lock(ctx.locks_dir / SideTaskKey.TELOP_SCAN, 1)
+    other.__enter__()
+    running = True
+
+    def finish_other(_seconds: float) -> bool:
+        nonlocal running
+        running = False
+        other.__exit__(None, None, None)
+        return False
+
+    def engine() -> ocr.OcrEngine:
+        assert not running
+        return lambda _: []
+
+    monkeypatch.setattr(ABORT, "wait", finish_other)
+    monkeypatch.setattr(_telop, "gpu_engine", engine)
+    monkeypatch.setattr(_telop, "sample_frames", lambda *_, **__: [])
+
+    # A kept scan needs no slot.
+    assert len(_telop.scan(ctx).frames) == 4
+    assert running
+
+    project.telop_scan.unlink()
+    project.video.parent.mkdir(parents=True, exist_ok=True)
+    project.video.touch()
+    assert _telop.scan(ctx).frames == []
+    assert [
+        event.label
+        for event in recording_sink.events
+        if isinstance(event, ProgressStarted)
+    ] == ["Waiting for a telop scan slot", "Telop OCR"]
+
+
+def test_a_failed_scan_frees_its_engine_before_its_slot(
+    make_context: MakeContext, project: ProjectLayout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    models: list[weakref.ref[Model]] = []
+
+    class Model:
+        """A RapidOCR that fails like one: a library error, wrapped."""
+
+        def __init__(self, params: object) -> None:
+            models.append(weakref.ref(self))
+
+        def infer(self) -> None:
+            raise ValueError("CUDA failed")
+
+        def __call__(self, _image: str) -> None:
+            try:
+                self.infer()
+            except ValueError as error:
+                raise RuntimeError("OCR failed") from error
+
+    onnxruntime = MagicMock()
+    onnxruntime.get_available_providers.return_value = ["CUDAExecutionProvider"]
+    packages = {"onnxruntime": onnxruntime, "rapidocr": MagicMock(RapidOCR=Model)}
+    monkeypatch.setattr(ocr.importlib, "import_module", packages.__getitem__)
+    monkeypatch.setattr(_telop, "sample_frames", lambda *_, **__: [project.video])
+    project.telop_scan.unlink()
+    project.video.parent.mkdir(parents=True, exist_ok=True)
+    project.video.touch()
+
+    with pytest.raises(RuntimeError, match="OCR failed") as raised:
+        _telop.scan(make_context(SideTaskKey.TELOP_SCAN))
+
+    # The error is still held, as the dashboard holds it.
+    assert raised.value.__cause__ is not None
+    assert [model() for model in models] == [None]
 
 
 def test_the_reference_waits_for_the_scan_and_lists_the_offered_cards(

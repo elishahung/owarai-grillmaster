@@ -5,20 +5,28 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from tests.fakes import refuse_rename, refuse_unlink
 
+from grillmaster.core import fs
 from grillmaster.core.fs import (
     COMPLETE_MARKER,
     SwapError,
     atomic_write_text,
     check_replaceable,
     exclusive_lock,
+    slot_lock,
     staged_dir,
     staging_dir,
 )
+from grillmaster.core.process import ABORT, ProcessAbortedError
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 
 def test_atomic_write_creates_parents_and_leaves_no_temp_files(tmp_path: Path):
@@ -308,3 +316,69 @@ def test_a_killed_holder_releases_the_lock(tmp_path: Path):
     finally:
         holder.kill()
         holder.wait()
+
+
+# --- slot_lock ------------------------------------------------------------------
+
+
+def test_slot_lock_holds_at_most_its_slots_at_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(fs, "_SLOT_POLL_S", 0.01)
+    guard = threading.Lock()
+    both_held = threading.Barrier(2)
+    holding = peak = done = 0
+
+    def work() -> None:
+        nonlocal holding, peak, done
+        with slot_lock(tmp_path / "slots", 2):
+            with guard:
+                holding += 1
+                peak = max(peak, holding)
+            # Passes only in pairs: both slots are in use at the same time.
+            both_held.wait(5)
+            with guard:
+                holding -= 1
+                done += 1
+
+    threads = [threading.Thread(target=work) for _ in range(6)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(10)
+
+    assert (done, peak) == (6, 2)
+
+
+def test_slot_lock_enters_waiting_only_when_every_slot_is_held(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    order: list[str] = []
+    first = slot_lock(tmp_path, 1)
+
+    @contextmanager
+    def waiting() -> Iterator[None]:
+        order.append("waiting")
+        yield
+        order.append("waited")
+
+    def holder_leaves(_seconds: float) -> bool:
+        first.__exit__(None, None, None)
+        return False
+
+    # The holder leaves while the other one waits between two looks.
+    monkeypatch.setattr(ABORT, "wait", holder_leaves)
+    first.__enter__()
+    with slot_lock(tmp_path, 1, waiting=waiting):
+        order.append("held")
+    with slot_lock(tmp_path, 1, waiting=waiting):
+        order.append("held")
+
+    assert order == ["waiting", "waited", "held", "held"]
+
+
+def test_an_abort_ends_the_wait_for_a_slot(tmp_path: Path):
+    with slot_lock(tmp_path, 1):
+        ABORT.set()
+        with pytest.raises(ProcessAbortedError), slot_lock(tmp_path, 1):
+            pass

@@ -45,7 +45,13 @@ and, without a flag, stays on while the feature or any program may ask;
    card's times are its first and last frames' moments widened by
    `CARD_EDGE_S` (0.1 s) each side (the bare moments cut it short on
    screen; owner's call). It runs beside
-   audio → refine, off the critical path.
+   audio → refine, off the critical path. At most `[telop]
+   max_concurrent_scans` (4) read at once across all grill processes
+   (`core.fs.slot_lock`; a scan holds ~6 GB of VRAM, more than fit slow
+   each other down); the others wait, in no order. The slot covers the
+   engine's whole life (`_telop._read_video`: the engine must be gone
+   before the slot is freed), and the task's `elapsed_s` includes the wait
+   (logged), so subtract it when measuring OCR speed.
 2. **Reference** — glossary and proofread call `_telop.reference`: wait for
    the scan (`StageContext.side_tasks.wait`), build the cards, pass the
    offered ones as a table (`reference.render_reference`, prompt

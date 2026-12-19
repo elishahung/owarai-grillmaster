@@ -71,6 +71,12 @@ chunk_frame_interval_s = 30
 # Longest side in pixels of sampled frames (also the agent frame tool).
 frame_max_side = 768
 
+[telop]
+# Telop scans (GPU OCR) running at once across all grill processes; the
+# others wait for a slot. Each takes about 6 GB of VRAM: 4 suits a 32 GB
+# card, and scans that do not fit slow each other down.
+max_concurrent_scans = 4
+
 [features]
 # Fetch platform closed captions (TVer, Abema, ...) as translation ground truth.
 official_subtitles = true

@@ -182,6 +182,16 @@ class TranslateConfig(BaseModel):
     )
 
 
+class TelopConfig(BaseModel):
+    model_config = _STRICT
+
+    max_concurrent_scans: int = Field(
+        default=4,
+        ge=1,
+        description="Telop scans (GPU OCR) running at once across all grill processes; the others wait for a slot. Each takes about 6 GB of VRAM, and scans that do not fit slow each other down.",
+    )
+
+
 class FeaturesConfig(BaseModel):
     model_config = _STRICT
 
@@ -407,6 +417,7 @@ class AppConfig(BaseModel):
     agents: AgentsConfig
     watch_clip: WatchClipConfig = Field(default_factory=WatchClipConfig)
     translate: TranslateConfig = Field(default_factory=TranslateConfig)
+    telop: TelopConfig = Field(default_factory=TelopConfig)
     features: FeaturesConfig = Field(default_factory=FeaturesConfig)
     package: PackageConfig = Field(default_factory=PackageConfig)
     programs: ProgramsConfig = Field(default_factory=ProgramsConfig)

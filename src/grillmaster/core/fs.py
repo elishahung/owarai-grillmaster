@@ -8,14 +8,17 @@ import shutil
 import sys
 import tempfile
 import time
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from loguru import logger
 
+from grillmaster.core.process import ABORT, ProcessAbortedError
+
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
+    from contextlib import AbstractContextManager
 
 # A directory is built as `<name>.partial` (`staged_dir`); the one it replaces
 # waits as `<name>.old` until the new one is in place.
@@ -23,6 +26,8 @@ STAGING_SUFFIX = ".partial"
 BACKUP_SUFFIX = ".old"
 # How often `exclusive_lock` retries a lock someone else holds.
 _LOCK_POLL_S = 0.05
+# How often `slot_lock` looks for a free slot; its holders work for minutes.
+_SLOT_POLL_S = 1.0
 
 # Windows refuses to replace a file another process holds open (a TUI preview,
 # an antivirus scan); those handles are short-lived, so retry briefly.
@@ -228,6 +233,43 @@ def exclusive_lock(path: Path, *, timeout: float) -> Iterator[None]:
             _unlock(fd)
     finally:
         os.close(fd)
+
+
+@contextmanager
+def slot_lock(
+    directory: Path,
+    slots: int,
+    *,
+    waiting: Callable[[], AbstractContextManager[object]] = nullcontext,
+) -> Iterator[None]:
+    """Hold one of `slots` places while the body runs: at most that many
+    holders at once, across processes and within one.
+
+    Each place is an `exclusive_lock` on `directory/<n>.lock`, so a holder
+    that dies frees its place. With none free this waits without limit,
+    inside the context `waiting()` returns; who gets a freed place is not
+    first come, first served. An abort ends the wait (`ProcessAbortedError`).
+    """
+    with ExitStack() as held:
+        if not _take_slot(held, directory, slots):
+            with waiting():
+                while not _take_slot(held, directory, slots):
+                    if ABORT.wait(_SLOT_POLL_S):
+                        raise ProcessAbortedError(
+                            f"Aborted while waiting for a slot in {directory}"
+                        )
+        yield
+
+
+def _take_slot(held: ExitStack, directory: Path, slots: int) -> bool:
+    """Lock the first free slot into `held`; `False` when every one is held."""
+    for n in range(slots):
+        try:
+            held.enter_context(exclusive_lock(directory / f"{n}.lock", timeout=0))
+        except TimeoutError:
+            continue
+        return True
+    return False
 
 
 # What locking a lock someone else holds fails with: EACCES from Windows

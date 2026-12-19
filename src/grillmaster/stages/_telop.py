@@ -12,15 +12,20 @@ from __future__ import annotations
 
 import shutil
 import tempfile
+import time
+import traceback
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from loguru import logger
 
 from grillmaster.core.briefing import Briefing
+from grillmaster.core.fs import slot_lock
 from grillmaster.core.json_artifact import load_model, read_model, write_model
 from grillmaster.core.srt import read_srt_file
 from grillmaster.core.stage_key import SideTaskKey, StageKey
+from grillmaster.core.timecode import format_elapsed
 from grillmaster.events.progress import track
 from grillmaster.media.frames import sample_frames
 from grillmaster.stages._common import switch_applies, switch_enabled
@@ -31,6 +36,8 @@ from grillmaster.telop.reference import render_reference
 from grillmaster.telop.scan import SAMPLE_FPS, TelopCards, TelopScan, build_cards
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from grillmaster.stages.base import StageContext
     from grillmaster.telop.scan import TelopCard
 
@@ -43,13 +50,52 @@ applies = switch_applies("telop")
 
 def scan(ctx: StageContext) -> TelopScan:
     """The OCR of every sampled frame: `scan.json` when it exists, else
-    sampled and read now (and written there). A scan cut short resumes from
-    its saved batches; the whole video is sampled again."""
+    sampled and read now (and written there), once one of the
+    `[telop] max_concurrent_scans` slots every grill process shares is free:
+    scans past the GPU's memory slow each other down. A scan cut short
+    resumes from its saved batches; the whole video is sampled again."""
     layout = ctx.layout
     cached = load_model(layout.telop_scan, TelopScan)
     if cached is not None:
         logger.info(f"Telop scan exists, skipping the OCR: {layout.telop_scan}")
         return cached
+    with slot_lock(
+        ctx.locks_dir / SideTaskKey.TELOP_SCAN,
+        ctx.config.telop.max_concurrent_scans,
+        waiting=lambda: _queued(ctx),
+    ):
+        # A call of its own: its engine, and so its VRAM, is gone before the
+        # slot is, also when it fails.
+        try:
+            return _read_video(ctx)
+        except Exception as error:
+            _clear_frames(error)
+            raise
+
+
+def _clear_frames(error: BaseException) -> None:
+    """Drop the local variables `error`'s tracebacks keep alive, its causes'
+    included: the dashboard holds a failed run's error until the user leaves."""
+    link: BaseException | None = error
+    while link is not None:
+        traceback.clear_frames(link.__traceback__)
+        link = link.__cause__ or link.__context__
+
+
+@contextmanager
+def _queued(ctx: StageContext) -> Iterator[None]:
+    """Shows and logs the wait for a scan slot (the step's `elapsed_s`
+    includes it)."""
+    logger.info("Every telop scan slot is taken; waiting for one")
+    start = time.monotonic()
+    with track(ctx.events, PROGRESS_SCOPE, "Waiting for a telop scan slot", None):
+        yield
+    waited = format_elapsed(time.monotonic() - start)
+    logger.info(f"Waited {waited} for a telop scan slot")
+
+
+def _read_video(ctx: StageContext) -> TelopScan:
+    layout = ctx.layout
     # The engine first: a missing extra or GPU fails before the sampling.
     engine = gpu_engine()
     video = require(layout.video, StageKey.COMBINE)

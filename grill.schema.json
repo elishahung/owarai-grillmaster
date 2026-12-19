@@ -500,6 +500,20 @@
       "title": "ProgramsConfig",
       "type": "object"
     },
+    "TelopConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "max_concurrent_scans": {
+          "default": 4,
+          "description": "Telop scans (GPU OCR) running at once across all grill processes; the others wait for a slot. Each takes about 6 GB of VRAM, and scans that do not fit slow each other down.",
+          "minimum": 1,
+          "title": "Max Concurrent Scans",
+          "type": "integer"
+        }
+      },
+      "title": "TelopConfig",
+      "type": "object"
+    },
     "TranslateConfig": {
       "additionalProperties": false,
       "properties": {
@@ -594,6 +608,9 @@
     },
     "translate": {
       "$ref": "#/$defs/TranslateConfig"
+    },
+    "telop": {
+      "$ref": "#/$defs/TelopConfig"
     },
     "features": {
       "$ref": "#/$defs/FeaturesConfig"

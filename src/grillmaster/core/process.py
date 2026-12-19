@@ -40,7 +40,8 @@ if TYPE_CHECKING:
 
 
 class ProcessAbortedError(RuntimeError):
-    """An abort began (`kill_all`): no new child process may start."""
+    """An abort began (`kill_all`): no new child process may start, and a
+    wait for a slot (`core.fs.slot_lock`) ends."""
 
 
 class ChildProcess(Protocol):

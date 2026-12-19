@@ -134,7 +134,7 @@ notes = false                       # 譯者註：在畫面頂部補充台灣觀
 
 已完成的專案可以用 `grill notes <專案資料夾>` 補上譯者註；`grill notes <專案資料夾> --probe` 不查資料，只列出模型會挑哪些詞、為什麼，用來調整「要不要註」的判斷。字幕、字卡翻譯與譯者註會合併成影片旁的 `video.cht.ass`
 
-其他可調參數（切塊大小、併發數、抽圖頻率、remix 素材池等）請見 `grill.example.toml`。併發數 `[agents] max_concurrent` 預設 10，是每個 `grill` 行程各自的上限
+其他可調參數（切塊大小、併發數、抽圖頻率、remix 素材池等）請見 `grill.example.toml`。併發數 `[agents] max_concurrent` 預設 10，是每個 `grill` 行程各自的上限。字卡掃描 `[telop] max_concurrent_scans` 預設 4，則是所有 `grill` 行程合計的上限，超過的會排隊；每個掃描約用 6 GB VRAM，顯卡較小時請調低
 
 ### 節目設定
 

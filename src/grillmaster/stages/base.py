@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Protocol
 from grillmaster.live_chat.layout import DEFAULT_CHAT_LAYOUT, ChatLayout
 from grillmaster.project.layout import session_dir
 from grillmaster.project.state import Section, TaskRecord, now
+from grillmaster.project.store import locks_dir
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -397,6 +398,12 @@ class StageContext:
     def config_file(self) -> Path:
         """`grill.toml`; only the download stage writes it (new programs)."""
         return self._loaded.path
+
+    @property
+    def locks_dir(self) -> Path:
+        """Where the locks every grill process shares live: under the local
+        projects root, also for an archived project."""
+        return locks_dir(self._loaded.projects_root)
 
     @property
     def workdir(self) -> Path:

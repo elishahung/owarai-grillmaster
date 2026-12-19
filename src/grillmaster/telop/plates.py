@@ -18,9 +18,9 @@ from grillmaster.subtitles.ass import LineBreaks, text_width
 from grillmaster.telop.geometry import Rect, span
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Sequence
 
-    from grillmaster.telop.screen import Colour
+    from grillmaster.telop.ground import Ground
 
 # Character sizes tried, biggest first, from `_LIKE` of the size of the text
 # stood for (at least `_USUAL`), so a big plate does not end up near empty.
@@ -52,35 +52,34 @@ _APART = 1.5
 
 @dataclass(frozen=True, slots=True)
 class Plate:
-    """One box to draw, its colour, and the rows of text centred on it."""
+    """One box to draw in the colours of its `ground`, and the rows of text
+    centred on it."""
 
     box: Rect
-    colour: Colour
+    ground: Ground
     rows: tuple[str, ...]
     font_size: int
 
 
 def set_on_plates(
-    entries: Sequence[tuple[str, Rect]],
+    entries: Sequence[tuple[str, Rect, Ground]],
     *,
     like: float,
     texts: Sequence[Rect],
     view: Rect,
-    colour: Callable[[Rect], Colour | None],
 ) -> list[Plate] | None:
     """Each entry's translation on the box of the text it stands for, set
     about as big as that text's characters (`like`); `None` when one does not
-    fit, would cover one of the other `texts` or is not on a flat plate
-    (`colour`)."""
+    fit or would cover one of the other `texts`."""
     biggest = round(min(max(_LIKE * like, _USUAL), _BIGGEST))
     plates: list[Plate] = []
-    for line, entry in entries:
+    for line, entry, ground in entries:
         others = [*texts, *(plate.box for plate in plates)]
         fitted = _fitted(line, entry, view, others, biggest)
-        if fitted is None or (plate := colour(entry)) is None:
+        if fitted is None:
             return None
         box, rows, size = fitted
-        plates.append(Plate(box, plate, rows, size))
+        plates.append(Plate(box, ground, rows, size))
     return plates
 
 
@@ -143,13 +142,22 @@ def _fitted(
             if width > room or height > tall:
                 continue
             box = _over(entry, width, height, view)
-            if any(box.collides(text, _COVERS) for text in texts):
+            if any(_covers(box, text, entry) for text in texts):
                 continue
             best = (box, rows, size)
             break
         if best is not None and best[2] >= _READABLE:
             break
     return best
+
+
+def _covers(box: Rect, text: Rect, entry: Rect) -> bool:
+    """Whether a `box` over `entry` covers another `text`. What `entry` itself
+    overlaps does not count: the boxes read for tight rows run into each
+    other."""
+    smaller = min(box.area, text.area)
+    covered = box.overlap(text) - entry.overlap(text)
+    return smaller > 0 and covered >= _COVERS * smaller
 
 
 def _over(entry: Rect, width: float, height: float, view: Rect) -> Rect:

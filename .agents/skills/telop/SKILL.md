@@ -5,8 +5,10 @@ description: >-
   sampled frames (`ocr.py`, optional `telop` extra), rule tracking and
   grouping into cards (`scan.py`), the telop agent that keeps and
   translates them (`select.py`, `prompts/select.md`), the reference table
-  glossary/proofread read (`reference.py`) and the ASS layer packaging burns
-  in beside each card (`render.py`); glue `stages/telop_scan.py`
+  glossary/proofread read (`reference.py`), dense screens handled whole
+  (`boards.py`), where each translation goes (`placement.py` beside its card,
+  `settle.py` with every text on the picture known, `plates.py` and
+  `ground.py` over the original) and the ASS layer (`render.py`); glue `stages/telop_scan.py`
   (side task), `stages/telop.py` (stage before notes, `grill telop`) and
   `stages/_telop.py`. Read this before changing the OCR engine, the
   grouping thresholds, the selector, the placement or how telops reach the
@@ -73,10 +75,20 @@ and, without a flag, stays on while the feature or any program may ask;
    dialogue as `seconds | ja | final zh` (`ja.srt` paired by index with
    `video.cht.srt`; the two must align, `check_aligned`, else the stage
    fails), the effective briefing and `instruction.telop`, plus
-   `get_frames`. Answer = kept cards only (`{id, lines, zh}`); validation:
-   known id, once, non-empty `zh`, `lines` non-empty, unique, on the card.
+   `get_frames`. Cards that come up together (>= 6 Japanese lines within
+   1.5 s, `boards.find_boards`) are taken out of the table and shown as a
+   **board** laid out as on screen, lines named `[card.line]`, with the
+   recurring cards (`*`) and the scores that are offered nowhere else: as
+   table rows the model could not tell that a ranking is one thing, nor that
+   half its names had been held back. The moment alone makes a board (aligned
+   rows missed half of the dense screens translated before, 2026-12-20).
+   Boards are only how cards are shown: `cards.json`, the reference tables
+   and `telop.cht.json` know nothing of them. Answer = kept cards only
+   (`{id, lines, zh}`), a ranking or table one entry per row or cell, so an
+   `id` may come back with other lines; validation: known id, non-empty
+   `zh`, `lines` non-empty and on the card, no line translated twice.
    The item's `ja` and `boxes` (one per line) are those lines', its
-   `beside` the boxes of the card's other lines (avoided, not anchored
+   `beside` the boxes of the card's lines no entry translates (avoided, not anchored
    on), so the translation sits beside them: a name plate grouping joined to a caption that repeats the
    speech is translated alone, beside the plate (grouping cannot split
    them, see the strict xfails in `test_scan.py`). A translation that
@@ -196,10 +208,11 @@ location show), not settings.
   was measured and rejected: it also dropped Japanese-only terms (対抗,
   芸歴) and a profile plate's kanji half when grouping split the plate.
 
-## Placement (`placement.py`, `resettle.py`)
+## Placement (`placement.py`, `settle.py`)
 
-Two rounds, then `render.py` draws the events. The first
-(`placement.py`) knows the translated cards only. Every translation sits beside its own card (`\pos`, pale yellow, size 42;
+`settle.py` decides, `render.py` draws the events. Boards first go over their
+own text (below); `placement.py`, which knows the translated cards only, places
+the rest. There every translation sits beside its own card (`\pos`, pale yellow, size 42;
 owner's call: one place for the eye, where the card is — a top line plus
 some beside cards made the gaze drift): right below it (one side for every
 item of a list), right above only when below does not fit in the picture;
@@ -272,25 +285,32 @@ covers nothing and is nearest its own card. On the full frame the owner
 kept translations by their cards (2026-12-11). A card
 that groups wrongly lands wrongly, so fix grouping, not placement.
 Text nobody translated (kanji left as written, recurring names, labels)
-is seen only in the second round (`resettle.py`, 2026-12-20):
+is known to `settle.py` only (2026-12-20):
 `screen.Screen` holds every text of the kept `scan.json`, so compose and
 package draw a `TelopLayer` (translations with their screen, `_telop.layer`;
-telops without their scan fail). As plain obstacles for
-every translation it made as many spots worse as better (2026-10-28), so
-only a translation whose spot hides >= 30 % of such a Japanese text (not
-small print: under half the card's character size) is placed again, every
-other one keeps its spot exactly:
+telops without their scan fail). It places in this order. First the
+**boards**, found again among the kept translations (`boards.together`: the
+selector's moments but another count: >= 5 translations, a caption twice as
+high as the rows counted but not part of it; `telop.cht.json` does not say
+what was a board): each goes on its own lines as a whole when half of it can,
+hiding text or not: beside their cards that many covered the faces over name
+plates and pushed each other out of place. A row that shows no plate borrows
+its card's or its board's. Then everything else goes beside its card
+(`placement.py`), off the plates; a board's row left there that finds no room
+is not drawn. Last, off a
+board, only a translation whose spot hides >= 30 % of an untranslated Japanese
+text (not small print: under half the card's character size) is placed again,
+every other one keeps its spot exactly (as plain obstacles for every
+translation such texts made as many spots worse as better, 2026-10-28):
 - right by its card where it hides nothing (`_free_spot`, sides included);
 - else on its card's own lines (`plates.py`): each translation line over the
-  row(s) it stands for, in a box of the plate's own colour read from the
-  video (`Screen.plate`), sized like the text it replaces. Only for lines
+  row(s) it stands for, in a box of the plate's own colour and the text's
+  (black, white and grey text takes whichever of black and white reads)
+  read from the video (`ground.py`), sized like the text it replaces. Only for lines
   that stay in place (`TrackedLine.steady`: a scrolling list leaves the box
   behind), are on a flat plate, can be told apart (as many rows per entry,
   at most 3, clearly apart) and, off a board, are small (`_LONE_HEIGHT`: a
   big caption is part of the picture; replacing some looked worse);
-- a board (>= 5 translations coming up together, one of them hiding text)
-  goes on its plates as a whole when half of it can; the rest go beside their
-  cards, and one that finds no room is not drawn;
 - else it stays. These are mostly translations that run many rows together
   into one block: no placement saves them, the selector must answer by row.
 A plate stays as long as its card (no `MAX_SHOWN_S`: a board would turn back
@@ -298,7 +318,8 @@ into Japanese half way). It must cover its text to the pixel in the colour
 the viewer sees, so packaging draws it through `render.PACKAGE_LOOK` (its
 enlarging, rotation and grade, which come before the layers): change the look
 there only.
-Of 1,012 translations hiding text on 227 episodes, 434 stay
+Before boards reached the selector, of 1,012 translations hiding text on
+227 episodes 434 stayed
 ([report](../../../docs/reports/2026-12-20_telop-hiding-untranslated-text.md)).
 Opaque dark boxes were tried and withdrawn by the owner on 2026-10-27; the
 plate's colour is what makes this read as the show's own board.
@@ -353,7 +374,10 @@ accepted for selecting beside the final subtitles).
 - The chunk translator never selects or sees telops: the weaker model only
   translates. Selection belongs to the `telop` model, after finalize, so card
   wording follows the final subtitles and briefing.
-- Recurring cards are never offered: translated they stayed up far
+- Recurring cards are never offered by themselves (on a board they are, with
+  the rest of it, when they leave with it: a name seen all episode is still
+  one of its rows, a corner title that stays is not):
+  translated they stayed up far
   too long (owner's call, 2026-10-27).
 - `prompts/select.md` and `telop_reference.md` stay show-agnostic: no one
   show's card conventions and no examples quoted from the test episodes
@@ -419,7 +443,7 @@ Where a fix belongs:
   every show: confidence, duration, one character, no kana/kanji,
   long-running fixtures; speech echo is marked, not dropped. The bar: the
   cross-episode diff loses no real card.
-- **Placement** (`placement.py`, `resettle.py`, deterministic, after
+- **Placement** (`placement.py`, `settle.py`, deterministic, after
   selection): where a
   correctly grouped and selected card's translation lands: the costs and
   spots above. Lock cases in `tests/telop/test_render.py` and
@@ -433,7 +457,7 @@ Where a fix belongs:
   when the signal is across lines or time rather than in one line, so
   neither a single-line rule nor the prompt can see it: same text in
   another place or form (below), a box whose text keeps changing (a
-  readout), boards. Expect these to need a richer model of the scan
+  readout). Expect these to need a richer model of the scan
   (positions, layouts, sequences), not another threshold.
 
 Known gap (2026-10-27): whether a text recurs is judged by text alone,

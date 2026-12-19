@@ -13,7 +13,7 @@ reaches well past big text. It leaves with its card, or after
 the picture's box on the canvas (a side layout shrinks it, a package crop
 zooms it past the canvas edges); translations stay inside its visible part.
 
-Only the translated cards are seen here; `resettle.py` then takes the
+Only the translated cards are seen here; `settle.py` then takes the
 translations off the rest of the text on the picture.
 """
 
@@ -30,7 +30,7 @@ from grillmaster.telop.ocr import text_box
 from grillmaster.telop.scan import CARD_EDGE_S, set_vertically
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
     from grillmaster.core.srt import SrtBlock
     from grillmaster.subtitles.ass import DialogueMargins, PictureBox
@@ -624,6 +624,11 @@ class Placed:
     plates: list[Plate] | None = None
     left_out: bool = False
 
+    @classmethod
+    def on_plates(cls, card: Card, plates: list[Plate]) -> Placed:
+        box = span([plate.box for plate in plates])
+        return cls(card, box, card.layouts[0], plates)
+
     @property
     def shown(self) -> TimeRange:
         """When it is drawn. Plates stay as long as their card: taken off a
@@ -648,19 +653,28 @@ def beside_cards(
     cues: Sequence[Cue],
     *,
     clear_covered: bool,
+    settled: Mapping[int, Placed] | None = None,
 ) -> list[Placed]:
-    """Every translation beside its card, in the order they come up."""
-    placed: list[Placed] = []
-    for card in cards:
+    """Every translation beside its card, one after the other in the order of
+    `cards`, off those `settled` before (by index), which stay as they are."""
+    placed = dict(settled or {})
+    for n, card in enumerate(cards):
+        if n in placed:
+            continue
         rect, layout = _place(
             card,
             view,
             others=up_with(card, cards),
-            translations=[
-                other.rect for other in placed if other.card.shown_with(card)
-            ],
+            translations=boxes_up_with(card, placed.values()),
             cues=cues,
             clear_covered=clear_covered,
         )
-        placed.append(Placed(card, rect, layout))
-    return placed
+        placed[n] = Placed(card, rect, layout)
+    return [placed[n] for n in range(len(cards))]
+
+
+def boxes_up_with(card: Card, placed: Iterable[Placed]) -> list[Rect]:
+    """What the translations `placed` that are up with `card`'s cover."""
+    return [
+        box for each in placed if each.shown.overlaps(card.shown) for box in each.boxes
+    ]

@@ -132,10 +132,10 @@ class TelopCard(StrictModel):
     @property
     def box(self) -> Box:
         """The box around every line."""
-        return _bounds([line.box for line in self.lines])
+        return bounds([line.box for line in self.lines])
 
 
-def _bounds(boxes: Sequence[Box]) -> Box:
+def bounds(boxes: Sequence[Box]) -> Box:
     """The box around `boxes`."""
     return (
         min(box[0] for box in boxes),
@@ -408,7 +408,7 @@ _TITLE_AREA = 0.2
 
 def _area(group: Sequence[_Line]) -> float:
     """The share of the frame the box around `group` covers."""
-    x0, y0, x1, y1 = _bounds([line.box for line in group])
+    x0, y0, x1, y1 = bounds([line.box for line in group])
     return (x1 - x0) * (y1 - y0)
 
 
@@ -531,7 +531,7 @@ class _Touch(Enum):
     DIAGONAL = "diagonal"
 
 
-def _in_line(a: Box, b: Box) -> bool:
+def in_line(a: Box, b: Box) -> bool:
     """Whether two boxes share a row."""
     smaller = min(a[3] - a[1], b[3] - b[1])
     shared = min(a[3], b[3]) - max(a[1], b[1])
@@ -561,7 +561,7 @@ def _touch(a: Box, b: Box) -> _Touch | None:
     apart = big > _SIZE_RATIO * small
     height = min(a[3] - a[1], b[3] - b[1])
     gap_x = max(a[0], b[0]) - min(a[2], b[2])
-    if _in_line(a, b):
+    if in_line(a, b):
         if apart and same_way:
             return None
         return _Touch.ROW if gap_x <= _ROW_GAP * height * _ASPECT else None
@@ -832,7 +832,7 @@ def _reading_order(lines: Sequence[_Line]) -> list[_Line]:
     }
     rows: list[list[_Line]] = []
     for line in sorted(lines, key=lambda line: boxes[id(line)][1]):
-        if rows and _in_line(boxes[id(rows[-1][0])], boxes[id(line)]):
+        if rows and in_line(boxes[id(rows[-1][0])], boxes[id(line)]):
             rows[-1].append(line)
         else:
             rows.append([line])

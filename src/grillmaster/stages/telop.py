@@ -78,7 +78,7 @@ def _run(ctx: StageContext) -> str:
             watch_clip=None,
         )
         inputs = SelectInputs(
-            cards=offered,
+            cards=cards,
             transcript=transcript,
             subtitles=subtitles,
             briefing=briefing,
@@ -89,7 +89,7 @@ def _run(ctx: StageContext) -> str:
         answer = ctx.agents.run(
             build_select_task(inputs, session_dir=ctx.session_dir(), tools=tools)
         )
-        result = to_subtitles(offered, answer.output)
+        result = to_subtitles(cards.cards, answer.output)
     write_model(layout.telop_cht_json, result)
     logger.success(f"Selected {len(result.items)} telops: {layout.telop_cht_json}")
     return f"{len(result.items)} telops"

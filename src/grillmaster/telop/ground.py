@@ -1,0 +1,185 @@
+"""What a text is set on: the flat plate behind it and its own colour, read
+from the pixels of a still."""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass
+from statistics import median
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Collection, Sequence
+
+    from grillmaster.telop.scan import Box
+
+type Colour = tuple[int, int, int]
+
+
+@dataclass(frozen=True, slots=True)
+class Ground:
+    """What a text looks like on the picture: the colour of the `plate` it is
+    set on and of its `ink`."""
+
+    plate: Colour
+    ink: Colour
+
+
+# A colour that fills `_FIELD` of a text's box and of the ring around it is its
+# plate, whatever the sides show (the lines of a table), unless it is that of
+# bold strokes, the next row's in the ring: those thin out towards the ends of
+# the box, to under `_THINNER` of their share in it.
+_FIELD = 0.4
+_THINNER = 0.9
+# Else the outermost columns of the box, `_EDGE` pixels each side: of one colour
+# for at least `_CHIP`, they are the chip the text sits on, however little of it
+# reaches past the text.
+_EDGE = 3
+_CHIP = 0.7
+# Else a plate's colour is the most common one (in bins this wide per channel) of
+# the ring this far around the text, or of its right or left side alone:
+# whichever goes on furthest beside the text, as a strip does, and for at least
+# `_SIDES` of it. In tight rows the ring holds mostly the frame of the strip or
+# the strokes of the next row. There is a plate when at least `_FLAT` of the
+# box, ring included, is within `_NEAR` per channel of that colour: thick
+# outlined text leaves a seventh to a third of its box to the plate, and a
+# plate may be shaded or marbled (70 card lines looked at, 2026-12-20). A
+# caption set straight on the picture has no such colour.
+_BIN = 32
+_RING = 4
+_NEAR = 48
+_FLAT = 0.15
+_SIDES = 0.4
+# The text's own colour is taken when it is one (its channels `_TINT` apart;
+# outlined in white, black text reads on plates it would not alone), stands out
+# from the plate by `_CONTRAST` of luma and fills `_INK` of the box; else black
+# on a plate lighter than `_LIGHT` and white on a darker one.
+_TINT = 50
+_CONTRAST = 80
+_INK = 0.06
+_LIGHT = 127
+_BLACK: Colour = (16, 16, 16)
+_WHITE: Colour = (255, 255, 255)
+
+
+def read_ground(
+    still: bytes, size: tuple[int, int], box: Box, among: Collection[Colour] = ()
+) -> Ground | None:
+    """The flat plate the text in `box` is set on in a `still` (RGB, `size`
+    pixels), and the text's own colour; `None` when it is set straight on the
+    picture. With `among` (plates of its neighbours) a text that shows none of
+    its own (a tight cell's frame) is on the one it has most of."""
+    width, height = size
+    left, right = max(round(box[0] * width), 0), min(round(box[2] * width), width)
+    top, bottom = max(round(box[1] * height), 0), min(round(box[3] * height), height)
+    inside: list[Colour] = []
+    edges: list[Colour] = []
+    ring: list[Colour] = []
+    before: list[Colour] = []
+    after: list[Colour] = []
+    for y in range(max(top - _RING, 0), min(bottom + _RING, height)):
+        for x in range(max(left - _RING, 0), min(right + _RING, width)):
+            at = (y * width + x) * 3
+            pixel = (still[at], still[at + 1], still[at + 2])
+            if not top <= y < bottom:
+                ring.append(pixel)
+            elif left <= x < right:
+                inside.append(pixel)
+                if not left + _EDGE <= x < right - _EDGE:
+                    edges.append(pixel)
+            else:
+                ring.append(pixel)
+                (before if x < left else after).append(pixel)
+    if not inside or not ring:  # off the picture, or all of it
+        return None
+    plate = (
+        _field(inside, edges, ring)
+        or _chip(inside, edges, ring)
+        or _plate(inside, ring, before, after)
+    )
+    if plate is None and among:
+        plate = max(among, key=lambda colour: _near(colour, [*inside, *ring]))
+    return None if plate is None else Ground(plate, _ink(inside, plate))
+
+
+def _field(
+    inside: Sequence[Colour], edges: Sequence[Colour], ring: Sequence[Colour]
+) -> Colour | None:
+    field = _most_common(inside)
+    share, at_edges, around = (
+        _near(field, pixels) / len(pixels) for pixels in (inside, edges, ring)
+    )
+    if min(share, around) >= _FIELD and at_edges >= _THINNER * share:
+        return field
+    return None
+
+
+def _chip(
+    inside: Sequence[Colour], edges: Sequence[Colour], ring: Sequence[Colour]
+) -> Colour | None:
+    chip = _most_common(edges)
+    if _near(chip, edges) >= _CHIP * len(edges) and _flat(chip, inside, ring):
+        return chip
+    return None
+
+
+def _plate(
+    inside: Sequence[Colour],
+    ring: Sequence[Colour],
+    before: Sequence[Colour],
+    after: Sequence[Colour],
+) -> Colour | None:
+    sides = [*after, *before]
+    plates = [
+        colour
+        for edge in (ring, after, before)
+        if edge
+        and _flat(colour := _most_common(edge), inside, ring)
+        and _near(colour, sides) >= _SIDES * len(sides)
+    ]
+    return max(plates, key=lambda colour: _near(colour, sides), default=None)
+
+
+def _flat(colour: Colour, inside: Sequence[Colour], ring: Sequence[Colour]) -> bool:
+    """Whether enough of a text's box and the `ring` around it is `colour`."""
+    near = _near(colour, inside) + _near(colour, ring)
+    return near >= _FLAT * (len(inside) + len(ring))
+
+
+def _near(colour: Colour, pixels: Sequence[Colour]) -> int:
+    """How many of the `pixels` are within `_NEAR` of `colour`."""
+    r, g, b = colour
+    return sum(
+        1
+        for x, y, z in pixels
+        if abs(x - r) <= _NEAR and abs(y - g) <= _NEAR and abs(z - b) <= _NEAR
+    )
+
+
+def _ink(inside: Sequence[Colour], plate: Colour) -> Colour:
+    """The colour of the text on a `plate`: the most common one `inside` its
+    box that reads on it, when that is not black, white or grey; else the
+    better of black and white."""
+    luma = _luma(plate)
+    readable = [pixel for pixel in inside if abs(_luma(pixel) - luma) >= _CONTRAST]
+    if len(readable) >= _INK * len(inside):
+        ink = _most_common(readable)
+        if max(ink) - min(ink) >= _TINT:
+            return ink
+    return _BLACK if luma > _LIGHT else _WHITE
+
+
+def _luma(colour: Colour) -> float:
+    red, green, blue = colour
+    return 0.3 * red + 0.59 * green + 0.11 * blue
+
+
+def _most_common(pixels: Sequence[Colour]) -> Colour:
+    def binned(pixel: Colour) -> Colour:
+        red, green, blue = pixel
+        return (red // _BIN, green // _BIN, blue // _BIN)
+
+    ((common, _),) = Counter(map(binned, pixels)).most_common(1)
+    shades = [pixel for pixel in pixels if binned(pixel) == common]
+    red, green, blue = (round(median(values)) for values in zip(*shades, strict=True))
+    return (red, green, blue)

@@ -3,9 +3,9 @@
 Packaging burns it as one more `subtitles` layer, on the source timeline like
 the dialogue, so the package trim and tempo apply to it for free, and under
 the dialogue, which always stays on top. A pale yellow keeps the cards apart
-from the white dialogue. Where each translation goes is settled in two rounds:
-beside its card (`placement.py`), then off the text nobody translated
-(`resettle.py`), which may set it on the card's own lines (`plates.py`).
+from the white dialogue. Where each translation goes is settled in `settle.py`:
+a board's on their cards' own lines (`plates.py`), every other one beside its
+card (`placement.py`), moved when it hides text nobody translated.
 
 The compose delivery step puts the full-picture layer (`telop_events`) into
 `video.cht.ass` with the dialogue and the notes.
@@ -42,7 +42,7 @@ from grillmaster.telop.placement import (
     dialogue_cues,
     frame_box,
 )
-from grillmaster.telop.resettle import resettle
+from grillmaster.telop.settle import settled
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -79,8 +79,6 @@ STYLES = [
     _style(VERTICAL_STYLE_NAME, f"@{FONT_NAME}", 270, 7),
 ]
 HEADER = script_header(CANVAS_INFO, STYLES)
-# A plate lighter than this (luma) takes dark text.
-_LIGHT = 140
 
 
 def _anchor(rect: Rect, card: Card) -> str:
@@ -95,10 +93,11 @@ def _anchor(rect: Rect, card: Card) -> str:
 
 def _plate_texts(plate: Plate, box: Rect) -> tuple[str, str]:
     """The texts of the two events that draw a plate in `box`: the box, and
-    the translation centred on it in black or white."""
-    red, green, blue = plate.colour
-    light = 0.3 * red + 0.59 * green + 0.11 * blue > _LIGHT
-    fill, ink = bgr(f"{red:02X}{green:02X}{blue:02X}"), "101010" if light else "FFFFFF"
+    the translation centred on it."""
+    fill, ink = (
+        bgr("".join(f"{value:02X}" for value in colour))
+        for colour in (plate.ground.plate, plate.ground.ink)
+    )
     x0, y0, x1, y1 = (round(edge) for edge in (box.x0, box.y0, box.x1, box.y1))
     drawn = (
         f"{{\\an7\\pos(0,0)\\bord0\\shad0\\1c&H{fill}&\\p1}}"
@@ -131,9 +130,13 @@ def _events(
         for item in sorted(subtitles.items, key=lambda item: (item.start, item.id))
         if (card := card_of(item, frame)) is not None
     ]
-    placed = beside_cards(cards, view, cues, clear_covered=clear_covered)
-    if screen is not None:
-        resettle(placed, screen, frame, cues)
+    placed = (
+        beside_cards(cards, view, cues, clear_covered=clear_covered)
+        if screen is None
+        else settled(cards, screen, frame, cues, clear_covered=clear_covered)
+    )
+    # Under every text: the boxes of tight rows run into the rows beside them.
+    boxes: list[str] = []
     events: list[str] = []
     for each in placed:
         if each.left_out:
@@ -146,8 +149,9 @@ def _events(
         if each.plates and screen is not None:
             for plate in each.plates:
                 box = screen.seen(frame_box(plate.box, frame))
-                drawn = _plate_texts(plate, canvas_rect(box, frame))
-                events += [prefix + text for text in drawn]
+                drawn, written = _plate_texts(plate, canvas_rect(box, frame))
+                boxes.append(prefix + drawn)
+                events.append(prefix + written)
             continue
         if not layout.vertical:
             events.append(
@@ -163,7 +167,7 @@ def _events(
             events.append(
                 f"{prefix}{{\\pos({x:.0f},{rect.y0:.0f})}}" + escape_text(column)
             )
-    return events
+    return [*boxes, *events]
 
 
 def telop_events(
@@ -178,7 +182,7 @@ def telop_events(
     """The telop layer's `Dialogue` events inside `frame`, kept off the
     `dialogue` set within `margins` where it can be (with `clear_covered`,
     clear of it over a card it covers: `_clear_of_cues`) and off the
-    untranslated text of the `screen` (`resettle`); they take `STYLES`."""
+    untranslated text of the `screen` (`settled`); they take `STYLES`."""
     return _events(
         subtitles,
         frame,

@@ -10,7 +10,7 @@ from grillmaster.core.prompts import name_span_rules
 from grillmaster.core.srt import SrtBlock
 from grillmaster.core.timecode import format_timecode_line
 from grillmaster.core.tool_session import ToolSession
-from grillmaster.telop.scan import CardKind, CardLine, TelopCard
+from grillmaster.telop.scan import CardKind, CardLine, TelopCard, TelopCards
 from grillmaster.telop.select import (
     KeptTelop,
     SelectInputs,
@@ -64,6 +64,21 @@ PLATE = TelopCard(
 )
 
 
+# A ranking: six names coming up together, the first one seen all episode.
+ROWS = [
+    TelopCard(
+        id=30 + n,
+        start=300.0,
+        end=310.0,
+        kind=CardKind.RECURRING if n == 0 else CardKind.CANDIDATE,
+        lines=[CardLine(text=name, box=(0.1, 0.2 + n * 0.1, 0.4, 0.26 + n * 0.1))],
+    )
+    for n, name in enumerate(
+        ["みなみかわ", "ジェラードン", "エバース", "たくろう", "ヤッホイ", "しずる"]
+    )
+]
+
+
 def test_the_card_table_numbers_lines_and_lists_the_speech_echoes():
     assert render_cards([*CARDS, PLATE]).splitlines() == [
         "id\tseconds\tposition\techoes_speech\ttext",
@@ -95,7 +110,7 @@ def test_the_task_carries_the_cards_dialogue_briefing_and_program_text(
 ):
     timecode = format_timecode_line(19.0, 21.0)
     inputs = SelectInputs(
-        cards=CARDS,
+        cards=TelopCards(cards=[*CARDS, *ROWS]),
         transcript=[SrtBlock(1, timecode, "いや\n知らない")],
         subtitles=[SrtBlock(1, timecode, "不是\n我不知道")],
         briefing=make_briefing(names=("濱家",)),
@@ -112,11 +127,25 @@ def test_the_task_carries_the_cards_dialogue_briefing_and_program_text(
     assert "相変わらず何も知らない" in task.prompt
     assert "濱家" in task.prompt
     assert "Keep every 説 card." in task.instructions
+    # The ranking is a board, not rows of the table, and its recurring name
+    # may be translated there.
+    assert "## Cards (2)" in task.prompt
+    assert "## Boards (1)\n\n### 300.0-310.0\n[30.1*] みなみかわ\n[31.1]" in task.prompt
+    assert task.validate is not None
+    task.validate(
+        TelopSelection(kept=[KeptTelop(id=30, lines=[1], zh="南川")]),
+    )
     assert name_span_rules() in task.instructions
 
 
 def test_the_validator_rejects_unknown_repeated_and_empty_entries():
     validate = make_validator({4: 1, 9: 2})
+    # A card of separate entries comes back once per entry.
+    validate(
+        TelopSelection(
+            kept=[KeptTelop(id=9, lines=[n], zh=zh) for n, zh in ((1, "甲"), (2, "乙"))]
+        )
+    )
     validate(TelopSelection(kept=[KeptTelop(id=4, lines=[1], zh="還是什麼都不知道")]))
     validate(TelopSelection(kept=[]))
 
@@ -132,7 +161,7 @@ def test_the_validator_rejects_unknown_repeated_and_empty_entries():
         validate(answer)
     message = str(failure.value)
     assert "id 5 is not a card" in message
-    assert "id 4 is listed more than once" in message
+    assert "id 4 is kept more than once with line 1" in message
     assert "id 9 has an empty zh" in message
 
 
@@ -179,6 +208,35 @@ def test_a_translation_of_some_lines_sits_on_those_lines():
     assert item.boxes == [(0.832, 0.577, 0.928, 0.652), (0.826, 0.622, 0.943, 0.724)]
     # The caption left out is still on screen: the translation avoids it.
     assert item.beside == [(0.003, 0.731, 0.996, 0.999)]
+
+
+def test_the_line_of_a_dropped_entry_is_beside_the_others():
+    selection = TelopSelection(
+        kept=[
+            KeptTelop(id=15, lines=[1], zh="ラランド"),
+            KeptTelop(id=15, lines=[2], zh="紗彩"),
+        ]
+    )
+
+    (name,) = to_subtitles([PLATE], selection).items
+
+    assert PLATE.lines[0].box in name.beside
+
+
+def test_entries_of_one_card_each_sit_on_their_own_lines():
+    selection = TelopSelection(
+        kept=[
+            KeptTelop(id=15, lines=[1], zh="LaLaLand"),
+            KeptTelop(id=15, lines=[2], zh="紗彩"),
+        ]
+    )
+
+    group, name = to_subtitles([PLATE], selection).items
+
+    assert (group.ja, group.zh) == ("ラランド", "LaLaLand")
+    assert (name.ja, name.zh) == ("サーヤ", "紗彩")
+    # Only the line neither translates is beside them.
+    assert group.beside == name.beside == [(0.003, 0.731, 0.996, 0.999)]
 
 
 def test_a_translation_reading_like_its_card_is_dropped():

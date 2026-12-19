@@ -15,8 +15,8 @@ from grillmaster.subtitles.ass import (
     text_width,
 )
 from grillmaster.telop.ocr import text_box
+from grillmaster.telop.placement import FONT_SIZE
 from grillmaster.telop.render import (
-    FONT_SIZE,
     STYLE_NAME,
     VERTICAL_STYLE_NAME,
     render_telop_ass,

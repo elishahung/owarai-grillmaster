@@ -1,5 +1,6 @@
-"""Telop glue shared by the scan side task, the telop stage and the stages
-that read the cards (glossary check, proofread, notes).
+"""Telop glue shared by the scan side task, the telop stage, the stages that
+read the cards (glossary check, proofread, notes) and the delivery steps that
+draw the translations (`layer`).
 
 Whether a project gets telops is the most specific explicit choice:
 `--telop` / `--no-telop`, then its program's `telop` (series over channel),
@@ -34,6 +35,8 @@ from grillmaster.telop.errors import TelopError
 from grillmaster.telop.ocr import SAMPLE_SIZE, gpu_engine, read_frames
 from grillmaster.telop.reference import render_reference
 from grillmaster.telop.scan import SAMPLE_FPS, TelopCards, TelopScan, build_cards
+from grillmaster.telop.screen import Screen, TelopLayer, screen_texts
+from grillmaster.telop.select import TelopSubtitles
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -158,6 +161,27 @@ def kept_cards(ctx: StageContext) -> TelopCards | None:
         require(layout.effective_briefing(), StageKey.PREPASS), Briefing
     )
     return build_cards(found, transcript, cast(briefing))
+
+
+def layer(ctx: StageContext) -> TelopLayer | None:
+    """The translated telops a delivery step draws, over the picture as the
+    kept scan read it; `None` for a project without any, with `--no-telop`,
+    and for a selection that does not load (left out with a warning). Telops
+    whose scan is gone fail: they cannot be kept off the rest of the text."""
+    layout = ctx.layout
+    if ctx.options.telop is False:
+        return None
+    subtitles = load_model(layout.telop_cht_json, TelopSubtitles)
+    if subtitles is None:
+        return None
+    found = load_model(layout.telop_scan, TelopScan)
+    if found is None:
+        raise TelopError(
+            f"{layout.telop_cht_json} has no scan to place it by "
+            f"({layout.telop_scan}): run `grill telop` on the project, or pass "
+            "--no-telop"
+        )
+    return TelopLayer(subtitles, Screen(screen_texts(found), ctx.ffmpeg, layout.video))
 
 
 def cast(briefing: Briefing) -> list[str]:

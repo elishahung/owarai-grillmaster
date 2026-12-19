@@ -11,8 +11,10 @@ runs at a time.
 from __future__ import annotations
 
 import os
+import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from grillmaster.media.errors import MediaError
@@ -20,7 +22,6 @@ from grillmaster.media.ffmpeg import ffmpeg
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
-    from pathlib import Path
 
     from grillmaster.media.ffmpeg import FfmpegRunner
 
@@ -74,6 +75,42 @@ def _extract_one(
     partial = path.with_name(f".{path.name}.{os.getpid()}-{threading.get_ident()}.tmp")
     landscape = "gte(iw,ih)"
     scale = f"scale='if({landscape},{max_side},-2)':'if({landscape},-2,{max_side})'"
+    jpeg = ("-f", "image2", "-update", "1", "-c:v", "mjpeg", "-q:v", _JPEG_QUALITY)
+    _write_frame(runner, video, time, partial, scale=scale, encoding=jpeg)
+    partial.replace(path)
+
+
+def read_frame(
+    runner: FfmpegRunner,
+    video: Path,
+    time: float,
+    size: tuple[int, int],
+    *,
+    filters: str | None = None,
+) -> bytes:
+    """The frame at `time`, through `filters` when given, scaled to `size` as
+    packed 8-bit RGB, row by row. Raises `MediaError` like `extract_frames`."""
+    width, height = size
+    rgb = ("-pix_fmt", "rgb24", "-f", "rawvideo")
+    with tempfile.TemporaryDirectory(prefix="grill-frame-") as folder:
+        out = Path(folder) / "frame.rgb"
+        scale = f"scale={width}:{height}"
+        if filters is not None:
+            scale = f"{filters},{scale}"
+        _write_frame(runner, video, time, out, scale=scale, encoding=rgb)
+        return out.read_bytes()
+
+
+def _write_frame(
+    runner: FfmpegRunner,
+    video: Path,
+    time: float,
+    out: Path,
+    *,
+    scale: str,
+    encoding: tuple[str, ...],
+) -> None:
+    """Writes the frame at `time` to `out`, or raises leaving nothing there."""
     runner.run(
         ffmpeg(
             "-ss",
@@ -84,23 +121,15 @@ def _extract_one(
             "1",
             "-vf",
             scale,
-            "-f",
-            "image2",
-            "-update",
-            "1",
-            "-c:v",
-            "mjpeg",
-            "-q:v",
-            _JPEG_QUALITY,
-            str(partial),
+            *encoding,
+            str(out),
         ),
         timeout=_FRAME_TIMEOUT_S,
     )
     # A seek past the last frame exits 0 without writing anything.
-    if not partial.exists() or partial.stat().st_size == 0:
-        partial.unlink(missing_ok=True)
+    if not out.exists() or out.stat().st_size == 0:
+        out.unlink(missing_ok=True)
         raise MediaError(f"No frame extracted at {time:.3f}s from {video}")
-    partial.replace(path)
 
 
 def sample_frames(

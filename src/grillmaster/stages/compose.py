@@ -21,8 +21,8 @@ from grillmaster.core.srt import read_srt_file
 from grillmaster.core.stage_key import StageKey
 from grillmaster.notes.annotate import Notes
 from grillmaster.package.compose import write_composed
+from grillmaster.stages import _telop
 from grillmaster.stages.base import DeliveryStepDef, require
-from grillmaster.telop.select import TelopSubtitles
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -38,18 +38,14 @@ def _run(ctx: StageContext) -> str:
     layout = ctx.layout
     options = ctx.options
     dialogue = read_srt_file(require(layout.cht_srt, StageKey.FINALIZE))
-    telops = (
-        load_model(layout.telop_cht_json, TelopSubtitles)
-        if options.telop is not False
-        else None
-    )
+    telops = _telop.layer(ctx)
     notes = (
         load_model(layout.notes_cht_json, Notes) if options.notes is not False else None
     )
     write_composed(layout.cht_ass, dialogue, telops=telops, notes=notes)
     parts = [f"{len(dialogue)} lines"]
     if telops is not None:
-        parts.append(f"{len(telops.items)} telops")
+        parts.append(f"{len(telops.subtitles.items)} telops")
     if notes is not None:
         parts.append(f"{len(notes.items)} notes")
     logger.success(f"Composed {layout.cht_ass}: {', '.join(parts)}")

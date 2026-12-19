@@ -22,7 +22,6 @@ from pydantic import ValidationError
 from grillmaster.core.air_date import AIR_DATE_FORMAT
 from grillmaster.core.fs import staged_dir
 from grillmaster.core.json_artifact import read_model
-from grillmaster.core.srt import read_srt_file
 from grillmaster.live_chat.layout import ChatLayout
 from grillmaster.live_chat.render import chat_placement, write_chat_ass
 from grillmaster.live_chat.schema import TranslatedChatLog
@@ -35,18 +34,19 @@ from grillmaster.package.inserts import (
     INSERT_OUTPUT_MAX_LENGTH,
     INSERT_SUFFIX_ALLOWANCE,
 )
-from grillmaster.package.render import BurnPlan, SubtitleLayer
+from grillmaster.package.render import PACKAGE_LOOK, BurnPlan, SubtitleLayer
 from grillmaster.telop.render import write_telop_ass
-from grillmaster.telop.select import TelopSubtitles
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Iterator, Mapping, Sequence
     from datetime import date
     from pathlib import Path
 
     from grillmaster.core.briefing import Briefing, EpisodeInfo
+    from grillmaster.core.srt import SrtBlock
     from grillmaster.media.ffmpeg import FfmpegRunner
     from grillmaster.package.render import FrameCrop
+    from grillmaster.telop.screen import TelopLayer
 
 # The deliverable folder is flat. Its fixed entries: the plain burn-in, the
 # cover (`extras.cover` copies `cover.png` or `cover.jpg`), `info.json` and
@@ -197,28 +197,21 @@ def build_burn_plan(
 
 
 def with_telops(
-    plan: BurnPlan, telop: Path, telop_ass: Path, dialogue_srt: Path
+    plan: BurnPlan, telops: TelopLayer, telop_ass: Path, dialogue: Sequence[SrtBlock]
 ) -> BurnPlan:
-    """`plan` with the translated telops, when `telop` exists: rendered to
-    `telop_ass` inside the (possibly shrunk) picture, kept off the dialogue
-    (`dialogue_srt`) where it is set, and burned under it, which stays the
-    top layer. Ones that cannot be rendered are left out with a warning."""
-    if not telop.exists():
-        return plan
-    try:
-        write_telop_ass(
-            read_model(telop, TelopSubtitles),
-            telop_ass,
-            plan.picture_on_canvas,
-            dialogue=read_srt_file(dialogue_srt),
-            margins=plan.dialogue_margins,
-            clear_covered=plan.crop is not None,
-        )
-    # A malformed SRT raises ValueError, as does an invalid selection
-    # (pydantic's ValidationError is one).
-    except (OSError, UnicodeDecodeError, ValueError) as error:
-        logger.warning(f"Telops skipped ({telop}): {error}")
-        return plan
+    """`plan` with the translated telops: rendered to `telop_ass` inside the
+    (possibly shrunk) picture, kept off the `dialogue` where it is set, and
+    burned under it, which stays the top layer. Their plates follow the
+    look, which comes before the layers."""
+    write_telop_ass(
+        telops.subtitles,
+        telop_ass,
+        plan.picture_on_canvas,
+        dialogue=dialogue,
+        margins=plan.dialogue_margins,
+        screen=replace(telops.screen, look=PACKAGE_LOOK),
+        clear_covered=plan.crop is not None,
+    )
     logger.info(f"Rendered telops: {telop_ass}")
     return replace(plan, under=(*plan.under, SubtitleLayer(telop_ass)))
 

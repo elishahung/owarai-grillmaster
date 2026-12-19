@@ -8,7 +8,7 @@ from tests.fakes import FAKE_JPEG
 
 from grillmaster.media.errors import MediaError
 from grillmaster.media.ffmpeg import SubprocessFfmpegRunner, ffprobe
-from grillmaster.media.frames import extract_frames, frame_path
+from grillmaster.media.frames import extract_frames, frame_path, read_frame
 
 if TYPE_CHECKING:
     from tests.fakes import FakeFfmpeg
@@ -98,3 +98,11 @@ def test_real_extraction_scales_the_longest_side(media_fixture: Path, tmp_path: 
 def test_real_extraction_past_the_end_raises(media_fixture: Path, tmp_path: Path):
     with pytest.raises(MediaError):
         extract_frames(SubprocessFfmpegRunner(), media_fixture, [30.0], tmp_path, 160)
+
+
+def test_reads_a_frame_as_rgb(media_fixture: Path):
+    runner = SubprocessFfmpegRunner()
+
+    assert len(read_frame(runner, media_fixture, 1.0, (32, 18))) == 32 * 18 * 3
+    with pytest.raises(MediaError, match=r"No frame extracted at 30\.000s"):
+        read_frame(runner, media_fixture, 30.0, (32, 18))

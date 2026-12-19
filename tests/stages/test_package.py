@@ -32,6 +32,7 @@ from grillmaster.pipeline.state_store import StateStore
 from grillmaster.project.state import Section
 from grillmaster.stages import package
 from grillmaster.stages.base import RunOptions, StageContext
+from grillmaster.telop.scan import TelopScan
 from grillmaster.telop.select import TelopSubtitle, TelopSubtitles
 
 if TYPE_CHECKING:
@@ -550,6 +551,7 @@ def test_telops_burn_under_the_dialogue_unless_left_out(
         id=1, start=1.0, end=2.0, ja="ja", zh="字卡", boxes=[(0, 0, 1, 1)], beside=[]
     )
     write_model(finished.telop_cht_json, TelopSubtitles(items=[telop]))
+    write_model(finished.telop_scan, TelopScan(fps=2.0, frames=[]))
     fake = burn_in_fake(finished, package_root)
 
     package.STEP.run(make(fake))
@@ -576,6 +578,7 @@ def test_notes_burn_over_the_telops_under_the_dialogue_unless_left_out(
         id=1, start=1.0, end=2.0, ja="ja", zh="字卡", boxes=[(0, 0, 1, 1)], beside=[]
     )
     write_model(finished.telop_cht_json, TelopSubtitles(items=[telop]))
+    write_model(finished.telop_scan, TelopScan(fps=2.0, frames=[]))
     note = Note(block=1, start=0.0, end=4.0, term="一", text="一：說明", evidence="url")
     write_model(finished.notes_cht_json, Notes(items=[note]))
     fake = burn_in_fake(finished, package_root)

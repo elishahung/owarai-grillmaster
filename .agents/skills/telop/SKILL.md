@@ -196,9 +196,10 @@ location show), not settings.
   was measured and rejected: it also dropped Japanese-only terms (対抗,
   芸歴) and a profile plate's kanji half when grouping split the plate.
 
-## Placement (`render.py`)
+## Placement (`placement.py`, `resettle.py`)
 
-Every translation sits beside its own card (`\pos`, pale yellow, size 42;
+Two rounds, then `render.py` draws the events. The first
+(`placement.py`) knows the translated cards only. Every translation sits beside its own card (`\pos`, pale yellow, size 42;
 owner's call: one place for the eye, where the card is — a top line plus
 some beside cards made the gaze drift): right below it (one side for every
 item of a list), right above only when below does not fit in the picture;
@@ -224,7 +225,7 @@ its own (+1); spots tried are centred or against any obstacle's side
 edges, times above/below or against any obstacle's top/bottom edges, kept
 inside the picture. Widths are estimated (wide char = 1 em, other 0.55).
 libass breaks a line only at a space, so CJK wider than the picture ran
-off both edges; `render._BREAKS` (`subtitles.ass.LineBreaks`, rules there
+off both edges; `placement._BREAKS` (`subtitles.ass.LineBreaks`, rules there
 and in postprocess-and-packaging; uneven 20 %, owner's call) breaks such a
 line itself into evenly filled rows (`\N`; vertical columns the same way).
 A translation leaves with its card, or `MAX_SHOWN_S` after it appears when
@@ -237,7 +238,7 @@ the card's way from `boxes` + `beside`, as the selector's table marks it):
 libass's own vertical mode (style `TelopVertical`: font `@<font>`, angle
 270; one event per column), right of the card or left when right does not fit, centred on it
 top to bottom. That mode turns Latin runs but keeps horizontal glyphs for
-brackets, ellipses, dashes and waves beside CJK, so `render._VERTICAL_FORMS`
+brackets, ellipses, dashes and waves beside CJK, so `placement._VERTICAL_FORMS`
 swaps in the vertical presentation forms (measured; commas and stops stay).
 Lines split into evenly filled columns, and 2-3× shorter column layouts are
 tried at `_MORE_COLUMNS` per extra column, so it fits beside a card with
@@ -270,14 +271,41 @@ right above those cues (`_clear_of_cues`, after `_spot`), when that spot
 covers nothing and is nearest its own card. On the full frame the owner
 kept translations by their cards (2026-12-11). A card
 that groups wrongly lands wrongly, so fix grouping, not placement.
-Known gap: an untranslated card is no obstacle (render sees only
-`telop.cht.json`), so a translation can land on a big caption the
-selector left out. Counting them (2026-10-28, 560 moments) moved 26-69
-depending on weight and which kinds count, as many worse (lists broken,
-pushed into the dialogue) as better; not adopted. Also a gap: a card's
-lines count for its whole span, though one may appear up to
-`CARD_TIMING_S` later (`telop.cht.json` keeps card times only), so a
-translation can make room for a line not yet up.
+Text nobody translated (kanji left as written, recurring names, labels)
+is seen only in the second round (`resettle.py`, 2026-12-20):
+`screen.Screen` holds every text of the kept `scan.json`, so compose and
+package draw a `TelopLayer` (translations with their screen, `_telop.layer`;
+telops without their scan fail). As plain obstacles for
+every translation it made as many spots worse as better (2026-10-28), so
+only a translation whose spot hides >= 30 % of such a Japanese text (not
+small print: under half the card's character size) is placed again, every
+other one keeps its spot exactly:
+- right by its card where it hides nothing (`_free_spot`, sides included);
+- else on its card's own lines (`plates.py`): each translation line over the
+  row(s) it stands for, in a box of the plate's own colour read from the
+  video (`Screen.plate`), sized like the text it replaces. Only for lines
+  that stay in place (`TrackedLine.steady`: a scrolling list leaves the box
+  behind), are on a flat plate, can be told apart (as many rows per entry,
+  at most 3, clearly apart) and, off a board, are small (`_LONE_HEIGHT`: a
+  big caption is part of the picture; replacing some looked worse);
+- a board (>= 5 translations coming up together, one of them hiding text)
+  goes on its plates as a whole when half of it can; the rest go beside their
+  cards, and one that finds no room is not drawn;
+- else it stays. These are mostly translations that run many rows together
+  into one block: no placement saves them, the selector must answer by row.
+A plate stays as long as its card (no `MAX_SHOWN_S`: a board would turn back
+into Japanese half way). It must cover its text to the pixel in the colour
+the viewer sees, so packaging draws it through `render.PACKAGE_LOOK` (its
+enlarging, rotation and grade, which come before the layers): change the look
+there only.
+Of 1,012 translations hiding text on 227 episodes, 434 stay
+([report](../../../docs/reports/2026-12-20_telop-hiding-untranslated-text.md)).
+Opaque dark boxes were tried and withdrawn by the owner on 2026-10-27; the
+plate's colour is what makes this read as the show's own board.
+Known gap: a card's lines count for its whole span, though one may appear up
+to `CARD_TIMING_S` later (`telop.cht.json` keeps card times only), so a
+translation can make room for a line not yet up. Filmed text that keeps
+still (a whiteboard) counts as untranslated text too.
 
 ## OCR engine
 
@@ -372,12 +400,13 @@ Per item:
    rejected rule broke elsewhere. A gap with no fix yet is a strict
    `xfail`. The suite accumulates, like `tests/asr/test_srt_builder.py`;
    a new rule must pass every case.
-   A placement change is measured the same way with `placement <HEAD's
-   render.py>`: the kept translations of every selection placed by both,
-   burned in with the dialogue, before/after per moment. Show those, not
-   boxes, whenever the question is where a translation lands. Both
-   commands read every project; one they cannot read is migrated to the
-   current format, never skipped.
+   A placement change is measured the same way with `placement HEAD` (any
+   git ref from 2026-12-20 on: its whole package places one side, so a
+   change in any module shows): the kept translations of every selection
+   placed by both, burned in with the dialogue, before/after per moment.
+   Show those, not boxes, whenever the question is where a translation
+   lands. `diff` and `placement` read every project; one they cannot read is
+   migrated to the current format, never skipped.
 5. When no general fix exists, report the cause and the options instead
    of forcing one. Mind intro cards: name, group, age and profile lines
    group into one card; a rule on single lines (length, digits) splits or
@@ -390,9 +419,11 @@ Where a fix belongs:
   every show: confidence, duration, one character, no kana/kanji,
   long-running fixtures; speech echo is marked, not dropped. The bar: the
   cross-episode diff loses no real card.
-- **Placement** (`render.py`, deterministic, after selection): where a
+- **Placement** (`placement.py`, `resettle.py`, deterministic, after
+  selection): where a
   correctly grouped and selected card's translation lands: the costs and
-  spots above. Lock cases in `tests/telop/test_render.py` with real boxes.
+  spots above. Lock cases in `tests/telop/test_render.py` and
+  `test_screen.py` with real boxes.
 - **Selector agent** (`select.md`, show-agnostic): anything needing
   meaning or context: edited caption vs scene text, logos/titles/ads,
   running readouts, echoes of speech, what a viewer needs, wording and

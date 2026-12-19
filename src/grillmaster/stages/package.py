@@ -57,6 +57,7 @@ from grillmaster.package.remix import plan_remix, render_remix
 from grillmaster.package.render import burn_in, package_lead_trim
 from grillmaster.project.naming import package_destination
 from grillmaster.project.state import SourceInfo
+from grillmaster.stages import _telop
 from grillmaster.stages._common import program_rules
 from grillmaster.stages.base import DeliveryStepDef
 from grillmaster.subtitles.finalize import write_ass
@@ -89,6 +90,7 @@ def _run(ctx: StageContext) -> str:
         ctx.state, package_root, reserve=PACKAGE_INNER_PATH_RESERVE
     )
     check_replaceable(destination)
+    dialogue = read_srt_file(layout.cht_srt)
     lead_trim = package_lead_trim(ctx.state.section.start) if ctx.options.trim else 0.0
     remix = (
         None
@@ -98,13 +100,13 @@ def _run(ctx: StageContext) -> str:
             plan_remix(
                 ctx.ffmpeg,
                 video=layout.video,
-                subtitles=[block.time_range for block in read_srt_file(layout.cht_srt)],
+                subtitles=[block.time_range for block in dialogue],
                 lead_trim=lead_trim,
             ),
         )
     )
     briefing = _briefing(layout)
-    write_ass(read_srt_file(layout.cht_srt), layout.dialogue_ass)
+    write_ass(dialogue, layout.dialogue_ass)
     burn = build_burn_plan(
         ctx.ffmpeg,
         video=layout.video,
@@ -114,13 +116,8 @@ def _run(ctx: StageContext) -> str:
         layout=ctx.options.chat_layout,
         crop=ctx.options.crop,
     )
-    if ctx.options.telop is not False:
-        burn = with_telops(
-            burn,
-            layout.telop_cht_json,
-            layout.telop_ass,
-            layout.cht_srt,
-        )
+    if telops := _telop.layer(ctx):
+        burn = with_telops(burn, telops, layout.telop_ass, dialogue)
     if ctx.options.notes is not False:
         burn = with_notes(burn, layout.notes_cht_json, layout.notes_ass)
     with deliverable_dir(destination) as target:

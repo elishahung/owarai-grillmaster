@@ -12,6 +12,8 @@ from grillmaster.notes.annotate import Note, Notes
 from grillmaster.pipeline.registry import DELIVERY
 from grillmaster.stages import compose, package
 from grillmaster.stages.base import MissingArtifactError, RunOptions
+from grillmaster.telop.errors import TelopError
+from grillmaster.telop.scan import TelopScan
 from grillmaster.telop.select import TelopSubtitle, TelopSubtitles
 
 if TYPE_CHECKING:
@@ -42,6 +44,7 @@ def project(layout: ProjectLayout) -> ProjectLayout:
             ]
         ),
     )
+    write_model(layout.telop_scan, TelopScan(fps=2.0, frames=[]))
     write_model(
         layout.notes_cht_json,
         Notes(
@@ -87,6 +90,21 @@ def test_missing_layers_are_left_out(make_context: MakeContext, project: Project
     project.notes_cht_json.unlink()
 
     assert compose.STEP.run(make_context(StageKey.FINALIZE)) == "1 lines"
+
+
+def test_an_unreadable_selection_is_left_out(
+    make_context: MakeContext, project: ProjectLayout
+):
+    project.telop_cht_json.write_text("not json", encoding="utf-8")
+
+    assert compose.STEP.run(make_context(StageKey.FINALIZE)) == "1 lines, 1 notes"
+
+
+def test_telops_need_their_scan(make_context: MakeContext, project: ProjectLayout):
+    project.telop_scan.unlink()
+
+    with pytest.raises(TelopError, match="run `grill telop`"):
+        compose.STEP.run(make_context(StageKey.FINALIZE))
 
 
 def test_needs_the_finalized_subtitles(

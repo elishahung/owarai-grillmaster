@@ -27,13 +27,13 @@ if TYPE_CHECKING:
 
     from grillmaster.core.srt import SrtBlock
     from grillmaster.notes.annotate import Notes
-    from grillmaster.telop.select import TelopSubtitles
+    from grillmaster.telop.screen import TelopLayer
 
 
 def render_composed(
     dialogue: Sequence[SrtBlock],
     *,
-    telops: TelopSubtitles | None,
+    telops: TelopLayer | None,
     notes: Notes | None,
 ) -> str:
     """The script; `None` leaves a layer and its styles out."""
@@ -41,7 +41,9 @@ def render_composed(
     events: list[str] = []
     if telops is not None:
         styles += telop_render.STYLES
-        events += telop_render.telop_events(telops, dialogue=dialogue)
+        events += telop_render.telop_events(
+            telops.subtitles, dialogue=dialogue, screen=telops.screen
+        )
     if notes is not None:
         styles.append(notes_render.STYLE)
         events += notes_render.notes_events(notes)
@@ -53,7 +55,7 @@ def write_composed(
     path: Path,
     dialogue: Sequence[SrtBlock],
     *,
-    telops: TelopSubtitles | None,
+    telops: TelopLayer | None,
     notes: Notes | None,
 ) -> None:
     """`render_composed`, atomic and BOM-less UTF-8."""

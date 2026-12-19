@@ -23,11 +23,15 @@ once, without OCR or an agent run.
   changes as images to show the owner, one per moment: the still before
   (left) and after (right), each changed card boxed in a colour; it prints
   each image's path and the cards by colour.
-- `placement <baseline render.py> [<project>...] [--out <dir>]`: the kept
-  translations a baseline `render.py` places differently, on every project
-  with a selection by default: one image per moment, the still with the
-  telops and the dialogue burned in as each places them, before (left) and
-  after (right). A selection the current schema cannot read fails the run.
+- `placement <git ref> [<project>...] [--out <dir>]`: the kept translations
+  the code at a ref (`HEAD`) places differently, on every project with a
+  selection by default: one image per moment, the still with the telops and
+  the dialogue burned in as each places them, before (left) and after
+  (right). The ref's whole package places them (its own `place` command, so
+  from 2026-12-20 on), whichever module changed. A selection the current
+  schema cannot read fails the run.
+- `place <dir> [<project>...]`: writes each project's telop layer as this
+  code places it; `placement` runs it for both sides.
 
 Output is UTF-8; in PowerShell set `[Console]::OutputEncoding =
 [Text.Encoding]::UTF8` first.
@@ -38,7 +42,10 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 from concurrent.futures import ProcessPoolExecutor
@@ -58,6 +65,7 @@ from grillmaster.project.naming import archived_dirs
 from grillmaster.stages._telop import cast
 from grillmaster.subtitles.finalize import write_ass
 from grillmaster.telop import render, scan
+from grillmaster.telop.screen import Screen, screen_texts
 from grillmaster.telop.select import TelopSubtitles
 
 if TYPE_CHECKING:
@@ -87,7 +95,7 @@ def _layout(project: str) -> ProjectLayout:
 
 
 def _cards(layout: ProjectLayout, module: ModuleType = scan) -> TelopCards:
-    found = module.TelopScan.model_validate_json(layout.telop_scan.read_text("utf-8"))
+    found = read_model(layout.telop_scan, module.TelopScan)
     return module.build_cards(
         found,
         read_srt_file(layout.ja_srt),
@@ -138,7 +146,7 @@ def cards_command(project: str, start: str, end: str | None) -> None:
 
 def lines_command(project: str, pattern: str) -> None:
     layout = _layout(project)
-    found = scan.TelopScan.model_validate_json(layout.telop_scan.read_text("utf-8"))
+    found = read_model(layout.telop_scan, scan.TelopScan)
     wanted = re.compile(pattern)
     for line in scan.track_lines(found):
         if wanted.search(line.text):
@@ -322,24 +330,68 @@ def _telop_moments(ass: str) -> dict[float, list[str]]:
     return moments
 
 
-def placement_command(baseline: Path, projects: list[str], out_dir: Path) -> None:
-    old = _load_module(baseline)
-    layouts = [_layout(project) for project in projects] or [
+def _selected(projects: list[str]) -> list[ProjectLayout]:
+    return [_layout(project) for project in projects] or [
         layout for layout in _projects() if layout.telop_cht_json.exists()
     ]
+
+
+def _place(layout: ProjectLayout) -> str:
+    """A project's telop layer; runs in a worker process."""
+    found = read_model(layout.telop_scan, scan.TelopScan)
+    return render.render_telop_ass(
+        read_model(layout.telop_cht_json, TelopSubtitles),
+        dialogue=read_srt_file(layout.cht_srt),
+        screen=Screen(screen_texts(found), SubprocessFfmpegRunner(), layout.video),
+    )
+
+
+def place_command(out_dir: Path, projects: list[str]) -> None:
+    layouts = _selected(projects)
     out_dir.mkdir(parents=True, exist_ok=True)
+    with ProcessPoolExecutor() as pool:
+        for layout, ass in zip(layouts, pool.map(_place, layouts), strict=True):
+            (out_dir / f"{layout.root.name}.ass").write_text(ass, encoding="utf-8")
+
+
+def _place_at(ref: str, out_dir: Path, projects: list[str]) -> None:
+    """`place` as the code at a git `ref` does it, in a process of its own."""
+    repo = Path(__file__).resolve().parents[1]
+    with tempfile.TemporaryDirectory(prefix="grill-telop-baseline-") as folder:
+        archive = Path(folder) / "ref.zip"
+        # Both the package and this script, so that each side calls its own.
+        subprocess.run(  # noqa: TID251 - a dev tool, no tree to kill
+            ["git", "archive", "-o", str(archive), ref, "src", "scripts"],
+            cwd=repo,
+            check=True,
+        )
+        shutil.unpack_archive(archive, folder)
+        subprocess.run(  # noqa: TID251 - a dev tool, no tree to kill
+            [
+                sys.executable,
+                str(Path(folder) / "scripts" / "telop_probe.py"),
+                "place",
+                str(out_dir.resolve()),
+                *projects,
+            ],
+            cwd=repo,  # For `grill.toml`.
+            env={**os.environ, "PYTHONPATH": str(Path(folder) / "src")},
+            check=True,
+        )
+
+
+def placement_command(ref: str, projects: list[str], out_dir: Path) -> None:
+    layouts = _selected(projects)
+    placed = {side: out_dir / side for side in ("before", "after")}
+    _place_at(ref, placed["before"], projects)
+    place_command(placed["after"], projects)
     runner = SubprocessFfmpegRunner()
     for layout in layouts:
-        subtitles = TelopSubtitles.model_validate_json(
-            layout.telop_cht_json.read_text("utf-8")
-        )
-        # Both placed beside the dialogue, which they may avoid; it is
-        # burned over both.
+        scripts = [
+            (folder / f"{layout.root.name}.ass").read_text("utf-8")
+            for folder in placed.values()
+        ]
         dialogue = read_srt_file(layout.cht_srt)
-        scripts = (
-            old.render_telop_ass(subtitles, dialogue=dialogue),
-            render.render_telop_ass(subtitles, dialogue=dialogue),
-        )
         before, after = (_telop_moments(script) for script in scripts)
         moved = sorted(
             start
@@ -419,13 +471,16 @@ def main() -> None:
         default=Path(tempfile.gettempdir()) / "grill-telop-probe" / "review",
     )
     placement = commands.add_parser("placement")
-    placement.add_argument("baseline", type=Path)
+    placement.add_argument("ref")
     placement.add_argument("projects", nargs="*")
     placement.add_argument(
         "--out",
         type=Path,
         default=Path(tempfile.gettempdir()) / "grill-telop-probe" / "placement",
     )
+    place = commands.add_parser("place")
+    place.add_argument("out", type=Path)
+    place.add_argument("projects", nargs="*")
     args = parser.parse_args()
     match args.command:
         case "cards":
@@ -437,7 +492,9 @@ def main() -> None:
         case "review":
             review_command(args.baseline, args.projects, args.out)
         case "placement":
-            placement_command(args.baseline, args.projects, args.out)
+            placement_command(args.ref, args.projects, args.out)
+        case "place":
+            place_command(args.out, args.projects)
         case _:
             diff_command(args.baseline, args.projects)
 

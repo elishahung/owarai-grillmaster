@@ -43,7 +43,7 @@ from typing import TYPE_CHECKING
 from grillmaster.core.models import StrictModel
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Sequence
+    from collections.abc import Collection, Iterable, Iterator, Sequence
 
     from grillmaster.core.srt import SrtBlock
 
@@ -158,8 +158,14 @@ class TelopCards(StrictModel):
         return [
             card
             for card in self.cards
-            if card.kind is not CardKind.RECURRING and _JAPANESE.search(card.text)
+            if card.kind is not CardKind.RECURRING and has_japanese(card.text)
         ]
+
+
+# A line keeps its place when at least `_STEADY` of its boxes lie within
+# `_STEADY_SIZE` of a character of its last one; a list scrolling by does not.
+_STEADY = 0.8
+_STEADY_SIZE = 0.5
 
 
 @dataclass(slots=True)
@@ -168,11 +174,15 @@ class TrackedLine:
 
     first: int
     last: int
-    box: Box
     reading: str
     # Summed OCR confidence per raw reading.
     reads: dict[str, float] = field(default_factory=dict[str, float])
-    hits: int = 0
+    # Its box in each frame it was read in.
+    boxes: list[Box] = field(default_factory=list["Box"])
+
+    @property
+    def box(self) -> Box:
+        return self.boxes[-1]
 
     @property
     def text(self) -> str:
@@ -181,7 +191,31 @@ class TrackedLine:
 
     @property
     def confidence(self) -> float:
-        return sum(self.reads.values()) / self.hits
+        return sum(self.reads.values()) / len(self.boxes)
+
+    @property
+    def steady(self) -> bool:
+        """Whether the line keeps its place while it is up (`_STEADY`)."""
+        reach = _STEADY_SIZE * char_size(self.box)
+        kept = sum(1 for box in self.boxes if _shift(box, self.box) <= reach)
+        return kept >= _STEADY * len(self.boxes)
+
+
+def has_japanese(text: str) -> bool:
+    """Whether `text` has a kana or kanji letter."""
+    return _JAPANESE.search(text) is not None
+
+
+def _shift(a: Box, b: Box) -> float:
+    """How far a box moved, in frame heights: along each axis as far as both
+    its edges went the same way (a reading that grows as it fades in moves
+    one edge only)."""
+
+    def moved(low: float, high: float) -> float:
+        return min(abs(low), abs(high)) if low * high > 0 else 0.0
+
+    sideways = moved(b[0] - a[0], b[2] - a[2]) / _ASPECT
+    return max(sideways, moved(b[1] - a[1], b[3] - a[3]))
 
 
 def normalize(text: str) -> str:
@@ -191,6 +225,8 @@ def normalize(text: str) -> str:
 
 
 def _iou(a: Box, b: Box) -> float:
+    if a[0] >= b[2] or b[0] >= a[2] or a[1] >= b[3] or b[1] >= a[3]:
+        return 0.0
     inter = max(0.0, min(a[2], b[2]) - max(a[0], b[0])) * max(
         0.0, min(a[3], b[3]) - max(a[1], b[1])
     )
@@ -200,6 +236,8 @@ def _iou(a: Box, b: Box) -> float:
 
 def _matched(a: str, b: str) -> int:
     """Characters `a` and `b` share in order."""
+    if a == b:
+        return len(a)
     blocks = SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks()
     return sum(block.size for block in blocks)
 
@@ -232,13 +270,12 @@ def track_lines(scan: TelopScan) -> list[TrackedLine]:
                     if score > best_score:
                         best, best_score = line, score
             if best is None:
-                best = TrackedLine(first=index, last=index, box=read.box, reading="")
+                best = TrackedLine(first=index, last=index, reading="")
                 open_lines.append(best)
             best.last = index
-            best.box = read.box
             best.reading = reading
             best.reads[read.text] = best.reads.get(read.text, 0.0) + read.score
-            best.hits += 1
+            best.boxes.append(read.box)
             taken.add(id(best))
         closed.extend(line for line in open_lines if index - line.last > MAX_GAP_FRAMES)
         open_lines = [
@@ -246,6 +283,19 @@ def track_lines(scan: TelopScan) -> list[TrackedLine]:
         ]
     closed.extend(open_lines)
     return sorted(closed, key=lambda line: (line.first, line.box[1]))
+
+
+def readable_lines(scan: TelopScan) -> Iterator[tuple[float, float, TrackedLine]]:
+    """The tracked lines that are not OCR noise (too short, one character,
+    read with little confidence), each with its start and end in seconds."""
+    for line in track_lines(scan):
+        start, end = line.first / scan.fps, (line.last + 1) / scan.fps
+        if (
+            end - start >= MIN_LINE_S
+            and len(normalize(line.text)) > 1
+            and line.confidence >= MIN_CONFIDENCE
+        ):
+            yield start, end, line
 
 
 @dataclass(frozen=True, slots=True)
@@ -376,7 +426,7 @@ def _title_card(group: Sequence[_Line], shown: dict[str, list[_Line]]) -> bool:
         _iou(line.box, other.box) >= _SAME_PLACE
         and (other.end < start - CARD_TIMING_S or other.start > end + CARD_TIMING_S)
         for line in group
-        if _JAPANESE.search(line.text)
+        if has_japanese(line.text)
         for other in shown[line.normalized]
     )
 
@@ -406,7 +456,7 @@ def _cast_plate(
         <= _PLATE_S
         for line in group
     )
-    return named and sum(1 for line in group if _JAPANESE.search(line.text)) > 1
+    return named and sum(1 for line in group if has_japanese(line.text)) > 1
 
 
 def _repeats_speech(line: _Line, cues: Sequence[tuple[float, float, str]]) -> bool:
@@ -751,7 +801,7 @@ def _bridged(groups: list[list[_Line]], labels: Sequence[_Line]) -> list[list[_L
     sharing: dict[int, tuple[_Line, list[int]]] = {}
     for i, group in enumerate(groups):
         for label in _labels_of(group, *_span(group), labels):
-            if _JAPANESE.search(label.text):
+            if has_japanese(label.text):
                 sharing.setdefault(id(label), (label, []))[1].append(i)
     owner = list(range(len(groups)))
     for label, indices in sharing.values():
@@ -799,17 +849,10 @@ def build_cards(
     """The episode's labelled cards (see the module doc); `cast` are the
     cast's names as cards write them (the briefing's `name_jp`)."""
     names = {normalize(name) for name in cast}
-    lines: list[_Line] = []
-    for tracked in track_lines(scan):
-        start, end = tracked.first / scan.fps, (tracked.last + 1) / scan.fps
-        text = tracked.text
-        normalized = normalize(text)
-        if (
-            end - start >= MIN_LINE_S
-            and len(normalized) > 1
-            and tracked.confidence >= MIN_CONFIDENCE
-        ):
-            lines.append(_Line(start, end, text, normalized, tracked.box))
+    lines = [
+        _Line(start, end, line.text, normalize(line.text), line.box)
+        for start, end, line in readable_lines(scan)
+    ]
     lines.sort(key=lambda line: line.start)
     shown = _shown(lines)
     recurring = dict(zip(map(id, lines), _recurring(lines, shown), strict=True))

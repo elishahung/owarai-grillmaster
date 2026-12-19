@@ -12,12 +12,12 @@ from tests.package.conftest import PackageFfmpeg
 from grillmaster.config import model as config_model
 from grillmaster.config.model import RESERVED_INSERT_STEMS
 from grillmaster.core.briefing import Briefing, TermMapping
-from grillmaster.core.json_artifact import write_model
 from grillmaster.core.paths import measure
-from grillmaster.core.srt import SrtBlock, write_srt_file
+from grillmaster.core.srt import SrtBlock
 from grillmaster.core.timecode import format_timecode_line
 from grillmaster.live_chat.layout import ChatLayout
 from grillmaster.live_chat.schema import TranslatedChatLog, TranslatedChatMessage
+from grillmaster.package import assemble
 from grillmaster.package.assemble import (
     FIXED_ENTRY_NAMES,
     PACKAGE_INNER_PATH_RESERVE,
@@ -34,8 +34,14 @@ from grillmaster.package.inserts import (
     INSERT_OUTPUT_MAX_LENGTH,
     INSERT_SUFFIX_ALLOWANCE,
 )
-from grillmaster.package.render import BurnPlan, FrameCrop
+from grillmaster.package.render import (
+    PACKAGE_LOOK,
+    BurnPlan,
+    FrameCrop,
+    package_video_chain,
+)
 from grillmaster.subtitles.ass import PictureBox
+from grillmaster.telop.screen import Screen, TelopLayer
 from grillmaster.telop.select import TelopSubtitle, TelopSubtitles
 
 if TYPE_CHECKING:
@@ -224,15 +230,25 @@ def plan_for(
     )
 
 
+TELOPS = TelopSubtitles(
+    items=[
+        TelopSubtitle(
+            id=3, start=2.0, end=3.5, ja="唐突チェーン", zh="突然的鏈條",
+            boxes=[(0.0, 0.8, 0.5, 0.9)], beside=[],
+        )
+    ]
+)  # fmt: skip
+
+
 def telop_plan_for(
     project: Path, layout: ChatLayout, dialogue: Sequence[SrtBlock] = ()
 ) -> BurnPlan:
-    write_srt_file(project / "video.cht.srt", dialogue)
+    video = project / "video.mp4"
     return with_telops(
         plan_for(project, layout),
-        project / "subs" / "telop.cht.json",
+        TelopLayer(TELOPS, Screen([], PackageFfmpeg({video: 4.0}), video)),
         project / "work" / "package" / "telop.ass",
-        project / "video.cht.srt",
+        dialogue,
     )
 
 
@@ -313,21 +329,7 @@ def test_undecodable_chat_falls_back_to_dialogue_only(project: Path):
     )
 
 
-def write_telops(path: Path) -> None:
-    subtitles = TelopSubtitles(
-        items=[
-            TelopSubtitle(
-                id=3, start=2.0, end=3.5, ja="唐突チェーン", zh="突然的鏈條",
-                boxes=[(0.0, 0.8, 0.5, 0.9)], beside=[],
-            )
-        ]
-    )  # fmt: skip
-    write_model(path, subtitles)
-
-
 def test_telops_burn_under_the_dialogue_on_the_full_frame(project: Path):
-    write_telops(project / "subs" / "telop.cht.json")
-
     plan = telop_plan_for(project, ChatLayout.SIDE)
 
     # The dialogue stays the top layer.
@@ -340,10 +342,25 @@ def test_telops_burn_under_the_dialogue_on_the_full_frame(project: Path):
     assert ass.rstrip().endswith("突然的鏈條")
 
 
+def test_plates_are_read_from_the_picture_as_the_look_leaves_it(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+):
+    looks: list[object] = []
+    monkeypatch.setattr(
+        assemble, "write_telop_ass", lambda *_, screen, **__: looks.append(screen.look)
+    )
+
+    telop_plan_for(project, ChatLayout.SIDE)
+
+    assert looks == [PACKAGE_LOOK]
+    # The whole look but the grain.
+    assert package_video_chain(
+        BurnPlan.dialogue(project / "video.cht.ass"), "trim=start=0", project
+    ).startswith(PACKAGE_LOOK.filters + ",noise=")
+
+
 def test_telops_stay_over_a_shrunk_picture_under_chat_and_dialogue(project: Path):
     write_chat(project / "subs" / "chat.cht.json")
-    write_telops(project / "subs" / "telop.cht.json")
-
     plan = telop_plan_for(project, ChatLayout.SIDE)
 
     assert plan.filters(project)[:2] == [
@@ -359,7 +376,6 @@ def test_telops_stay_over_a_shrunk_picture_under_chat_and_dialogue(project: Path
 
 def test_telops_keep_off_the_dialogue_where_the_layout_sets_it(project: Path):
     write_chat(project / "subs" / "chat.cht.json")
-    write_telops(project / "subs" / "telop.cht.json")
     # Three rows in the bottom bar reach up into the picture; centred over
     # it (not the whole canvas), the long top one covers the spot under the
     # card (x 287-477, y 891-941).
@@ -371,12 +387,3 @@ def test_telops_keep_off_the_dialogue_where_the_layout_sets_it(project: Path):
     ass = (project / "work" / "package" / "telop.ass").read_text(encoding="utf-8")
     assert "{\\an8\\pos(382,891)}" not in ass
     assert "突然的鏈條" in ass
-
-
-def test_unreadable_telops_are_left_out(project: Path):
-    telop = project / "subs" / "telop.cht.json"
-    telop.parent.mkdir(parents=True, exist_ok=True)
-    telop.write_text("not json", encoding="utf-8")
-    assert telop_plan_for(project, ChatLayout.SIDE) == BurnPlan.dialogue(
-        project / "video.cht.ass"
-    )

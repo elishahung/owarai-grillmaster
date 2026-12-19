@@ -14,10 +14,10 @@ from grillmaster.core.srt import SrtBlock
 from grillmaster.core.timecode import TimeRange, format_timecode_line
 from grillmaster.subtitles.ass import FULL_PICTURE, PictureBox
 from grillmaster.telop import screen as screen_module
-from grillmaster.telop.geometry import Rect
+from grillmaster.telop.geometry import Rect, span
 from grillmaster.telop.ground import Ground
 from grillmaster.telop.placement import Card, card_of
-from grillmaster.telop.plates import rows_for, set_on_plates
+from grillmaster.telop.plates import Entry, rows_for, set_on_plates
 from grillmaster.telop.render import render_telop_ass
 from grillmaster.telop.scan import TelopScan, TextRead
 from grillmaster.telop.screen import (
@@ -56,6 +56,9 @@ class FlatScreen(Screen):
         bare = any(abs(box[1] - each[1]) < 0.02 for each in self.bare)
         plate = next(iter(among), None) if bare else BLUE
         return None if plate is None else Ground(plate, WHITE)
+
+    def cell_around(self, time: float, text: Box, outer: Box, plate: Colour) -> Box:
+        return outer
 
 
 def flat_screen(
@@ -423,18 +426,22 @@ def test_small_print_behind_a_caption_is_left_out_of_account(fake_ffmpeg: FakeFf
 
 
 def on_plates(lines: list[str], own: list[Rect]) -> list[tuple[Rect, tuple[str, ...]]]:
-    entries = rows_for(lines, own)
-    if entries is None:
+    view = Rect(0, 0, 1920, 1080)
+    paired = rows_for(lines, own)
+    if paired is None:
         return []
-    plates = set_on_plates(
-        [
-            (line, entry, Ground(BLUE, WHITE))
-            for line, entry in zip(lines, entries, strict=True)
-        ],
-        like=min(rect.height for rect in own),
-        texts=[],
-        view=Rect(0, 0, 1920, 1080),
-    )
+    entries = [
+        Entry(
+            line,
+            span([rect for row in rows for rect in row]),
+            rows=len(rows),
+            height=min(rect.height for row in rows for rect in row),
+            ground=Ground(BLUE, WHITE),
+            cell=view,
+        )
+        for line, rows in zip(lines, paired, strict=True)
+    ]
+    plates = set_on_plates(entries, texts=[], view=view)
     assert isinstance(plates, list)
     return [(plate.box, plate.rows) for plate in plates]
 
@@ -622,6 +629,110 @@ def test_a_table_s_cell_is_not_the_colour_of_its_lines(
     assert screen.ground(1.0, (1.1, 0.2, 1.2, 0.26)) is None
     assert screen.ground(1.0, (-0.1, -0.1, 1.1, 1.1)) is None
     assert screen.ground(1.0, (-0.01, 0.6, 1.01, 0.7)) == Ground((0, 120, 0), WHITE)
+
+
+def test_a_plate_stops_at_the_lines_around_its_cell(
+    monkeypatch: pytest.MonkeyPatch, fake_ffmpeg: FakeFfmpeg
+):
+    # ロンドンハーツ 2026-12-01, 16:43: the plates wiped out the table's lines.
+    line, paper = (12, 12, 12), (250, 250, 250)
+    table = [((x, 0.1, x + 0.003, 0.4), line) for x in (0.195, 0.325)]
+    strokes = [((0.21 + n * 0.02, 0.21, 0.22 + n * 0.02, 0.25), line) for n in range(5)]
+    frame = still(((0.1, 0.1, 0.5, 0.4), paper), *table, *strokes, ground=[(0, 120, 0)])
+    monkeypatch.setattr(screen_module, "read_frame", lambda *_, **__: frame)
+    screen = Screen([], fake_ffmpeg, Path("video.mp4"))
+    text, outer = (0.2, 0.2, 0.32, 0.26), (0.19, 0.19, 0.33, 0.27)
+
+    x0, y0, x1, y1 = screen.cell_around(1.0, text, outer, paper)
+
+    assert x0 == pytest.approx(0.198, abs=0.002)
+    assert x1 == pytest.approx(0.325, abs=0.002)
+    # Nothing to stop at above and below.
+    assert (y0, y1) == (0.19, 0.27)
+
+
+def test_a_plate_covers_the_outline_of_the_text_it_stands_for(
+    monkeypatch: pytest.MonkeyPatch, fake_ffmpeg: FakeFfmpeg
+):
+    # 耳の穴かっぽじって聞け 2026-12-07, 12:56: a white outline round the whole
+    # line on black, no plate between it and the strokes.
+    frame = still(
+        ((0.2, 0.2, 0.5, 0.3), WHITE),
+        ((0.21, 0.22, 0.49, 0.28), (250, 250, 0)),
+        ground=[(16, 16, 2)],
+    )
+    monkeypatch.setattr(screen_module, "read_frame", lambda *_, **__: frame)
+    screen = Screen([], fake_ffmpeg, Path("video.mp4"))
+    outer = (0.19, 0.19, 0.51, 0.31)
+
+    assert screen.cell_around(1.0, (0.2, 0.2, 0.5, 0.3), outer, (16, 16, 2)) == outer
+
+
+def test_a_line_that_touches_the_text_is_known_by_going_on(
+    monkeypatch: pytest.MonkeyPatch, fake_ffmpeg: FakeFfmpeg
+):
+    # ロンドンハーツ 2026-12-01, 19:48: きしたかの 高野 fills its cell, so there
+    # is nothing of the plate between its first stroke and the line.
+    line, paper = (12, 12, 12), (250, 250, 250)
+    frame = still(
+        ((0.1, 0.1, 0.5, 0.5), paper),
+        ((0.2, 0.1, 0.203, 0.5), line),
+        *(((0.205 + n * 0.02, 0.27, 0.215 + n * 0.02, 0.33), line) for n in range(6)),
+        ground=[(0, 120, 0)],
+    )
+    monkeypatch.setattr(screen_module, "read_frame", lambda *_, **__: frame)
+    screen = Screen([], fake_ffmpeg, Path("video.mp4"))
+
+    text, outer = (0.197, 0.27, 0.33, 0.33), (0.18, 0.26, 0.35, 0.34)
+
+    assert screen.cell_around(1.0, text, outer, paper)[0] == pytest.approx(
+        0.203, abs=0.002
+    )
+
+
+def test_a_line_that_reads_like_its_text_is_left_as_it_is(fake_ffmpeg: FakeFfmpeg):
+    # 耳の穴かっぽじって聞け 2026-12-07, 12:55: the scores under the names were
+    # set again, smaller than those beside them.
+    names: list[Box] = [(0.05 + n * 0.18, 0.2, 0.2 + n * 0.18, 0.26) for n in range(5)]
+    scores: list[Box] = [
+        (0.08 + n * 0.18, 0.3, 0.17 + n * 0.18, 0.42) for n in range(5)
+    ]
+    board = TelopSubtitles(
+        items=[
+            TelopSubtitle(
+                id=n,
+                start=START,
+                end=END,
+                ja="ウエストランド / 98",
+                zh="Westland\n98",
+                boxes=[name, score],
+                beside=[],
+            )
+            for n, (name, score) in enumerate(zip(names, scores, strict=True), 1)
+        ]
+    )
+
+    drawn = events(
+        render_telop_ass(board, screen=flat_screen(fake_ffmpeg, [*names, *scores]))
+    )
+
+    assert [event.rpartition("}")[2] for event in drawn[5:]] == ["Westland"] * 5
+
+
+def test_the_letters_of_a_board_are_about_one_size(fake_ffmpeg: FakeFfmpeg):
+    # 芸人総選挙2026 part 1, 34:56: 72 px beside 39 px on rows of one height.
+    rows: list[Box] = [(0.08, 0.2 + n * 0.09, 0.33, 0.28 + n * 0.09) for n in range(6)]
+    names = ["設樂統（香蕉人）"] * 5 + ["平子祐希（Arco & Peace）"]
+    ranking = telops(*((name, [row]) for name, row in zip(names, rows, strict=True)))
+
+    drawn = events(render_telop_ass(ranking, screen=flat_screen(fake_ffmpeg, rows)))
+
+    sizes = [int(size) for size in re.findall(r"\\fs(\d+)", "".join(drawn))]
+    assert max(sizes) <= 1.5 * min(sizes)
+    # The long one is set narrower rather than much smaller.
+    (long,) = [event for event in drawn if "Arco" in event]
+    (narrow,) = re.findall(r"\\fscx(\d+)", long)
+    assert 75 <= int(narrow) < 80
 
 
 def test_a_translation_beside_its_card_keeps_off_a_board_s_plates(

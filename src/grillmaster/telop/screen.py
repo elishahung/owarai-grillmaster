@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 from grillmaster.core.timecode import TimeRange
 from grillmaster.media.frames import read_frame
-from grillmaster.telop.ground import read_ground
+from grillmaster.telop.ground import cell_around, read_ground
 from grillmaster.telop.ocr import SAMPLE_SIZE
 from grillmaster.telop.scan import has_japanese, readable_lines
 
@@ -54,7 +54,8 @@ def screen_texts(scan: TelopScan) -> list[ScreenText]:
 
 # The shape of the picture, in pixels.
 _WIDTH, _HEIGHT = SAMPLE_SIZE
-# A still is read at this size: enough for a plate's colour.
+# A still is read at this size: enough for a plate's colour and the lines
+# around it.
 _STILL = (960, 540)
 # Stills kept: the cards of a board come up over a second or so.
 _KEPT = 4
@@ -109,6 +110,18 @@ class Screen:
         self, time: float, box: Box, among: Collection[Colour] = ()
     ) -> Ground | None:
         """What the text in `box` is set on at `time` (`read_ground`)."""
+        return read_ground(self._still(time), _STILL, self.seen(box), among)
+
+    def cell_around(self, time: float, text: Box, outer: Box, plate: Colour) -> Box:
+        """`ground.cell_around` at `time`, in fractions of the source picture."""
+        seen = self.seen(outer)
+        cell = cell_around(self._still(time), _STILL, self.seen(text), seen, plate)
+        x0, y0, x1, y1 = (
+            edge + new - old for edge, new, old in zip(outer, cell, seen, strict=True)
+        )
+        return (x0, y0, x1, y1)
+
+    def _still(self, time: float) -> bytes:
         time = round(time, 1)
         if time not in self._stills:
             if len(self._stills) >= _KEPT:
@@ -120,7 +133,7 @@ class Screen:
                 _STILL,
                 filters=self.look.filters if self.look else None,
             )
-        return read_ground(self._stills[time], _STILL, self.seen(box), among)
+        return self._stills[time]
 
 
 @dataclass(frozen=True, slots=True)

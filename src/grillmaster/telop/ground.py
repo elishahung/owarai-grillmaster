@@ -62,6 +62,106 @@ _BLACK: Colour = (16, 16, 16)
 _WHITE: Colour = (255, 255, 255)
 
 
+# The lines around a text (a table's grid, the frame of its strip) are looked
+# for from `_INWARD` pixels inside its box, which may reach past them, on
+# `_SAMPLES` points along each column and row. One is a line when `_LINE` of it
+# is off the plate's colour and one with `_GAP` of it on the plate lies between
+# it and the text, from `_AT_THE_EDGE` of the box on (without that gap it is
+# the outline of bold letters), or when
+# it goes on in one colour, `_LINE` of it, a text's height past the text on both
+# sides, with another colour `_BESIDE` pixels to either side: strokes end with
+# the text.
+_INWARD = 8
+_AT_THE_EDGE = 3
+_SAMPLES = 48
+_LINE = 0.9
+_GAP = 0.5
+_BESIDE = 3
+
+
+@dataclass(frozen=True, slots=True)
+class _Still:
+    """RGB pixels, read along columns and rows."""
+
+    data: bytes
+    width: int
+    height: int
+
+    def along(self, at: int, start: int, stop: int, *, down: bool) -> list[Colour]:
+        """Up to `_SAMPLES` pixels of column `at` (`down`), or of row `at`,
+        from `start` to `stop`."""
+        across, length = (
+            (self.width, self.height) if down else (self.height, self.width)
+        )
+        if not 0 <= at < across:
+            return []
+        start, stop = max(start, 0), min(stop, length)
+        steps = range(start, stop, max(1, (stop - start) // _SAMPLES))
+        return [self.pixel(at, n) if down else self.pixel(n, at) for n in steps]
+
+    def pixel(self, x: int, y: int) -> Colour:
+        at = (y * self.width + x) * 3
+        return (self.data[at], self.data[at + 1], self.data[at + 2])
+
+    def bounds(self, box: Box) -> tuple[int, int, int, int]:
+        """`box` in pixels, as far as it is on the still."""
+        return (
+            max(round(box[0] * self.width), 0),
+            max(round(box[1] * self.height), 0),
+            min(round(box[2] * self.width), self.width),
+            min(round(box[3] * self.height), self.height),
+        )
+
+
+def cell_around(
+    still: bytes, size: tuple[int, int], text: Box, outer: Box, plate: Colour
+) -> Box:
+    """As much of the `outer` box around the `text` as lies inside the lines
+    around it, when it is set on `plate`."""
+    picture = _Still(still, *size)
+    left, top, right, bottom = picture.bounds(text)
+    far_left, far_top, far_right, far_bottom = picture.bounds(outer)
+
+    def first_line(steps: range, start: int, stop: int, *, down: bool) -> int | None:
+        past = bottom - top
+
+        def goes_on(at: int) -> bool:
+            line, before, after = (
+                picture.along(each, start - past, stop + past, down=down)
+                for each in (at, at - _BESIDE, at + _BESIDE)
+            )
+            if not line or not before or not after:
+                return False
+            colour = _most_common(line)
+            return _near(colour, line) >= _LINE * len(line) and all(
+                _near(colour, side) <= (1 - _GAP) * len(side)
+                for side in (before, after)
+            )
+
+        gap = False
+        for deep, at in zip(range(_INWARD, -1 - len(steps), -1), steps, strict=False):
+            pixels = picture.along(at, start, stop, down=down)
+            if not pixels:
+                return None
+            on_plate = _near(plate, pixels) / len(pixels)
+            if goes_on(at) or (gap and on_plate <= 1 - _LINE):
+                return at
+            gap = gap or (deep <= _AT_THE_EDGE and on_plate >= _GAP)
+        return None
+
+    x0 = first_line(range(left + _INWARD, far_left - 1, -1), top, bottom, down=True)
+    x1 = first_line(range(right - _INWARD, far_right), top, bottom, down=True)
+    y0 = first_line(range(top + _INWARD, far_top - 1, -1), left, right, down=False)
+    y1 = first_line(range(bottom - _INWARD, far_bottom), left, right, down=False)
+    width, height = size
+    return (
+        outer[0] if x0 is None else (x0 + 1) / width,
+        outer[1] if y0 is None else (y0 + 1) / height,
+        outer[2] if x1 is None else x1 / width,
+        outer[3] if y1 is None else y1 / height,
+    )
+
+
 def read_ground(
     still: bytes, size: tuple[int, int], box: Box, among: Collection[Colour] = ()
 ) -> Ground | None:
@@ -69,9 +169,9 @@ def read_ground(
     pixels), and the text's own colour; `None` when it is set straight on the
     picture. With `among` (plates of its neighbours) a text that shows none of
     its own (a tight cell's frame) is on the one it has most of."""
+    picture = _Still(still, *size)
     width, height = size
-    left, right = max(round(box[0] * width), 0), min(round(box[2] * width), width)
-    top, bottom = max(round(box[1] * height), 0), min(round(box[3] * height), height)
+    left, top, right, bottom = picture.bounds(box)
     inside: list[Colour] = []
     edges: list[Colour] = []
     ring: list[Colour] = []
@@ -79,8 +179,7 @@ def read_ground(
     after: list[Colour] = []
     for y in range(max(top - _RING, 0), min(bottom + _RING, height)):
         for x in range(max(left - _RING, 0), min(right + _RING, width)):
-            at = (y * width + x) * 3
-            pixel = (still[at], still[at + 1], still[at + 2])
+            pixel = picture.pixel(x, y)
             if not top <= y < bottom:
                 ring.append(pixel)
             elif left <= x < right:

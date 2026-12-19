@@ -10,7 +10,7 @@ boxes were tried on 2026-10-27 and withdrawn).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from itertools import pairwise
 from typing import TYPE_CHECKING
@@ -36,6 +36,9 @@ _TALLER = 16
 # wider one is taken only for text too small (under `READABLE`) otherwise.
 _WIDER = (1.0, 1.25, 1.5)
 READABLE = 32
+# Letters are set down to this much narrower, as broadcast captions are, before
+# they are set smaller.
+_NARROWEST = 0.75
 # Share of another text (of the smaller of the two) a box may cover.
 _COVERS = 0.15
 # Share of an entry's box its rows fill: less is a sparse block (a table's
@@ -77,41 +80,75 @@ class OffPlate(Enum):
 
 
 @dataclass(frozen=True, slots=True)
+class Entry:
+    """A `line` of a translation and the `text` it stands for on the picture:
+    how many `rows` that has, how high its characters are, what it is set on,
+    and the `cell` around it that a box over it may fill. Its letters are at
+    most `most`, when that is given."""
+
+    line: str
+    text: Rect
+    rows: int
+    height: float
+    ground: Ground
+    cell: Rect
+    most: int = _BIGGEST
+
+    @property
+    def biggest(self) -> int:
+        """The size its letters are tried at first."""
+        return min(round(max(_LIKE * self.height, _USUAL)), self.most)
+
+
+@dataclass(frozen=True, slots=True)
 class Plate:
     """One box to draw in the colours of its `ground`, and the rows of text
-    centred on it."""
+    centred on it, their letters `narrow` times as wide as they are."""
 
     box: Rect
     ground: Ground
     rows: tuple[str, ...]
     font_size: int
+    narrow: float
+
+
+def widest_box(text: Rect) -> Rect:
+    """The most a box over `text` may take up."""
+    aside = (_WIDER[-1] - 1) * text.width / 2 + _PAD
+    above = _TALLER / 2 + _PAD
+    return Rect(text.x0 - aside, text.y0 - above, text.x1 + aside, text.y1 + above)
 
 
 def set_on_plates(
-    entries: Sequence[tuple[str, Rect, Ground]],
-    *,
-    like: float,
-    texts: Sequence[Rect],
-    view: Rect,
+    entries: Sequence[Entry], *, texts: Sequence[Rect], view: Rect
 ) -> list[Plate] | OffPlate:
-    """Each entry's translation on the box of the text it stands for, set
-    about as big as that text's characters (`like`); the reason when one does
-    not fit without covering one of the other `texts`."""
-    biggest = round(min(max(_LIKE * like, _USUAL), _BIGGEST))
+    """Each entry on the box of the text it stands for, its letters about as
+    big as that text's; the reason when one does not fit without covering one
+    of the other `texts`."""
     plates: list[Plate] = []
-    for line, entry, ground in entries:
-        others = [*texts, *(plate.box for plate in plates)]
-        fitted = _fitted(line, entry, view, others, biggest)
+    for n, entry in enumerate(entries):
+        # Off the card's other rows when it can be. A label right above a name
+        # cannot: the boxes are drawn under all letters, so it is enough that
+        # its letters are no higher than those it stands for.
+        rows = [
+            *(plate.box for plate in plates),
+            *(other.text for other in entries[n + 1 :]),
+        ]
+        as_high = min(entry.biggest, max(round(entry.height), _SMALLEST))
+        fitted = _fitted(entry, view, [*texts, *rows], entry.biggest) or _fitted(
+            entry, view, texts, as_high
+        )
         if fitted is None:
-            shortest = _fitted("\u5b57", entry, view, others, biggest)
+            shortest = _fitted(replace(entry, line="\u5b57"), view, texts, _SMALLEST)
             return OffPlate.LONG if shortest else OffPlate.ROOM
-        box, rows, size = fitted
-        plates.append(Plate(box, ground, rows, size))
+        plates.append(fitted)
     return plates
 
 
-def rows_for(lines: Sequence[str], own: Sequence[Rect]) -> list[Rect] | None:
-    """The box each of a translation's `lines` stands for among the card
+def rows_for(
+    lines: Sequence[str], own: Sequence[Rect]
+) -> list[list[list[Rect]]] | None:
+    """The rows each of a translation's `lines` stands for among the card
     lines `own` it translates, top to bottom: one per row, rows nearest each
     other together (a group name over a name); `None` when they cannot be
     told apart."""
@@ -137,7 +174,7 @@ def rows_for(lines: Sequence[str], own: Sequence[Rect]) -> list[Rect] | None:
     ):
         return None
     cuts = [0, *sorted(n + 1 for n in between), len(rows)]
-    entries: list[Rect] = []
+    entries: list[list[list[Rect]]] = []
     sizes = {end - start for start, end in pairwise(cuts)}
     if len(sizes) > 1 or max(sizes) > _ROWS:
         return None
@@ -154,36 +191,62 @@ def rows_for(lines: Sequence[str], own: Sequence[Rect]) -> list[Rect] | None:
         )
         if filled < _FILLED * entry.area:
             return None
-        entries.append(entry)
+        entries.append(group)
     return entries
 
 
 def _fitted(
-    line: str, entry: Rect, view: Rect, texts: Sequence[Rect], biggest: int
-) -> tuple[Rect, tuple[str, ...], int] | None:
-    """The box over `entry`, and `line` broken into rows at the biggest size
-    up to `biggest` that fits it."""
-    if not view.hides(entry, 0.98):  # off the picture (a package crop)
+    entry: Entry, view: Rect, texts: Sequence[Rect], biggest: int
+) -> Plate | None:
+    """The plate over an entry's text with its line at the biggest size up to
+    `biggest` that fits: inside its cell, else over the lines around it."""
+    if not view.hides(entry.text, 0.98):  # off the picture (a package crop)
         return None
-    best: tuple[Rect, tuple[str, ...], int] | None = None
-    tall = entry.height + _TALLER
-    for wider in _WIDER:
-        room = wider * entry.width + 2 * _PAD
-        smallest = best[2] + 1 if best else _SMALLEST
-        for size in range(biggest, smallest - 1, -2):
-            rows = LineBreaks(size, uneven=0.3).broken([line], room)
-            width = max(text_width(row, size) for row in rows)
-            height = len(rows) * size * _ROW_HEIGHT
-            if width > room or height > tall:
-                continue
-            box = _over(entry, width, height, view)
-            if any(_covers(box, text, entry) for text in texts):
-                continue
-            best = (box, rows, size)
-            break
-        if best is not None and best[2] >= READABLE:
-            break
-    return best
+    for within in (entry.cell, view):
+        best: Plate | None = None
+        for wider in _WIDER:
+            room = min(wider * entry.text.width + 2 * _PAD, _around(entry.text, within))
+            smallest = best.font_size + 1 if best else _SMALLEST
+            for size in range(biggest, smallest - 1, -2):
+                if plate := _set_at(entry, size, room, within, texts):
+                    best = plate
+                    break
+            if best is not None and best.font_size >= READABLE:
+                break
+        if best is not None:
+            return best
+    return None
+
+
+def _set_at(
+    entry: Entry, size: int, room: float, within: Rect, texts: Sequence[Rect]
+) -> Plate | None:
+    """The plate with the line set at `size` in a box `room` wide. A text of one
+    row keeps to one, its letters narrower, rather than breaking into two; one
+    of several keeps its rows."""
+    breaks = LineBreaks(size, uneven=0.3)
+    plain = breaks.broken([entry.line], room)
+    narrowed = breaks.broken([entry.line], room / _NARROWEST)
+    ways = [narrowed, plain] if entry.rows == 1 else [plain]
+    if len(narrowed) >= entry.rows:
+        ways.append(narrowed)
+    tall = min(entry.text.height + _TALLER, max(within.height, entry.text.height))
+    for rows in ways:
+        width = max(text_width(row, size) for row in rows)
+        narrow = min(1.0, room / width)
+        height = len(rows) * size * _ROW_HEIGHT
+        if narrow < _NARROWEST or height > tall:
+            continue
+        box = _over(entry.text, narrow * width, height, within)
+        if not any(_covers(box, text, entry.text) for text in texts):
+            return Plate(box, entry.ground, rows, size, narrow)
+    return None
+
+
+def _around(text: Rect, within: Rect) -> float:
+    """The width free around the middle of `text`."""
+    middle = (text.x0 + text.x1) / 2
+    return 2 * min(middle - within.x0, within.x1 - middle)
 
 
 def _covers(box: Rect, text: Rect, entry: Rect) -> bool:
@@ -197,7 +260,7 @@ def _covers(box: Rect, text: Rect, entry: Rect) -> bool:
 
 def _over(entry: Rect, width: float, height: float, view: Rect) -> Rect:
     """The box covering `entry` with room for a text of `width` by `height`
-    in its middle, inside `view`."""
+    in its middle, as far as it is inside `view`."""
     covered = entry.grown(_PAD)
     middle_x, middle_y = (entry.x0 + entry.x1) / 2, (entry.y0 + entry.y1) / 2
     half_x = max(covered.width, width + 2 * _PAD) / 2

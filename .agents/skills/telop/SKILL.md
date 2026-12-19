@@ -323,6 +323,18 @@ translation such texts made as many spots worse as better, 2026-10-28):
   big caption is part of the picture; replacing some looked worse);
 - else it stays. These are mostly translations that run many rows together
   into one block: no placement saves them, the selector must answer by row.
+A line that reads like its text (a score, a kanji name) is left to the
+original when the rest has room beside it: set again, scores stood smaller than
+those next to them. The box over a text fills at most its **cell**, read before
+its letters are sized (`ground.cell_around`): up to the lines around it, known by
+some plate between them and the text or by going on past the text (a table's
+grid, a strip's frame); cut afterwards, the letters no longer fitted and the
+grid was lost. In the cell letters are set narrower (down to `_NARROWEST`, as
+broadcast captions are) before smaller, and on a board no bigger than most of
+those over texts of about the same height (`settle._level`; owner, 2026-12-20).
+A rank OCR read as one with its row (`14 山内健司`) is covered with it: too rare
+to cut apart by rule (14 of 2,183 lines, half of them misread), so
+`preview_board` tells the selector to write it.
 A plate stays as long as its card (no `MAX_SHOWN_S`: a board would turn back
 into Japanese half way). It must cover its text to the pixel in the colour
 the viewer sees, so packaging draws it through `render.PACKAGE_LOOK` (its

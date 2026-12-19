@@ -103,9 +103,10 @@ def _plate_texts(plate: Plate, box: Rect) -> tuple[str, str]:
         f"{{\\an7\\pos(0,0)\\bord0\\shad0\\1c&H{fill}&\\p1}}"
         f"m {x0} {y0} l {x1} {y0} {x1} {y1} {x0} {y1}"
     )
+    narrow = "" if plate.narrow == 1 else f"\\fscx{100 * plate.narrow:.0f}"
     written = (
         f"{{\\an5\\pos({(x0 + x1) / 2:.0f},{(y0 + y1) / 2:.0f})\\bord0\\shad0"
-        f"\\fs{plate.font_size}\\1c&H{ink}&}}"
+        f"\\fs{plate.font_size}{narrow}\\1c&H{ink}&}}"
         + "\\N".join(escape_text(row) for row in plate.rows)
     )
     return drawn, written

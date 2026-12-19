@@ -9,7 +9,7 @@ from mcp.types import ImageContent, TextContent
 
 from grillmaster.agent_tools.preview_board import MAX_PREVIEWS, BoardPreviewer
 from grillmaster.agent_tools.server import build_server
-from grillmaster.core.json_artifact import write_model
+from grillmaster.core.json_artifact import read_model, write_model
 from grillmaster.core.srt import write_srt_file
 from grillmaster.core.tool_session import PreviewBoardTool, take_pending_frames
 from grillmaster.telop import screen as screen_module
@@ -126,7 +126,7 @@ def test_a_draft_comes_back_as_a_still_drawn_like_the_final_layer(
 def test_it_says_what_is_still_in_japanese_and_what_is_squeezed(
     config: PreviewBoardTool, fake_ffmpeg: FakeFfmpeg
 ):
-    long = "翻得實在太長了" * 10
+    long = "翻得實在太長了" * 14
 
     text, _ = BoardPreviewer(config, fake_ffmpeg, None).preview_board(
         entries([long, *ZH[1:5]])
@@ -154,6 +154,24 @@ def test_it_says_what_the_wording_can_change(
 
     assert isinstance(text, TextContent)
     assert note in text.text
+
+
+def test_it_names_a_rank_the_translation_covers(
+    config: PreviewBoardTool, fake_ffmpeg: FakeFfmpeg
+):
+    cards = read_model(config.cards, TelopCards)
+    cards.cards[0].lines[0].text = "14" + NAMES[0]
+    write_model(config.cards, cards)
+
+    missing, _ = BoardPreviewer(config, fake_ffmpeg, None).preview_board(entries())
+    kept, _ = BoardPreviewer(config, fake_ffmpeg, None).preview_board(
+        entries([f"14 {ZH[0]}", *ZH[1:]])
+    )
+
+    assert isinstance(missing, TextContent)
+    assert isinstance(kept, TextContent)
+    assert "covers the 14 its text begins with" in missing.text
+    assert "covers the" not in kept.text
 
 
 def test_too_few_entries_to_be_a_board_are_fine_beside_their_cards(

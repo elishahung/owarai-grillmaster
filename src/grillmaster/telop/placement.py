@@ -180,6 +180,13 @@ class Card:
         shared = [rect for rect in self.own if rect.x0 < x1 and x0 < rect.x1]
         return span(shared or self.own)
 
+    @property
+    def texts(self) -> list[str]:
+        """The text of each of its `own` lines, as OCR read it; none when the
+        item's text does not tell them apart (a hand edit)."""
+        texts = self.item.ja.split(" / ")
+        return texts if len(texts) == len(self.own) else []
+
     def distance(self, rect: Rect) -> float:
         return min(rect.distance(own) for own in self.own)
 

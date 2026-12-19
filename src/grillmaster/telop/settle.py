@@ -18,7 +18,7 @@ Measured in docs/reports/2026-12-20_telop-hiding-untranslated-text.md.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from statistics import median
 from typing import TYPE_CHECKING
 
@@ -33,15 +33,23 @@ from grillmaster.telop.placement import (
     ambiguous,
     beside_cards,
     boxes_up_with,
+    canvas_rect,
     frame_box,
     hidden,
     on_canvas,
     up_with,
 )
-from grillmaster.telop.plates import OffPlate, rows_for, set_on_plates
+from grillmaster.telop.plates import (
+    Entry,
+    OffPlate,
+    rows_for,
+    set_on_plates,
+    widest_box,
+)
+from grillmaster.telop.scan import normalize
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Sequence
+    from collections.abc import Collection, Iterable, Mapping, Sequence
 
     from grillmaster.subtitles.ass import PictureBox
     from grillmaster.telop.ground import Colour, Ground
@@ -77,6 +85,8 @@ _BOARD_SHARE = 0.5
 # board but is not an entry of it: a caption up at the same time (a heading is
 # up to about 1.5).
 _CAPTION = 2.0
+# Texts whose heights are within this ratio are set alike on a board (`_level`).
+_ALIKE = 0.8
 # Off a board, only text up to this high (in frame heights) goes under a plate:
 # a strip's title, a row of a list. A big caption is part of the picture and
 # keeps its look.
@@ -182,6 +192,11 @@ class _Settling:
         self._frame = frame
         texts = [(text, on_canvas(text.box, frame)) for text in screen.texts]
         self.around = [_surroundings(card, cards, texts) for card in cards]
+        # Of the translations tried on plates: the lines set on them, the texts
+        # left as they are, and the plates both are on.
+        self._entries: dict[int, list[Entry]] = {}
+        self._kept: dict[int, list[Rect]] = {}
+        self._colours: dict[int, set[Colour]] = {}
 
     def set_board(
         self,
@@ -195,6 +210,7 @@ class _Settling:
 
         before = list(on_plates.values())
         own: dict[int, Placed] = {}
+        around: dict[int, list[Rect]] = {}
 
         def set_on(
             entries: Iterable[int],
@@ -209,7 +225,8 @@ class _Settling:
                 ):
                     off[n] = OffPlate.TWICE
                     continue
-                plates = self.plates(n, boxes_up_with(card, others), among)
+                around[n] = boxes_up_with(card, others)
+                plates = self.plates(n, around[n], among)
                 if isinstance(plates, list):
                     own[n] = Placed.on_plates(card, plates)
                 else:
@@ -221,13 +238,35 @@ class _Settling:
         if len(own) < _BOARD_SHARE * len(board):
             off |= dict.fromkeys(own, OffPlate.BOARD)
             return set()
-        colours = {
-            plate.ground.plate for each in own.values() for plate in each.plates or ()
-        }
+        colours = {colour for n in own for colour in self._colours[n]}
         rest = [n for n in fullest if n not in own]
         set_on(rest, [*before, *own.values()], colours)
+        self._level(own, around)
         on_plates |= own
         return set(board) - set(own)
+
+    def _level(
+        self, board: dict[int, Placed], around: Mapping[int, Sequence[Rect]]
+    ) -> None:
+        """Sets the letters over texts of about one height no bigger than most
+        of them are: a short translation beside long ones stood out."""
+        sizes = [
+            (entry.height, plate.font_size)
+            for n, each in board.items()
+            for entry, plate in zip(self._entries[n], each.plates or (), strict=True)
+        ]
+
+        def most(height: float) -> int:
+            alike = (s for h, s in sizes if _ALIKE <= h / height <= 1 / _ALIKE)
+            return round(median(alike))
+
+        for n, each in board.items():
+            self._entries[n] = [
+                replace(entry, most=most(entry.height)) for entry in self._entries[n]
+            ]
+            plates = self._set(n, around[n])
+            if isinstance(plates, list):
+                board[n] = Placed.on_plates(each.card, plates)
 
     def plates(
         self, n: int, others: Sequence[Rect], among: Collection[Colour] = ()
@@ -237,16 +276,70 @@ class _Settling:
         card = self._cards[n]
         if not self.around[n].in_place or card.layouts[0].vertical:
             return OffPlate.MOVING
-        if (entries := rows_for(card.lines, card.own)) is None:
+        if (paired := rows_for(card.lines, card.own)) is None:
             return OffPlate.ROWS
-        if (grounds := self._grounds(card, entries, among)) is None:
+        stood_for = [[own for row in rows for own in row] for rows in paired]
+        spans = [span(own) for own in stood_for]
+        if (grounds := self._grounds(card, spans, among)) is None:
             return OffPlate.PICTURE
+        self._colours[n] = {ground.plate for ground in grounds}
+        every = [
+            Entry(
+                line,
+                text,
+                rows=len(rows),
+                height=min(rect.height for rect in own),
+                ground=ground,
+                cell=self._cell(card, text, ground.plate),
+            )
+            for line, rows, own, text, ground in zip(
+                card.lines, paired, stood_for, spans, grounds, strict=True
+            )
+        ]
+        # A line that reads like its text (a score, a name in kanji) is left to
+        # the original, when the others have room beside that.
+        read = dict(zip(card.own, card.texts, strict=False))
+        new = [
+            entry
+            for entry, own in zip(every, stood_for, strict=True)
+            if normalize(entry.line)
+            != normalize("".join(read.get(rect, "") for rect in own))
+        ]
+        if 0 < len(new) < len(every):
+            kept = [entry.text for entry in every if entry not in new]
+            self._entries[n] = [
+                replace(entry, cell=_off_rows(entry, kept)) for entry in new
+            ]
+            self._kept[n] = kept
+            if isinstance(plates := self._set(n, others), list):
+                return plates
+        self._entries[n], self._kept[n] = every, []
+        return self._set(n, others)
+
+    def _set(self, n: int, others: Sequence[Rect]) -> list[Plate] | OffPlate:
         return set_on_plates(
-            list(zip(card.lines, entries, grounds, strict=True)),
-            like=min(line.height for line in card.own),
-            texts=[*self.around[n].texts, *others],
+            self._entries[n],
+            texts=[*self.around[n].texts, *self._kept[n], *others],
             view=_rect(self._frame.visible),
         )
+
+    def _cell(self, card: Card, text: Rect, plate: Colour) -> Rect:
+        """The room inside the lines around a `text`."""
+        view = _rect(self._frame.visible)
+        outer = widest_box(text)
+        outer = Rect(
+            max(outer.x0, view.x0),
+            max(outer.y0, view.y0),
+            min(outer.x1, view.x1),
+            min(outer.y1, view.y1),
+        )
+        cell = self._screen.cell_around(
+            faded_in(card.shown.start, card.shown.end),
+            frame_box(text, self._frame),
+            frame_box(outer, self._frame),
+            plate,
+        )
+        return canvas_rect(cell, self._frame)
 
     def _grounds(
         self, card: Card, entries: Sequence[Rect], among: Collection[Colour]
@@ -268,6 +361,20 @@ class _Settling:
         ]
         found = [ground for ground in grounds if ground is not None]
         return found if len(found) == len(grounds) else None
+
+
+def _off_rows(entry: Entry, kept: Sequence[Rect]) -> Rect:
+    """An entry's cell up to the rows above and below it that stay as they are;
+    the boxes read for tight rows run into each other."""
+    cell, middle = entry.cell, (entry.text.y0 + entry.text.y1) / 2
+    top, bottom = cell.y0, cell.y1
+    for row in kept:
+        if row.x0 < cell.x1 and cell.x0 < row.x1:
+            if row.y1 < entry.text.y1:
+                top = max(top, min(row.y1, middle))
+            elif row.y0 > entry.text.y0:
+                bottom = min(bottom, max(row.y0, middle))
+    return Rect(cell.x0, top, cell.x1, bottom)
 
 
 def _rect(box: PictureBox) -> Rect:

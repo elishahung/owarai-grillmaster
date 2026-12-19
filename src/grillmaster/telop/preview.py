@@ -8,6 +8,7 @@ first (`settle.py`); only an earlier board still up could change it.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -25,11 +26,12 @@ if TYPE_CHECKING:
     from grillmaster.telop.boards import Board
     from grillmaster.telop.placement import Placed
     from grillmaster.telop.screen import Screen
-    from grillmaster.telop.select import KeptTelop, TelopSubtitles
+    from grillmaster.telop.select import KeptTelop, TelopSubtitle, TelopSubtitles
 
 # Letters under `READABLE`, and under this share of the height of the text they
 # stand for, are worth a shorter translation.
 _SQUEEZED = 0.6
+_NUMBER = re.compile(r"\d+")
 _KANA = re.compile(r"[ぁ-ゖァ-ヺ]")
 _LEAVE = "leave it, no wording changes this"
 # Told once for the whole board, not entry by entry.
@@ -127,6 +129,11 @@ def _placement_notes(placed: Sequence[Placed]) -> list[str]:
             how = "not drawn" if each.left_out else "beside its text, not over it"
             notes.append(f"{_named(each)}: {how}; {_OF_AN_ENTRY[each.off]}")
         elif each.plates:
+            if lost := _lost_ranks(each.card.item):
+                notes.append(
+                    f"{_named(each)}: covers the {', '.join(lost)} its text begins "
+                    "with: add it to the translation if it is a rank or a count"
+                )
             size = min(plate.font_size for plate in each.plates)
             height = min(line.height for line in each.card.own)
             if size < min(READABLE, _SQUEEZED * height):
@@ -135,6 +142,15 @@ def _placement_notes(placed: Sequence[Placed]) -> list[str]:
                     f"{height:.0f} px high; a shorter translation would be bigger"
                 )
     return notes
+
+
+def _lost_ranks(item: TelopSubtitle) -> list[str]:
+    """The numbers its lines begin with that a translation leaves out: OCR
+    reads the rank of a row and its name as one text here and there."""
+    said = _NUMBER.findall(unicodedata.normalize("NFKC", item.zh))
+    lines = unicodedata.normalize("NFKC", item.ja).split(" / ")
+    ranks = [match[0] for line in lines if (match := _NUMBER.match(line.strip()))]
+    return [rank for rank in ranks if rank not in said]
 
 
 def _left_in_japanese(subtitles: TelopSubtitles, board: Board) -> list[str]:

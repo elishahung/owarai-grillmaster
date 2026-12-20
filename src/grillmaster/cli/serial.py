@@ -22,6 +22,7 @@ from grillmaster.cli.run import (
     ProofreadOption,
     RemixOption,
     TelopOption,
+    TelopPlatesOption,
     resolve_remix,
 )
 from grillmaster.live_chat.layout import DEFAULT_CHAT_LAYOUT
@@ -49,6 +50,7 @@ def serial_command(
     date_research: DateResearchOption = False,
     proofread: ProofreadOption = False,
     telop: TelopOption = None,
+    telop_plates: TelopPlatesOption = None,
     notes: NotesOption = None,
     chat: ChatOption = False,
     chat_layout: ChatLayoutOption = DEFAULT_CHAT_LAYOUT,
@@ -77,6 +79,7 @@ def serial_command(
                 date_research=date_research,
                 proofread=proofread,
                 telop=telop,
+                telop_plates=telop_plates,
                 notes=notes,
                 chat=chat,
                 chat_layout=chat_layout,

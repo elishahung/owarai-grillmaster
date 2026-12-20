@@ -9,6 +9,7 @@ from loguru import logger
 
 from grillmaster.cli.common import load_or_exit, load_project_or_exit
 from grillmaster.cli.live import run_or_exit
+from grillmaster.cli.run import TelopPlatesOption
 
 
 def telop_command(
@@ -22,6 +23,8 @@ def telop_command(
             show_default=False,
         ),
     ],
+    *,
+    telop_plates: TelopPlatesOption = None,
 ) -> None:
     """OCR (unless a scan is kept) and translate the on-screen text cards of
     a finished project into .subs/telop.cht.json, replacing any earlier
@@ -32,7 +35,7 @@ def telop_command(
 
     loaded = load_or_exit()
     layout, state = load_project_or_exit(project)
-    options = RunOptions(source=state.source_id)
+    options = RunOptions(source=state.source_id, telop_plates=telop_plates)
     run_or_exit(
         lambda sinks, _: deliver_project(
             loaded, layout, options, sinks=sinks, pipeline=TELOP_ONLY

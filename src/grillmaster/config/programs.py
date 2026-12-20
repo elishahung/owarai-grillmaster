@@ -1,7 +1,8 @@
 """Per-program rules: merge the matching `[programs.*]` entries, register new ones.
 
 A program matches up to two entries, its channel and its series. They merge
-broadest first (channel, then series): `remix`, `telop` and `notes` are the
+broadest first (channel, then series): `remix`, `telop`, `telop_plates` and
+`notes` are the
 most specific entry's explicit choice (`None` when neither sets it), the
 `nickname` likewise, and each
 stage's instruction text is every entry's `common` text followed by its stage
@@ -49,6 +50,7 @@ class ProgramRules:
     nickname: str | None = None
     remix: bool | None = None
     telop: bool | None = None
+    telop_plates: bool | None = None
     notes: bool | None = None
     inserts: tuple[InsertRule, ...] = ()
     instructions: tuple[ProgramInstruction, ...] = ()
@@ -94,6 +96,7 @@ def resolve_program_rules(
         nickname=_most_specific(rule.nickname for rule in entries),
         remix=_most_specific(rule.remix for rule in entries),
         telop=_most_specific(rule.telop for rule in entries),
+        telop_plates=_most_specific(rule.telop_plates for rule in entries),
         notes=_most_specific(rule.notes for rule in entries),
         inserts=tuple(
             insert

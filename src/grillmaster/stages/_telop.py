@@ -29,7 +29,7 @@ from grillmaster.core.stage_key import SideTaskKey, StageKey
 from grillmaster.core.timecode import format_elapsed
 from grillmaster.events.progress import track
 from grillmaster.media.frames import sample_frames
-from grillmaster.stages._common import switch_applies, switch_enabled
+from grillmaster.stages._common import switch_applies, switch_enabled, switched
 from grillmaster.stages.base import require
 from grillmaster.telop.errors import TelopError
 from grillmaster.telop.ocr import SAMPLE_SIZE, gpu_engine, read_frames
@@ -181,7 +181,13 @@ def layer(ctx: StageContext) -> TelopLayer | None:
             f"({layout.telop_scan}): run `grill telop` on the project, or pass "
             "--no-telop"
         )
-    return TelopLayer(subtitles, Screen(screen_texts(found), ctx.ffmpeg, layout.video))
+    screen = Screen(
+        screen_texts(found),
+        ctx.ffmpeg,
+        layout.video,
+        plates=switched(ctx, "telop_plates", default=ctx.config.telop.plates),
+    )
+    return TelopLayer(subtitles, screen)
 
 
 def cast(briefing: Briefing) -> list[str]:

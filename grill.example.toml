@@ -76,6 +76,11 @@ frame_max_side = 768
 # others wait for a slot. Each takes about 6 GB of VRAM: 4 suits a 32 GB
 # card, and scans that do not fit slow each other down.
 max_concurrent_scans = 4
+# Set translations over their own text, in the card's colours, where a board,
+# a table or a text that keeps coming back allows it (true), or always beside
+# their cards (false). Also --telop-plates / --no-telop-plates and a program's
+# `telop_plates`; a change needs no new selection, only `grill package`.
+plates = true
 
 [features]
 # Fetch platform closed captions (TVer, Abema, ...) as translation ground truth.
@@ -146,6 +151,9 @@ inserts = ["judge"]
 # [features] telop says; a series overrides its channel, and --telop /
 # --no-telop override both. Leave it out to follow [features] telop.
 telop = true
+# Set its telop translations over their own text (true) or always beside their
+# cards (false), whatever [telop] plates says.
+telop_plates = false
 # Add translator's notes to this program (true) or never (false), the same
 # way as `telop`; leave it out to follow [features] notes.
 notes = true

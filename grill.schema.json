@@ -456,6 +456,19 @@
           "description": "Translate this program's telops (true) or never (false), whatever [features] telop says; a series overrides its channel, --telop / --no-telop override both.",
           "title": "Telop"
         },
+        "telop_plates": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set this program's telop translations over their own text (true) or always beside their cards (false), whatever [telop] plates says; a series overrides its channel, --telop-plates / --no-telop-plates override both.",
+          "title": "Telop Plates"
+        },
         "notes": {
           "anyOf": [
             {
@@ -509,6 +522,12 @@
           "minimum": 1,
           "title": "Max Concurrent Scans",
           "type": "integer"
+        },
+        "plates": {
+          "default": true,
+          "description": "Set translations over their own text, in the card's colours, where a board, a table or a text that keeps coming back allows it (true), or always beside their cards (false); also --telop-plates / --no-telop-plates, and a program's telop_plates. Takes effect at compose and packaging, without selecting again.",
+          "title": "Plates",
+          "type": "boolean"
         }
       },
       "title": "TelopConfig",

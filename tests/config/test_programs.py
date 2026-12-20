@@ -111,7 +111,7 @@ def test_instructions_reject_stages_that_take_none(config: AppConfig):
         (True, False, True),
     ],
 )
-@pytest.mark.parametrize("switch", ["remix", "telop", "notes"])
+@pytest.mark.parametrize("switch", ["remix", "telop", "telop_plates", "notes"])
 def test_switches_are_the_most_specific_explicit_choice(
     minimal_data: dict[str, Any],
     switch: str,

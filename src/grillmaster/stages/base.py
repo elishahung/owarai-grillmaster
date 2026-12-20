@@ -46,7 +46,8 @@ class RunOptions:
     steps combine them with `[features]`. `telop` is `--telop` / `--no-telop`
     and `notes` `--notes` / `--no-notes` (`None` without either), which
     override the feature and the program rules; `False` also leaves existing
-    telops or notes out of the burn-in and `video.cht.ass`. `remix` overrides
+    telops or notes out of the burn-in and `video.cht.ass`. `telop_plates` is
+    `--telop-plates` / `--no-telop-plates` the same way. `remix` overrides
     the program rules too: the pool `--remix` names, `True` for a bare one
     (`package.remix_pool`), `False` for `--no-remix`, `None` without either.
     `trim` is `False` for `--no-trim`: the package keeps the source's
@@ -67,6 +68,7 @@ class RunOptions:
     date_research: bool = False
     proofread: bool = False
     telop: bool | None = None
+    telop_plates: bool | None = None
     notes: bool | None = None
     chat: bool = False
     chat_layout: ChatLayout = DEFAULT_CHAT_LAYOUT

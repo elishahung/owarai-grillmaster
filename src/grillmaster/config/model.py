@@ -190,6 +190,10 @@ class TelopConfig(BaseModel):
         ge=1,
         description="Telop scans (GPU OCR) running at once across all grill processes; the others wait for a slot. Each takes about 6 GB of VRAM, and scans that do not fit slow each other down.",
     )
+    plates: bool = Field(
+        default=True,
+        description="Set translations over their own text, in the card's colours, where a board, a table or a text that keeps coming back allows it (true), or always beside their cards (false); also --telop-plates / --no-telop-plates, and a program's telop_plates. Takes effect at compose and packaging, without selecting again.",
+    )
 
 
 class FeaturesConfig(BaseModel):
@@ -374,6 +378,10 @@ class ProgramRule(BaseModel):
     telop: bool | None = Field(
         default=None,
         description="Translate this program's telops (true) or never (false), whatever [features] telop says; a series overrides its channel, --telop / --no-telop override both.",
+    )
+    telop_plates: bool | None = Field(
+        default=None,
+        description="Set this program's telop translations over their own text (true) or always beside their cards (false), whatever [telop] plates says; a series overrides its channel, --telop-plates / --no-telop-plates override both.",
     )
     notes: bool | None = Field(
         default=None,

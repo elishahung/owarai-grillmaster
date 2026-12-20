@@ -10,7 +10,7 @@ from grillmaster.core.stage_key import StageKey
 from grillmaster.core.timecode import format_timecode_line
 from grillmaster.notes.annotate import Note, Notes
 from grillmaster.pipeline.registry import DELIVERY
-from grillmaster.stages import compose, package
+from grillmaster.stages import _telop, compose, package
 from grillmaster.stages.base import MissingArtifactError, RunOptions
 from grillmaster.telop.errors import TelopError
 from grillmaster.telop.scan import TelopScan
@@ -83,6 +83,33 @@ def test_left_out_layers_stay_out(
     ass = project.cht_ass.read_text(encoding="utf-8")
     assert "字卡" not in ass
     assert "※" not in ass
+
+
+@pytest.mark.parametrize(
+    ("flag", "config_data", "plates"),
+    [
+        (None, {}, True),
+        (None, {"telop": {"plates": False}}, False),
+        (True, {"telop": {"plates": False}}, True),
+        (False, {}, False),
+    ],
+    indirect=["config_data"],
+)
+def test_translations_go_over_their_text_unless_switched_off(
+    make_context: MakeContext,
+    *,
+    project: ProjectLayout,
+    state: ProjectState,
+    flag: bool | None,
+    plates: bool,
+):
+    ctx = make_context(StageKey.FINALIZE)
+    ctx.options = RunOptions(source=state.source_id, telop_plates=flag)
+
+    telops = _telop.layer(ctx)
+
+    assert telops is not None
+    assert telops.screen.plates is plates
 
 
 def test_missing_layers_are_left_out(make_context: MakeContext, project: ProjectLayout):

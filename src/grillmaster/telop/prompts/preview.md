@@ -7,4 +7,4 @@ Before you answer, draw each board you keep with `preview_board`, all its entrie
 - text still in Japanese: translate it, unless it belongs to the scene or to another card that is not part of the board;
 - a translation on the wrong text, or a name and a group in the wrong order.
 
-Draw a board again only when you changed something the list or the still asked for. Colours, fonts and places are not yours to fix. Then return the final answer with every entry, those of the boards and the single cards.
+After every change draw the board again and look at it afresh, until neither the list nor the still shows anything your wording or your choice of lines can fix; with nothing to change, once is enough. Colours, fonts and places are not yours to fix. Then return the final answer with every entry, those of the boards and the single cards.

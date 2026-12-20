@@ -23,8 +23,9 @@ from itertools import chain
 from statistics import median
 from typing import TYPE_CHECKING
 
-from grillmaster.telop.align import alignment
+from grillmaster.telop.align import alignment, is_list
 from grillmaster.telop.boards import together
+from grillmaster.telop.follow import TextTimes
 from grillmaster.telop.geometry import Rect, span
 from grillmaster.telop.ground import in_bold
 from grillmaster.telop.placement import (
@@ -32,6 +33,7 @@ from grillmaster.telop.placement import (
     CROWDED,
     GAP,
     MARGIN_V,
+    ONE_TEXT,
     Placed,
     ambiguous,
     beside_cards,
@@ -52,7 +54,14 @@ from grillmaster.telop.plates import (
 from grillmaster.telop.scan import normalize
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Mapping, Sequence
+    from collections.abc import (
+        Callable,
+        Collection,
+        Iterable,
+        Iterator,
+        Mapping,
+        Sequence,
+    )
 
     from grillmaster.subtitles.ass import PictureBox
     from grillmaster.telop.ground import Colour, Ground
@@ -71,10 +80,6 @@ _SMALL_TEXT = 0.5
 # Share of the smaller of a text the scan read and a card's line that makes
 # them the same one, read in part or with more around it.
 _SAME_TEXT = 0.6
-# Share of the smaller of two cards' lines that makes them one line of the
-# picture read twice, in different words. A label copied into several cards
-# (one group name under three names) has the very same box in each.
-_READ_TWICE = 0.5
 # Translations coming up `together`, at least `_BOARD` of them, are a board: it
 # goes on its plates as a whole when at least `_BOARD_SHARE` of it can, whether
 # or not a translation hides text. Beside their cards that many cover what the
@@ -84,6 +89,10 @@ _READ_TWICE = 0.5
 # (owner's preference: a missing translation over a superfluous one).
 _BOARD = 5
 _BOARD_SHARE = 0.5
+# Fewer are one too when they are set alike, in one column or row (a score
+# table, the answers of a quiz), in characters up to this high (in frame
+# heights): the names of a title fight are part of the picture.
+_LIST_HEIGHT = 1 / 7
 # A line this many times as high as the board's usual one counts towards a
 # board but is not an entry of it: a caption up at the same time (a heading is
 # up to about 1.5).
@@ -99,12 +108,15 @@ _PAST_READ = 8
 # a strip's title, a row of a list. A big caption is part of the picture and
 # keeps its look.
 _LONE_HEIGHT = 60 / 1080
+# Unless it comes back and is on a strip of its own, which ends within this many
+# of its heights above and below it.
+_STRIP = 1.0
 # Share of the time a translation is up that its card's lines must keep their
 # place for it to be set on them.
 _IN_PLACE = 0.7
-# A plate's colour is read this long after the card came up (or halfway, when
-# it leaves sooner): by then it has faded in.
-_SETTLED_S = 1.5
+# With no clean spot a translation moves to one that hides at most this share of
+# the text it hides now.
+_MUCH_LESS = 0.5
 # What trying the next spot of `_free_spot` costs, against `COVER_DIALOGUE`.
 _LATER_SPOT = 0.1
 
@@ -120,16 +132,31 @@ def settled(
     """Every translation where it is drawn; `cards` in the order they come
     up."""
     settling = _Settling(cards, screen, frame)
+    times = TextTimes(screen, frame)
     on_plates: dict[int, Placed] = {}
     off: dict[int, OffPlate] = {}
     crowded: set[int] = set()
-    for board, captions in _boards(cards):
+    for board, captions in _boards(cards, frame) if screen.plates else ():
         off |= dict.fromkeys(captions, OffPlate.CAPTION)
         crowded |= settling.set_board(board, on_plates, off)
     view = frame.visible
     placed = beside_cards(
         cards, view, cues, settled=on_plates, clear_covered=clear_covered
     )
+
+    def set_alone(n: int, each: Placed, others: Sequence[Rect], highest: float) -> bool:
+        height = max(line.height for line in each.card.own) / frame.height
+        if not screen.plates or height > highest:
+            return False
+        plates = settling.plates(n, others, listed=False)
+        if not isinstance(plates, list) or _under_dialogue(each.card, plates, cues):
+            return False
+        if height > _LONE_HEIGHT and not settling.on_strips(n):
+            return False
+        each.plates, each.off = plates, None
+        _in_weight([each])
+        return True
+
     for n, (each, around) in enumerate(zip(placed, settling.around, strict=True)):
         if each.plates:
             continue
@@ -143,34 +170,40 @@ def settled(
             stays = not any(
                 each.rect.hides(text, _HIDES) for text in around.untranslated
             )
+        # Beside a text that comes back it would be there only now and then.
+        back = screen.plates and n not in crowded and times.comes_back(each.card, cards)
+        if back and set_alone(n, each, others, _LIST_HEIGHT):
+            continue
         if stays:
             continue
         if spot := _free_spot(each, around, others, view, cues):
             each.rect = spot
         elif n in crowded:
             each.left_out = True
-        elif (
-            max(line.height for line in each.card.own) <= _LONE_HEIGHT * frame.height
-            and isinstance(plates := settling.plates(n, others), list)
-            and not _under_dialogue(each.card, plates, cues)
-        ):
-            each.plates, each.off = plates, None
-            _in_weight([each])
+        elif not back and set_alone(n, each, others, _LONE_HEIGHT):
+            continue
+        elif spot := _less_hiding_spot(each, around, others, view, cues):
+            each.rect = spot
     return placed
 
 
-def faded_in(start: float, end: float) -> float:
-    """When to look at a board up from `start` to `end`."""
-    return start + min(_SETTLED_S, (end - start) / 2)
-
-
-def _boards(cards: Sequence[Card]) -> list[tuple[list[int], list[int]]]:
+def _boards(
+    cards: Sequence[Card], frame: PictureBox
+) -> list[tuple[list[int], list[int]]]:
     """The boards among the `cards`, by index: the entries of each, and the
     captions up with it."""
     starts = [card.item.start for card in cards]
     height = [max(line.height for line in card.own) for card in cards]
     boards: list[tuple[list[int], list[int]]] = []
-    for run in together(starts, lambda run: len(run) >= _BOARD):
+
+    def enough(run: range) -> bool:
+        main = [max(cards[n].own, key=lambda line: line.area) for n in run]
+        return len(run) >= _BOARD or (
+            median(line.height for line in main) <= _LIST_HEIGHT * frame.height
+            and is_list(main)
+        )
+
+    for run in together(starts, enough):
         limit = _CAPTION * median(height[n] for n in run)
         entries = [n for n in run if height[n] < limit]
         boards.append((entries, [n for n in run if height[n] >= limit]))
@@ -288,10 +321,16 @@ class _Settling:
                 board[n] = Placed.on_plates(each.card, plates)
 
     def plates(
-        self, n: int, others: Sequence[Rect], among: Collection[Colour] = ()
+        self,
+        n: int,
+        others: Sequence[Rect],
+        among: Collection[Colour] = (),
+        *,
+        listed: bool = True,
     ) -> list[Plate] | OffPlate:
         """The `n`th translation on its card's own lines, off every other text
-        and the `others`, or why it cannot be."""
+        and the `others`, or why it cannot be. One that is not `listed` with
+        them is level with its own lines only."""
         card = self._cards[n]
         if not self.around[n].in_place or card.layouts[0].vertical:
             return OffPlate.MOVING
@@ -302,7 +341,7 @@ class _Settling:
         if (grounds := self._read_grounds(n, spans, among)) is None:
             return OffPlate.PICTURE
         own_rows = [[span(row) for row in rows] for rows in paired]
-        up = [*self.around[n].texts, *chain(*own_rows)]
+        up = [*(self.around[n].texts if listed else ()), *chain(*own_rows)]
         read_in = {
             rect: canvas_rect(box, self._frame)
             for rect, box in zip(card.own, card.item.boxes, strict=True)
@@ -365,12 +404,27 @@ class _Settling:
             kept=kept,
         )
 
+    def on_strips(self, n: int) -> bool:
+        """Whether every text of the `n`th card, last set on plates, is on a
+        strip about as high as itself."""
+        card = self._cards[n]
+        time = card.looked_at
+        return all(
+            self._screen.on_strip(
+                time,
+                frame_box(entry.text, self._frame),
+                frame_box(entry.text.grown(_STRIP * entry.height), self._frame),
+                entry.ground.plate,
+            )
+            for entry in self._entries[n]
+        )
+
     def _room(
         self, card: Card, text: Rect, read_in: Rect, plate: Colour
     ) -> tuple[Rect, Rect]:
         """A `text` with all of its letters in it, which may stick out a little
         past the box it was `read_in`, and the room inside the lines around it."""
-        time = faded_in(card.shown.start, card.shown.end)
+        time = card.looked_at
         reach = read_in.grown(_PAST_READ)
         outer = span([widest_box(text), reach]).within(_rect(self._frame.visible))
         text_box, outer_box = (frame_box(box, self._frame) for box in (text, outer))
@@ -390,8 +444,7 @@ class _Settling:
         tight cell shows its frame) takes one of its card's, when half of
         them have one, or of those `among`, as does one that is not sure of its
         own and shows more of theirs; `None` when there is none."""
-        shown = self._cards[n].shown
-        time = faded_in(shown.start, shown.end)
+        time = self._cards[n].looked_at
         boxes = [frame_box(entry, self._frame) for entry in entries]
         if n not in self._shown:
             self._shown[n] = [self._screen.ground(time, box) for box in boxes]
@@ -463,7 +516,7 @@ def _read_twice(card: Card, other: Card) -> bool:
     """Whether the two cards have a line of the picture in two readings: one
     translation would lie on the other."""
     return any(
-        line != theirs and line.collides(theirs, _READ_TWICE)
+        line != theirs and line.collides(theirs, ONE_TEXT)
         for line in card.own
         for theirs in other.own
     )
@@ -525,6 +578,51 @@ def _free_spot(
     """A spot right by the card that hides no text and no translation, least
     hidden by the dialogue, the nearest to the usual one (below, above, then
     beside) first; `None` when there is none."""
+    cost = _dialogue_cost(placed, cues)
+    free = [
+        (n, rect)
+        for n, rect in _spots(placed, translations, view, aside=True)
+        if not any(rect.collides(text, _CLEAR) for text in around.texts)
+        and not ambiguous(rect, placed.card, around.texts)
+    ]
+    return min(free, key=lambda spot: cost(*spot))[1] if free else None
+
+
+def _less_hiding_spot(
+    placed: Placed,
+    around: _Surroundings,
+    translations: Sequence[Rect],
+    view: PictureBox,
+    cues: Sequence[Cue],
+) -> Rect | None:
+    """The spot above or below the card that hides the least text, much less
+    (`_MUCH_LESS`) than where the translation is; `None` when there is none."""
+
+    def hides(rect: Rect) -> float:
+        return sum(rect.overlap(text) for text in around.texts)
+
+    cost = _dialogue_cost(placed, cues)
+    most = _MUCH_LESS * hides(placed.rect)
+    better = [
+        (n, rect)
+        for n, rect in _spots(placed, translations, view, aside=False)
+        if hides(rect) <= most
+        # Nothing is read into a text that is hidden.
+        and not ambiguous(
+            rect, placed.card, [text for text in around.texts if not rect.overlap(text)]
+        )
+    ]
+    if not better:
+        return None
+    return min(better, key=lambda spot: (hides(spot[1]), cost(*spot)))[1]
+
+
+def _spots(
+    placed: Placed, translations: Sequence[Rect], view: PictureBox, *, aside: bool
+) -> Iterator[tuple[int, Rect]]:
+    """The spots right by the card inside the picture and off every translation,
+    each with its place in the order they are tried: those facing the card, and
+    `aside` those at its ends."""
     card, layout = placed.card, placed.layout
     extent = span(card.own)
     width, height = layout.width, layout.height
@@ -538,28 +636,29 @@ def _free_spot(
     columns = [
         (x0, top) for x0 in (extent.x1 + GAP, extent.x0 - GAP - width) for top in ys
     ]
+    facing, ends = (columns, rows) if layout.vertical else (rows, columns)
     # Nearer the side edges than the first round goes (`MARGIN_H`): what is
     # free beside a full board is often the strip along the edge.
     inside = _rect(view).grown(-MARGIN_V)
-    dialogue = card.dialogue(cues)
-    best: tuple[float, Rect] | None = None
-    for n, (wanted, top) in enumerate(
-        [*columns, *rows] if layout.vertical else [*rows, *columns]
-    ):
+    for n, (wanted, top) in enumerate([*facing, *ends] if aside else facing):
         x0 = min(max(wanted, inside.x0), inside.x1 - width)
         rect = Rect(x0, top, x0 + width, top + height)
         if (
-            top < inside.y0
-            or rect.y1 > inside.y1
-            or card.distance(rect) > GAP + 1
-            or any(rect.overlap(own) for own in card.own)
-            or any(rect.collides(text, _CLEAR) for text in around.texts)
-            or any(rect.overlap(other) for other in translations)
-            or ambiguous(rect, card, around.texts)
+            top >= inside.y0
+            and rect.y1 <= inside.y1
+            and card.distance(rect) <= GAP + 1
+            and not any(rect.overlap(own) for own in card.own)
+            and not any(rect.overlap(other) for other in translations)
         ):
-            continue
-        lost = hidden(rect, layout, dialogue, touched=CROWDED)
-        cost = COVER_DIALOGUE * lost**2 + n * _LATER_SPOT
-        if best is None or cost < best[0]:
-            best = (cost, rect)
-    return best[1] if best else None
+            yield n, rect
+
+
+def _dialogue_cost(placed: Placed, cues: Sequence[Cue]) -> Callable[[int, Rect], float]:
+    """What the dialogue hiding a translation in the `n`th spot costs."""
+    dialogue = placed.card.dialogue(cues)
+
+    def cost(n: int, rect: Rect) -> float:
+        lost = hidden(rect, placed.layout, dialogue, touched=CROWDED)
+        return COVER_DIALOGUE * lost**2 + n * _LATER_SPOT
+
+    return cost

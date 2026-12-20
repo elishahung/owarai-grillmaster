@@ -177,7 +177,7 @@ def test_it_names_a_rank_the_translation_covers(
 def test_too_few_entries_to_be_a_board_are_fine_beside_their_cards(
     config: PreviewBoardTool, fake_ffmpeg: FakeFfmpeg
 ):
-    text, _ = BoardPreviewer(config, fake_ffmpeg, None).preview_board(entries(ZH[:3]))
+    text, _ = BoardPreviewer(config, fake_ffmpeg, None).preview_board(entries(ZH[:2]))
 
     assert isinstance(text, TextContent)
     assert "a few entries on their own are, which is fine" in text.text

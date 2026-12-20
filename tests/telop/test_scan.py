@@ -68,6 +68,27 @@ def test_a_line_is_where_its_whole_text_was_last_read():
     assert (line.box, line.last) == (whole, 2)
 
 
+def test_a_line_is_where_it_stood_before_it_flew_off():
+    # かまいたちの知らんけど 2026-12-19, 24:39: a row of the score table grows
+    # into the title of the next round, still read whole.
+    row = (0.053, 0.531, 0.242, 0.636)
+    scan = scan_of(
+        [read((0.054, 0.532, 0.242, 0.636), "3ゲーム目")],
+        [read(row, "3ゲーム目")],
+        [read((0.0, 0.521, 0.335, 0.661), "3ゲーム目")],
+    )
+
+    (line,) = track_lines(scan)
+
+    assert (line.box, line.last) == (row, 2)
+    assert track_lines(
+        scan_of(
+            *[[read(row, "3ゲーム目")]] * 5,
+            [read((0.0, 0.521, 0.335, 0.661), "3ゲーム目")],
+        )
+    )[0].steady
+
+
 def test_a_track_bridges_a_short_gap_but_not_a_long_one():
     present = [read(MEMO, "ゴミ焼いてる")]
     bridged = scan_of(present, [], [], present)

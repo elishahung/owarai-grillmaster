@@ -14,12 +14,12 @@ from grillmaster.core.srt import SrtBlock
 from grillmaster.core.timecode import TimeRange, format_timecode_line
 from grillmaster.subtitles.ass import FULL_PICTURE, PictureBox
 from grillmaster.telop import screen as screen_module
-from grillmaster.telop.align import Align, alignment
+from grillmaster.telop.align import Align, alignment, is_list
 from grillmaster.telop.geometry import Rect, span
 from grillmaster.telop.ground import Ground
-from grillmaster.telop.placement import Card, card_of
+from grillmaster.telop.placement import Card, Placed, card_of
 from grillmaster.telop.plates import Entry, rows_for, set_on_plates
-from grillmaster.telop.render import PLATE_STYLE_NAMES, render_telop_ass
+from grillmaster.telop.render import PLATE_STYLE_NAMES, place, render_telop_ass
 from grillmaster.telop.scan import TelopScan, TextRead
 from grillmaster.telop.screen import (
     PictureLook,
@@ -73,6 +73,9 @@ class FlatScreen(Screen):
     def letters_around(self, time: float, text: Box, outer: Box, plate: Colour) -> Box:
         return text
 
+    def on_strip(self, time: float, text: Box, outer: Box, plate: Colour) -> bool:
+        return True
+
     def fill(self, time: float, box: Box, ground: Ground) -> list[tuple[Box, Colour]]:
         return [(self.seen(box), ground.plate)]
 
@@ -93,7 +96,10 @@ def flat_screen(
     return FlatScreen(
         [
             ScreenText(
-                TimeRange(START, END), box, japanese=True, steady=box not in moving
+                TimeRange(START, END),
+                box,
+                "ほか",
+                steady=box not in moving,
             )
             for box in boxes
         ],
@@ -174,7 +180,9 @@ def test_a_board_whose_rows_hide_text_is_set_on_its_plates(fake_ffmpeg: FakeFfmp
 def test_off_a_board_translations_that_hide_nothing_keep_their_spots(
     fake_ffmpeg: FakeFfmpeg,
 ):
-    few = telops(*((item.zh, item.boxes) for item in SCHEDULE.items[:4]))
+    # Two in a column and one off it are no list yet.
+    some = (SCHEDULE.items[n] for n in (0, 1, 4))
+    few = telops(*((item.zh, item.boxes) for item in some))
 
     ass = render_telop_ass(few, screen=flat_screen(fake_ffmpeg, BLOCKS))
 
@@ -234,6 +242,191 @@ def test_a_row_unsure_of_its_plate_is_read_again_among_its_board_s(
     assert render_telop_ass(SCHEDULE, screen=unsure) == render_telop_ass(
         SCHEDULE, screen=sure
     )
+
+
+# かまいたちの知らんけど 2026-12-19, 24:34: the rounds down the side of a score
+# table.
+ROUNDS: tuple[Box, ...] = tuple(
+    (0.055, 0.265 + 0.137 * n, 0.24, 0.365 + 0.137 * n) for n in range(4)
+)
+
+
+def test_a_few_texts_in_one_column_are_a_board(fake_ffmpeg: FakeFfmpeg):
+    rounds = telops(*((f"第{n}關", [box]) for n, box in enumerate(ROUNDS, 1)))
+
+    drawn = events(render_telop_ass(rounds, screen=flat_screen(fake_ffmpeg, ROUNDS)))
+
+    assert len(drawn) == 2 * len(ROUNDS)
+
+
+def test_what_is_set_alike_is_a_list():
+    column = [Rect(100, 100 * n, 300 + 40 * n, 100 * n + 50) for n in range(3)]
+    row = [Rect(400 * n, 100, 400 * n + 200, 150) for n in range(3)]
+    captions = [
+        Rect(100, 100, 900, 160),
+        Rect(400, 500, 700, 540),
+        Rect(0, 900, 90, 990),
+    ]
+
+    assert is_list(column)
+    assert is_list(row)
+    assert not is_list(captions)
+    assert not is_list(row[:2])
+
+
+def timed(*spans: tuple[float, float, Box, str]) -> list[ScreenText]:
+    return [
+        ScreenText(TimeRange(start, end), box, text, steady=True)
+        for start, end, box, text in spans
+    ]
+
+
+def shown_at(placed: Sequence[Placed], zh: str) -> list[tuple[float, float]]:
+    return [
+        (each.card.item.start, each.card.item.end)
+        for each in placed
+        if each.card.item.zh == zh and each.plates
+    ]
+
+
+def test_plates_follow_their_text_and_come_back_with_it(fake_ffmpeg: FakeFfmpeg):
+    # かまいたちの知らんけど 2026-12-19, 8:37-14:51: the headings of one table,
+    # translated only on the board that left with them.
+    heads = [(0.15 + 0.14 * n, 0.64, 0.25 + 0.14 * n, 0.69) for n in range(5)]
+    subtitles = telops(*((f"第{n}位", [box]) for n, box in enumerate(heads)))
+    texts = timed(
+        *((4.0, 8.0, box, "ja") for box in heads),
+        # The last one stays a second longer than its card.
+        *((START - 0.15, END + 0.15, box, "ja") for box in heads[:4]),
+        (START - 0.15, END + 1.15, heads[4], "ja"),
+        *((20.0, 24.0, box, "other") for box in heads),
+    )
+    screen = replace(flat_screen(fake_ffmpeg, []), texts=texts)
+
+    placed = place(subtitles, screen=screen)
+
+    assert shown_at(placed, "第0位") == [(4.15, 7.85), (START, END)]
+    assert shown_at(placed, "第4位") == [(4.15, 7.85), (START, END + 1)]
+    # Read in two goes with a gap, it stays up through both.
+    gap = timed(
+        (START - 2.15, START + 2, heads[0], "ja"),
+        (START + 4, END + 2.15, heads[0], "ja"),
+    )
+    screen.texts = [*texts[1:], *gap]
+    assert shown_at(place(subtitles, screen=screen), "第0位")[0] == (START - 2, END + 2)
+    assert len(place(subtitles, screen=screen, follow=False)) == len(heads)
+
+
+def test_a_text_translated_in_another_box_is_not_translated_twice(
+    fake_ffmpeg: FakeFfmpeg,
+):
+    # 芸人総選挙2026 part 3, 45:08: a name read with the photo beside it.
+    heads = [(0.15 + 0.14 * n, 0.64, 0.25 + 0.14 * n, 0.69) for n in range(5)]
+    subtitles = telops(*((f"第{n}位", [box]) for n, box in enumerate(heads)))
+    wider = (0.11, 0.64, 0.25, 0.69)
+    subtitles.items.append(
+        subtitles.items[0].model_copy(
+            update={"id": 9, "start": 30.0, "end": 36.0, "boxes": [wider]}
+        )
+    )
+    texts = timed(
+        *((START, END, box, "ja") for box in heads),
+        (30.0, 36.0, heads[0], "ja"),
+        (30.0, 36.0, wider, "ja"),
+    )
+    screen = replace(flat_screen(fake_ffmpeg, []), texts=texts)
+
+    assert len(place(subtitles, screen=screen)) == len(subtitles.items)
+
+
+@pytest.mark.parametrize("comes_back", [True, False])
+def test_a_text_that_comes_back_is_set_over_itself(
+    fake_ffmpeg: FakeFfmpeg, comes_back: bool
+):
+    # The same, 17:39: a dish's name in the corner, beside which nothing is
+    # hidden; up for minutes, translated once.
+    dish: Box = (0.03, 0.89, 0.23, 0.94)
+    texts = timed((START, END, dish, "ja"), (30.0, 40.0, dish, "ja"))
+    screen = replace(
+        flat_screen(fake_ffmpeg, []), texts=texts if comes_back else texts[:1]
+    )
+
+    placed = place(telops(("鹽蔥牛舌", [dish])), screen=screen)
+
+    assert [bool(each.plates) for each in placed] == [True] * 2 * comes_back or [False]
+
+
+def test_a_big_text_that_comes_back_needs_a_strip_of_its_own(
+    monkeypatch: pytest.MonkeyPatch, fake_ffmpeg: FakeFfmpeg
+):
+    # チャンスの時間, 見取り図じゃん: captions and lyrics set on the picture.
+    text: Box = (0.2, 0.4, 0.5, 0.5)
+    outer: Box = (0.1, 0.3, 0.6, 0.6)
+    strip = still(((0.15, 0.38, 0.55, 0.52), BLUE), ground=[(90, 80, 70)])
+    wall = still(ground=[BLUE])
+
+    assert screen_over(monkeypatch, fake_ffmpeg, strip).on_strip(1.0, text, outer, BLUE)
+    assert not screen_over(monkeypatch, fake_ffmpeg, wall).on_strip(
+        1.0, text, outer, BLUE
+    )
+
+
+def test_a_translation_beside_a_text_a_plate_covers_is_left_out(
+    fake_ffmpeg: FakeFfmpeg,
+):
+    heads = [(0.15 + 0.14 * n, 0.64, 0.25 + 0.14 * n, 0.69) for n in range(5)]
+    subtitles = telops(*((f"第{n}位", [box]) for n, box in enumerate(heads)))
+    again = subtitles.items[2].model_copy(
+        update={"id": 9, "start": 30.0, "end": 36.0, "ja": "ja?"}
+    )
+    subtitles.items.append(again)
+    texts = timed(
+        *((START, END, box, "ja") for box in heads),
+        *((29.0, 37.0, box, "ja") for box in heads),
+    )
+    screen = replace(flat_screen(fake_ffmpeg, []), texts=texts)
+
+    placed = place(subtitles, screen=screen)
+
+    assert len(placed) == 2 * len(heads)
+    assert all(each.plates for each in placed)
+
+    # Covered for a moment only, it is still needed for the rest of its time.
+    (late,) = timed((35.4, 40.0, heads[2], "ja"))
+    screen.texts = [*texts[:5], *texts[5:7], late, *texts[8:]]
+    assert any(not each.plates for each in place(subtitles, screen=screen))
+
+
+def test_with_no_clean_spot_a_translation_hides_what_little_it_can(
+    fake_ffmpeg: FakeFfmpeg,
+):
+    # かまいたちの知らんけど 2026-12-19, 14:47, without plates: a scrap of a board
+    # held behind 嶋佐の予想, in its card, sent the translation onto the price.
+    heading: Box = (0.548, 0.642, 0.655, 0.692)
+    scrap: Box = (0.631, 0.614, 0.661, 0.643)
+    price: Box = (0.576, 0.699, 0.658, 0.764)
+    left: Box = (0.414, 0.642, 0.540, 0.692)
+    right: Box = (0.663, 0.642, 0.807, 0.692)
+    card = telops(("嶋佐的預測", [heading]))
+    card.items[0].beside = [scrap]
+    screen = replace(
+        flat_screen(fake_ffmpeg, [heading, scrap, price, left, right]), plates=False
+    )
+
+    (blind,) = place(card)
+    (placed,) = place(card, screen=screen)
+
+    assert blind.rect.y0 > blind.card.own[0].y1
+    assert placed.rect.y1 < placed.card.own[0].y0
+
+
+def test_without_plates_every_translation_is_beside_its_text(fake_ffmpeg: FakeFfmpeg):
+    screen = flat_screen(fake_ffmpeg, [*BLOCKS, *TRAVEL])
+
+    placed = place(SCHEDULE, screen=replace(screen, plates=False))
+
+    assert len(placed) == len(SCHEDULE.items)
+    assert not any(each.plates for each in placed)
 
 
 # 華大さんと千鳥くん 2026-11-24, 20:05: 小学5年生 over a red 面白くない / 大悟
@@ -334,7 +527,10 @@ def test_a_board_translated_row_by_row_goes_on_its_plates(fake_ffmpeg: FakeFfmpe
     scores: list[Box] = [(0.23, top, 0.30, bottom) for top, bottom in rows]
     ranking = telops(*((f"第{n}位藝人", [row]) for n, row in enumerate(names, 1)))
     screen = flat_screen(fake_ffmpeg, [*names, *ranks, *scores])
-    screen.texts = [replace(text, japanese=text.box in names) for text in screen.texts]
+    screen.texts = [
+        replace(text, text="ほか" if text.box in names else "ja")
+        for text in screen.texts
+    ]
 
     drawn = events(render_telop_ass(ranking, screen=screen))
 
@@ -408,7 +604,7 @@ def test_plates_stay_as_long_as_the_card_and_keep_inside_its_time(
 def test_boards_close_in_time_settle_each_translation_once(fake_ffmpeg: FakeFfmpeg):
     cards = [card_at(start, n) for start in (0.0, 1.4, 2.8) for n in range(5)]
 
-    first, second = _boards(cards)
+    first, second = _boards(cards, FULL_PICTURE)
 
     assert first == (list(range(10)), [])
     assert second == (list(range(10, 15)), [])
@@ -765,6 +961,59 @@ def test_a_box_wider_than_its_chip_is_on_the_chip_its_neighbours_know(
     assert colours(screen.ground(1.0, box, [(200, 0, 0), black])) == (black, WHITE)
 
 
+def test_a_text_that_fills_its_chip_is_on_the_chip(
+    monkeypatch: pytest.MonkeyPatch, fake_ffmpeg: FakeFfmpeg
+):
+    # かまいたちの知らんけど 2026-12-19, 17:39: 牛ハラミ(タレ・塩ダレ), thin white
+    # letters from one end of a teal strip to the other.
+    teal = (16, 153, 152)
+    box: Box = (0.2, 0.2, 0.5, 0.3)
+    frame = still(
+        (box, teal),
+        *(
+            ((0.2 + n * 0.0745, 0.21, 0.2 + n * 0.0745 + 0.002, 0.29), WHITE)
+            for n in range(5)
+        ),
+        ((0.2, 0.2, 0.201, 0.3), WHITE),
+        ((0.499, 0.2, 0.5, 0.3), WHITE),
+        ground=[(10, 10, 10), (250, 250, 0), (0, 90, 250), (250, 0, 160)],
+    )
+
+    ground = screen_over(monkeypatch, fake_ffmpeg, frame).ground(1.0, box)
+
+    assert ground is not None
+    assert (ground.plate, ground.sure) == (teal, True)
+
+
+def test_a_metal_plate_is_filled_row_by_row(
+    monkeypatch: pytest.MonkeyPatch, fake_ffmpeg: FakeFfmpeg
+):
+    # あちこちオードリー 2026-11-17, 2:27: 蛙亭 / 2位, outlined letters on a plate
+    # that is bright in the middle; column by column the outline was painted.
+    def shine(y: float) -> Colour:
+        grey = round(215 - 600 * abs(y - 0.4))
+        return (grey, grey, grey)
+
+    rows = [0.3 + n / 200 for n in range(40)]
+    box: Box = (0.3, 0.35, 0.5, 0.45)
+    outline = (78, 76, 78)
+    frame = still(
+        *(((0.2, y, 0.6, y + 0.006), shine(y)) for y in rows),
+        *(((0.31 + n * 0.04, 0.34, 0.34 + n * 0.04, 0.46), outline) for n in range(5)),
+        *(((0.315 + n * 0.04, 0.35, 0.335 + n * 0.04, 0.45), WHITE) for n in range(5)),
+        ground=[(0, 120, 0)],
+    )
+
+    pieces = screen_over(monkeypatch, fake_ffmpeg, frame).fill(
+        1.0, box, Ground((210, 210, 210), INK, 0.6)
+    )
+
+    assert len(pieces) > 1
+    assert all(min(colour) > 150 for _, colour in pieces)
+    for (_, y0, _, y1), colour in pieces:
+        assert colour[0] == pytest.approx(shine((y0 + y1) / 2)[0], abs=12)
+
+
 def test_a_text_cut_to_a_sliver_has_no_plate_to_read(
     monkeypatch: pytest.MonkeyPatch, fake_ffmpeg: FakeFfmpeg
 ):
@@ -858,7 +1107,7 @@ def test_a_plate_s_colour_its_neighbours_lent_gives_way_to_the_picture_s(
     box: Box = (0.2, 0.2, 0.5, 0.3)
 
     pieces = screen_over(monkeypatch, fake_ffmpeg, frame).fill(
-        1.0, box, Ground((110, 220, 110), INK, 0.5)
+        1.0, box, Ground((110, 220, 110), INK, 0.5, sure=False)
     )
 
     assert pieces == [(box, (240, 240, 240))]

@@ -120,6 +120,10 @@ and, without a flag, stays on while the feature or any program may ask;
    `video.cht.srt` where the layout sets it (`BurnPlan.dialogue_margins`), and
    burns it **under the dialogue** (`BurnPlan.top`), which is always the top layer. `--no-telop`
    (`RunOptions.telop = False`, on `run`, `serial` and `package`) leaves it out.
+   `[telop] plates` (a program's `telop_plates`, `--telop-plates` /
+   `--no-telop-plates` also on `grill telop`; `Screen.plates`) is the owner's
+   fallback: off, no translation goes over its text and none comes back with it;
+   read when drawing, so switching needs no new selection.
 
 ## Cards (`scan.py`)
 
@@ -127,8 +131,9 @@ Rules only shape the selector's input; the agent decides what a viewer
 sees. Thresholds are tuned constants (on a memo show and a caption-heavy
 location show), not settings.
 
-- **Place**: a line's box is the last one it was read whole in (`TrackedLine.box`): a
-  card wiped off is still read in part, and the plate over it was short.
+- **Place**: a line's box is the last one it was read whole in (`TrackedLine.box`)
+  and kept for two frames: a card wiped off is still read in part, one that
+  flies off whole but elsewhere, and the plate over it was short or over the grid.
 - **Tracking**: a box continues a line at (overlap, reading match) ≥ (0.5,
   0.75) or (0.3, 0.9); the match is over the shorter reading, so a fade-in
   fragment matches fully, but a new name in a label's place (熊元MEMO →
@@ -302,7 +307,8 @@ is known to `settle.py` only (2026-12-20):
 package draw a `TelopLayer` (translations with their screen, `_telop.layer`;
 telops without their scan fail). It places in this order. First the
 **boards**, found again among the kept translations (`boards.together`: the
-selector's moments but another count: >= 5 translations, a caption twice as
+selector's moments but another count: >= 5 translations, or >= 3 set alike in one
+column or row, `align.is_list`, in characters up to 1/7 of the picture; a caption twice as
 high as the rows counted but not part of it; `telop.cht.json` does not say
 what was a board): each goes on its own lines as a whole when half of it can,
 hiding text or not: beside their cards that many covered the faces over name
@@ -311,7 +317,10 @@ its card's or its board's, and one whose plate shows only around its text
 (`Ground.sure`) takes a board colour it has more of. Then everything else goes
 beside its card (`placement.py`), off the plates; a board's row left there that finds no room
 is not drawn. Last, off a
-board, only a translation whose spot hides >= 30 % of an untranslated Japanese
+board, a translation of a text that comes back in its place untranslated
+(`follow.TextTimes.comes_back`) goes on a plate if it can: small, or on a strip that
+ends right above and below it (`ground.on_strip`; on a wall or a picture the plate
+was a patch). And only a translation whose spot hides >= 30 % of an untranslated Japanese
 text (not small print: under half the card's character size) is placed again,
 every other one keeps its spot exactly (as plain obstacles for every
 translation such texts made as many spots worse as better, 2026-10-28):
@@ -324,6 +333,9 @@ translation such texts made as many spots worse as better, 2026-10-28):
   behind), are on a flat plate, can be told apart (as many rows per entry,
   at most 3, clearly apart) and, off a board, are small (`_LONE_HEIGHT`: a
   big caption is part of the picture; replacing some looked worse);
+- else on the side of its card, above or below, where it hides at most half the
+  text it hides now (`_MUCH_LESS`): a scrap read behind a heading kept it on a
+  price (owner, 2026-12-20); beside its card it landed in the next column;
 - else it stays. These are mostly translations that run many rows together
   into one block: no placement saves them, the selector must answer by row.
 A line that reads like its text (a score, a kanji name) is left to the
@@ -348,7 +360,11 @@ centred too when the text's side has no room for them (owner, 2026-12-20:
 lists centred text by text looked ragged).
 The box is painted in strips of the colours right above and below it
 (`fill.py`), in its plate's one colour only where those do not show the plate:
-on a gradient one colour showed as a patch (owner, 2026-12-20).
+on a gradient one colour showed as a patch (owner, 2026-12-20). Strips are columns,
+or rows where those leave less of a seam around the box (a metal shine).
+Lines, cells and letters are read off the source picture and mapped to the rendered
+one (`Screen.seen`), only colours off the latter: read there, a cell's edges cut
+into the letters of a text that fills it.
 Plates are set in one gothic, Noto Sans CJK TC (`render.PLATE_STYLE_NAMES`; owner,
 2026-12-20: most boards are gothic, few rounded), everything else stays in the
 rounded subtitle font. Its Medium or Bold is chosen for a board as a whole
@@ -359,8 +375,14 @@ the thinnest instance of a variable one.
 A rank OCR read as one with its row (`14 山内健司`) is covered with it: too rare
 to cut apart by rule (14 of 2,183 lines, half of them misread), so
 `preview_board` tells the selector to write it.
-A plate stays as long as its card (no `MAX_SHOWN_S`: a board would turn back
-into Japanese half way). It must cover its text to the pixel in the colour
+A plate follows its text (`follow.py`; owner, 2026-12-20): up as long as the scan
+read that text in that place (no `MAX_SHOWN_S`: the picture is what changed), and
+again each other time it is there, with no agent. Texts up > 60 s reach the
+selector only on a board that leaves with them, and a card's lines need not leave
+together, so one table's headings were Chinese, Japanese and half of each by turns.
+The times in `telop.cht.json` are therefore the least a plate is up; a hand-edited
+end does not shorten it. Known gap: translations beside their cards are placed before
+plates come back, so one may lie on such a plate (5 moments on 227 episodes). It must cover its text to the pixel in the colour
 the viewer sees, so packaging draws it through `render.PACKAGE_LOOK` (its
 enlarging, rotation and grade, which come before the layers): change the look
 there only.
@@ -494,6 +516,7 @@ beside it and name the cause before touching a rule:
 | box shows as a patch | shading above and below the box | `fill.py` |
 | letters too small, big or ragged | size, `x` (narrowed), side; the text's own height | `plates.py`, `settle._level`, `align.py` |
 | translation gone or beside its card | the reason in brackets (`OffPlate`) | `settle.py`; `rows`/`long` are the selector's |
+| a text translated now and not then | is it `recurring` in `cards`? on a plate when it is translated? | `follow.py`; beside its text: `settle.settled` |
 | a held or handwritten board, a sign translated | the selector's frames: was the piece edited in? | `select.md` |
 | item missing, two cells in one entry, rank dropped | `cards`: what the selector was given | `select.md`, `preview.py` notes |
 

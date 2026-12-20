@@ -31,6 +31,7 @@ from grillmaster.subtitles.ass import (
     script_header,
 )
 from grillmaster.telop.align import Align
+from grillmaster.telop.follow import following
 from grillmaster.telop.placement import (
     FONT_SIZE,
     LINE,
@@ -44,7 +45,7 @@ from grillmaster.telop.placement import (
     frame_box,
 )
 from grillmaster.telop.plates import PAD, ROW_HEIGHT
-from grillmaster.telop.settle import faded_in, settled
+from grillmaster.telop.settle import settled
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -160,8 +161,10 @@ def place(
     margins: DialogueMargins = DIALOGUE_MARGINS,
     screen: Screen | None = None,
     clear_covered: bool = False,
+    follow: bool = True,
 ) -> list[Placed]:
-    """Where each translation goes inside `frame`, in the order they come up:
+    """Where each translation goes inside `frame`, in the order they come up,
+    those over their text each time it does (unless not to `follow` it):
     off the `dialogue` set within `margins` where it can be (with
     `clear_covered`, clear of it over a card it covers: `_clear_of_cues`) and
     off the untranslated text of the `screen` (`settled`)."""
@@ -173,7 +176,8 @@ def place(
     ]
     if screen is None:
         return beside_cards(cards, frame.visible, cues, clear_covered=clear_covered)
-    return settled(cards, screen, frame, cues, clear_covered=clear_covered)
+    placed = settled(cards, screen, frame, cues, clear_covered=clear_covered)
+    return following(placed, screen, frame) if follow else placed
 
 
 def draw(
@@ -198,12 +202,11 @@ def draw(
         card, rect, layout = each.card, each.rect, each.layout
         if each.plates and screen is not None:
             prefix = _prefix(each, PLATE_STYLE_NAMES[each.bold], margins)
-            time = faded_in(card.shown.start, card.shown.end)
             for plate in each.plates:
                 box = frame_box(plate.box, frame)
                 boxes += [
                     prefix + _painted(canvas_rect(piece, frame), colour)
-                    for piece, colour in screen.fill(time, box, plate.ground)
+                    for piece, colour in screen.fill(card.looked_at, box, plate.ground)
                 ]
                 rows = _plate_rows(plate, canvas_rect(screen.seen(box), frame))
                 events += [prefix + row for row in rows]

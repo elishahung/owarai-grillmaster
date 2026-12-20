@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 from grillmaster.core.timecode import TimeRange
 from grillmaster.media.frames import read_frame
 from grillmaster.telop.fill import fill
-from grillmaster.telop.ground import cell_around, letters_around, read_ground
+from grillmaster.telop.ground import cell_around, letters_around, on_strip, read_ground
 from grillmaster.telop.ocr import SAMPLE_SIZE
 from grillmaster.telop.scan import has_japanese, readable_lines
 
@@ -32,14 +32,18 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class ScreenText:
-    """One text read on the picture: `box` in fractions of the frame,
+    """One `text` read on the picture: `box` in fractions of the frame,
     `steady` when it keeps its place while it is up (a scrolling list does
     not, so nothing can be set over it)."""
 
     span: TimeRange
     box: Box
-    japanese: bool
+    text: str
     steady: bool
+
+    @property
+    def japanese(self) -> bool:
+        return has_japanese(self.text)
 
 
 def screen_texts(scan: TelopScan) -> list[ScreenText]:
@@ -47,7 +51,10 @@ def screen_texts(scan: TelopScan) -> list[ScreenText]:
     share theirs only to within a second."""
     return [
         ScreenText(
-            TimeRange(start, end), line.box, has_japanese(line.text), line.steady
+            TimeRange(start, end),
+            line.box,
+            line.text,
+            line.steady,
         )
         for start, end, line in readable_lines(scan)
     ]
@@ -58,9 +65,9 @@ _WIDTH, _HEIGHT = SAMPLE_SIZE
 # A still is read at this size: enough for a plate's colour and the lines
 # around it.
 _STILL = (960, 540)
-# Stills kept (1.5 MB each): plates are placed for the whole episode, then
-# painted from the same stills, 16 of them at most.
-_KEPT = 16
+# Stills kept (1.5 MB each): the cards of a board are gone through one by one,
+# each at every time it comes back, then painted from the same stills.
+_KEPT = 64
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,25 +98,19 @@ class PictureLook:
         return (min(xs), min(ys), max(xs), max(ys))
 
 
-def _moved(box: Box, start: Box, end: Box) -> Box:
-    """`box` with its edges moved as they are from `start` to `end`."""
-    x0, y0, x1, y1 = (
-        edge + new - old for edge, old, new in zip(box, start, end, strict=True)
-    )
-    return (x0, y0, x1, y1)
-
-
 @dataclass(slots=True)
 class Screen:
     """The picture a telop layer is drawn over: its `texts`, and the plates
-    of `video`, read a still at a time, as a render with `look` shows it."""
+    of `video`, read a still at a time, as a render with `look` shows it.
+    Without `plates` every translation goes beside its text, none over it."""
 
     texts: Sequence[ScreenText]
     runner: FfmpegRunner
     video: Path
     look: PictureLook | None = None
-    _stills: dict[float, bytes] = field(
-        default_factory=dict[float, bytes], init=False, repr=False
+    plates: bool = True
+    _stills: dict[tuple[float, str | None], bytes] = field(
+        default_factory=dict[tuple[float, str | None], bytes], init=False, repr=False
     )
 
     def seen(self, box: Box) -> Box:
@@ -122,39 +123,44 @@ class Screen:
         """What the text in `box` is set on at `time` (`read_ground`)."""
         return read_ground(self._still(time), _STILL, self.seen(box), among)
 
+    # Where things are is told from the source picture, whatever the look: the
+    # rendered one is turned a little, and the edges of a cell read there were a
+    # few pixels off, inside the letters of a text that fills it.
     def cell_around(self, time: float, text: Box, outer: Box, plate: Colour) -> Box:
         """`ground.cell_around` at `time`, in fractions of the source picture."""
-        seen = self.seen(outer)
-        cell = cell_around(self._still(time), _STILL, self.seen(text), seen, plate)
-        return _moved(outer, seen, cell)
+        return cell_around(self._still(time, source=True), _STILL, text, outer, plate)
 
     def letters_around(self, time: float, text: Box, outer: Box, plate: Colour) -> Box:
         """`ground.letters_around` at `time`, in fractions of the source
         picture."""
-        seen = self.seen(text)
-        letters = letters_around(
-            self._still(time), _STILL, seen, self.seen(outer), plate
+        return letters_around(
+            self._still(time, source=True), _STILL, text, outer, plate
         )
-        return _moved(text, seen, letters)
+
+    def on_strip(self, time: float, text: Box, outer: Box, plate: Colour) -> bool:
+        """`ground.on_strip` at `time`."""
+        return on_strip(self._still(time, source=True), _STILL, text, outer, plate)
 
     def fill(self, time: float, box: Box, ground: Ground) -> list[tuple[Box, Colour]]:
         """`fill.fill` at `time`: the pieces are where they are painted, on the
         rendered picture."""
         return fill(self._still(time), _STILL, self.seen(box), ground)
 
-    def _still(self, time: float) -> bytes:
-        time = round(time, 1)
-        if time not in self._stills:
+    def _still(self, time: float, *, source: bool = False) -> bytes:
+        """The picture at `time` as rendered, or as the `source` has it."""
+        filters = None if source or self.look is None else self.look.filters
+        at = (round(time, 1), filters)
+        if at not in self._stills:
             if len(self._stills) >= _KEPT:
                 del self._stills[next(iter(self._stills))]
-            self._stills[time] = read_frame(
+            self._stills[at] = read_frame(
                 self.runner,
                 self.video,
-                time,
+                at[0],
                 _STILL,
-                filters=self.look.filters if self.look else None,
+                filters=filters,
             )
-        return self._stills[time]
+        return self._stills[at]
 
 
 @dataclass(frozen=True, slots=True)

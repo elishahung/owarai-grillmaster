@@ -39,8 +39,8 @@ if TYPE_CHECKING:
     from grillmaster.media.ffmpeg import FfmpegRunner
     from grillmaster.telop.boards import Board
 
-# Drafts of one board a session may look at: a look, a fix and a last look.
-MAX_PREVIEWS = 3
+# Drafts of one board a session may look at: a fix or two, each looked at again.
+MAX_PREVIEWS = 5
 
 
 class BoardPreviewer:

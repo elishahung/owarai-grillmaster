@@ -41,6 +41,8 @@ _THINNER = 0.9
 # ends on the chip's blurred edge.
 _EDGE = 3
 _CHIP = 0.7
+# Or a colour that fills this much of the box, more than strokes ever do.
+_MOSTLY = 0.7
 # Else a plate's colour is the most common one (in bins this wide per channel) of
 # the ring this far around the text, or of its right or left side alone:
 # whichever goes on furthest beside the text, as a strip does, and for at least
@@ -58,6 +60,8 @@ _SIDES = 0.4
 # Letters that take up this share of their box, measured with `_NEAR`, are bold
 # (docs/reports/2026-12-20_telop-hiding-untranslated-text.md).
 _BOLD = 0.34
+# A strip has ended on a row of pixels with less than this share of its colour.
+_ENDED = 0.2
 # The text's own colour is taken when it is one (its channels `_TINT` apart;
 # outlined in white, black text reads on plates it would not alone), stands out
 # from the plate by `_CONTRAST` of luma and fills `_INK` of the box; else black
@@ -191,6 +195,26 @@ def cell_around(
     )
 
 
+def on_strip(
+    still: bytes, size: tuple[int, int], text: Box, outer: Box, plate: Colour
+) -> bool:
+    """Whether the `plate` a `text` is set on ends above and below it before
+    the edges of the `outer` box: a strip or a chip, not a wall behind a
+    caption that goes on."""
+    picture = Still(still, *size)
+    left, top, right, bottom = picture.bounds(text)
+    _, highest, _, lowest = picture.bounds(outer)
+
+    def ends(rows: range) -> bool:
+        return any(
+            _near(plate, pixels) < _ENDED * len(pixels)
+            for y in rows
+            if (pixels := picture.along(y, left, right, down=False))
+        )
+
+    return ends(range(top - 1, highest - 1, -1)) and ends(range(bottom, lowest))
+
+
 def letters_around(
     still: bytes, size: tuple[int, int], text: Box, outer: Box, plate: Colour
 ) -> Box:
@@ -266,6 +290,7 @@ def read_ground(
         _field(inside, edges, ring)
         or _chip(inside, edges, ring)
         or _chip(inside, further_in, ring)
+        or _filled(inside, edges)
     )
     plate = own or _plate(inside, ring, before, after)
     if plate is None and among:
@@ -307,6 +332,13 @@ def _chip(
     if _near(chip, edges) >= _CHIP * len(edges) and _flat(chip, inside, ring):
         return chip
     return None
+
+
+def _filled(inside: Sequence[Colour], edges: Sequence[Colour]) -> Colour | None:
+    """The plate of a text as tight in its chip as letters that touch its ends."""
+    plate = _most_common(inside)
+    share, at_edges = (_near(plate, part) / len(part) for part in (inside, edges))
+    return plate if share >= _MOSTLY and at_edges >= _FIELD else None
 
 
 def _plate(

@@ -278,7 +278,7 @@ returned as MCP image content (with `pending_frames`: text only, paths appended
 to that file). `check_srt(path)`: skeleton check of an
 absolute path against `reference_srt` → `VALID` / `INVALID` + problems.
 `preview_board(entries)`: a draft of one telop board drawn on the video, with
-notes (telop skill); at most `MAX_PREVIEWS` (3) per board and session. It
+notes (telop skill); at most `MAX_PREVIEWS` (5) per board and session. It
 calls `telop`, hence `agent_tools` sits above `telop` in `.importlinter`.
 Tools that show stills (`ToolSession.shows_stills`) return them through
 `_media.with_stills`, which honours `pending_frames`.

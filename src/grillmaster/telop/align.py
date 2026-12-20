@@ -51,6 +51,24 @@ def alignment(rows: Sequence[Rect], texts: Sequence[Rect]) -> Align:
     return side if enough and len(column) > len(middle) else Align.MIDDLE
 
 
+def is_list(texts: Sequence[Rect]) -> bool:
+    """Whether enough of the `texts` are set alike, in one column or one row."""
+    return any(
+        max(
+            sum(_in_row(text, other) for other in texts),
+            *(len(_column(text, texts, side)) for side in Align),
+        )
+        >= _ENOUGH
+        for text in texts
+    )
+
+
+def _in_row(text: Rect, other: Rect) -> bool:
+    low, high = sorted((text.height, other.height))
+    off = abs(text.y0 + text.y1 - other.y0 - other.y1) / 2
+    return low >= _ALIKE * high and off <= _LEVEL * low
+
+
 def _column(row: Rect, texts: Sequence[Rect], side: Align) -> set[Rect]:
     """The `row` and the texts level with it on this `side`, one next to the
     other."""

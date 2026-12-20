@@ -84,6 +84,12 @@ LINE = FONT_SIZE * 1.2
 # (owner's call; most cards are up 4-8 s). A shorter card keeps it to the end.
 MAX_SHOWN_S = 10.0
 SHOWN_TOLERANCE_S = 5.0
+# A plate's colour is read this long after the card came up (or halfway, when
+# it leaves sooner): by then it has faded in.
+_SETTLED_S = 1.5
+# Share of the smaller of two cards' lines that makes them one text of the
+# picture, in whatever boxes or words it was read.
+ONE_TEXT = 0.5
 # libass keeps the font's horizontal glyphs for the brackets and marks below
 # beside CJK in `VERTICAL_STYLE_NAME`, so they take their vertical forms
 # (measured 2026-10-28); commas, stops, colons and semicolons keep theirs.
@@ -191,6 +197,16 @@ class Card:
         return min(rect.distance(own) for own in self.own)
 
     @property
+    def up(self) -> TimeRange:
+        """When the card itself is."""
+        return TimeRange(self.item.start, self.item.end)
+
+    @property
+    def looked_at(self) -> float:
+        """When to look at the picture for what it is set on."""
+        return faded_in(self.shown.start, self.shown.end)
+
+    @property
     def shown(self) -> TimeRange:
         """When the translation is up: with its card, or the first
         `MAX_SHOWN_S` of it when the card stays well past that."""
@@ -201,7 +217,7 @@ class Card:
 
     def card_up_with(self, other: Card) -> bool:
         """Whether `other`'s card is on screen while this translation is."""
-        return self.shown.overlaps(TimeRange(other.item.start, other.item.end))
+        return self.shown.overlaps(other.up)
 
     def shown_with(self, other: Card) -> bool:
         return self.shown.overlaps(other.shown)
@@ -249,6 +265,11 @@ def canvas_rect(box: Box, frame: PictureBox) -> Rect:
         frame.x + x1 * frame.width,
         frame.y + y1 * frame.height,
     )
+
+
+def faded_in(start: float, end: float) -> float:
+    """When to look at what is up from `start` to `end`."""
+    return start + min(_SETTLED_S, (end - start) / 2)
 
 
 def frame_box(rect: Rect, frame: PictureBox) -> Box:
@@ -648,8 +669,7 @@ class Placed:
         over the shot before or after would show."""
         if not self.plates:
             return self.card.shown
-        item = self.card.item
-        return TimeRange(item.start, item.end).padded(-CARD_EDGE_S)
+        return self.card.up.padded(-CARD_EDGE_S)
 
     @property
     def boxes(self) -> list[Rect]:

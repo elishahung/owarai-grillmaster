@@ -14,10 +14,10 @@ from typing import TYPE_CHECKING
 
 from grillmaster.subtitles.ass import script
 from grillmaster.telop.errors import TelopError
+from grillmaster.telop.placement import faded_in
 from grillmaster.telop.plates import READABLE, OffPlate
 from grillmaster.telop.render import HEADER, draw, place
 from grillmaster.telop.select import TelopSelection, make_validator, to_subtitles
-from grillmaster.telop.settle import faded_in
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -101,7 +101,7 @@ def preview_board(
     subtitles = to_subtitles(board.cards, selection)
     if not subtitles.items:
         raise TelopError("Every translation reads exactly like its text: none is drawn")
-    placed = place(subtitles, dialogue=dialogue, screen=screen)
+    placed = place(subtitles, dialogue=dialogue, screen=screen, follow=False)
     latest = max(each.card.item.start for each in placed)
     earliest = max(min(each.card.item.end for each in placed), latest)
     return BoardPreview(

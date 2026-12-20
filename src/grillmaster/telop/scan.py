@@ -36,7 +36,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from enum import Enum, StrEnum
-from itertools import combinations
+from itertools import combinations, pairwise
 from statistics import fmean, pstdev
 from typing import TYPE_CHECKING
 
@@ -169,6 +169,8 @@ _STEADY_SIZE = 0.5
 # A reading with less than this share of a line's characters has a part missing;
 # misreadings differ by less.
 _WHOLE = 0.9
+# Two boxes this much alike are one the text kept.
+_KEPT = 0.8
 
 
 @dataclass(slots=True)
@@ -185,16 +187,21 @@ class TrackedLine:
 
     @property
     def box(self) -> Box:
-        """The last one it was read in without a part missing: a card wiped off
-        is still read in part."""
+        """The last one it was read in without a part missing (a card wiped off
+        is still read in part) and that it kept for two frames (one that flies
+        off is still read whole), if there is one."""
         enough = _WHOLE * len(normalize(self.text))
-        return next(
+        whole = [
             box
-            for box, reading in zip(
-                reversed(self.boxes), reversed(self.readings), strict=True
-            )
+            for box, reading in zip(self.boxes, self.readings, strict=True)
             if len(reading) >= enough
+        ]
+        kept = (
+            box
+            for before, box in reversed(list(pairwise(whole)))
+            if _iou(before, box) >= _KEPT
         )
+        return next(kept, whole[-1])
 
     @property
     def text(self) -> str:
@@ -208,10 +215,16 @@ class TrackedLine:
     @property
     def steady(self) -> bool:
         """Whether the line keeps its place while it is up (`_STEADY`)."""
-        last = self.boxes[-1]
-        reach = _STEADY_SIZE * char_size(last)
-        kept = sum(1 for box in self.boxes if _shift(box, last) <= reach)
+        place = self.box
+        reach = _STEADY_SIZE * char_size(place)
+        kept = sum(1 for box in self.boxes if _shift(box, place) <= reach)
         return kept >= _STEADY * len(self.boxes)
+
+
+def card_inset(fps: float) -> float:
+    """From the time a line was first read to its card's start, and from its
+    card's end to the time it was last read."""
+    return 0.5 / fps - CARD_EDGE_S
 
 
 def has_japanese(text: str) -> bool:
@@ -909,7 +922,7 @@ def build_cards(
         ],
         key=lambda tagged: tagged[0][0].start,
     )
-    inset = 0.5 / scan.fps - CARD_EDGE_S
+    inset = card_inset(scan.fps)
     cards: list[TelopCard] = []
     for group, copied in groups:
         start, end = _span(group)

@@ -17,6 +17,7 @@ from itertools import pairwise
 from typing import TYPE_CHECKING
 
 from grillmaster.subtitles.ass import LineBreaks, text_width
+from grillmaster.telop.align import Align
 from grillmaster.telop.geometry import Rect, span
 
 if TYPE_CHECKING:
@@ -31,7 +32,7 @@ _LIKE = 0.8
 ROW_HEIGHT = 1.15
 # The box reaches this far past the text it stands for (its outline) and may
 # be this much taller when the translation needs two rows.
-_PAD = 4
+PAD = 4
 _TALLER = 16
 # How much wider than the text it stands for the box may be, least first; a
 # wider one is taken only for text too small (under `READABLE`) otherwise.
@@ -52,7 +53,7 @@ _FLUSH = 0.5
 # whole list, or for a heading with its notes, names no row of it.
 _ROWS = 3
 # Rows go on one entry only when the gaps between entries are this many times
-# the gaps inside them, and `_PAD` more: in evenly spaced rows nothing tells
+# the gaps inside them, and `PAD` more: in evenly spaced rows nothing tells
 # which translation line stands for which.
 _APART = 1.5
 
@@ -85,7 +86,8 @@ class Entry:
     """A `line` of a translation and the `text` it stands for on the picture:
     how many `rows` that has, how high its characters are, what it is set on,
     and the `cell` around it that a box over it may fill. Its letters are at
-    most `most`, when that is given."""
+    most `most`, when that is given, and level with the text on the side
+    `align`."""
 
     line: str
     text: Rect
@@ -94,6 +96,7 @@ class Entry:
     ground: Ground
     cell: Rect
     most: float = math.inf
+    align: Align = Align.MIDDLE
 
     @property
     def biggest(self) -> int:
@@ -104,19 +107,21 @@ class Entry:
 @dataclass(frozen=True, slots=True)
 class Plate:
     """One box to draw in the colours of its `ground`, and the rows of text
-    centred on it, their letters `narrow` times as wide as they are."""
+    set to its side `align`, their letters `narrow` times as wide as they
+    are."""
 
     box: Rect
     ground: Ground
     rows: tuple[str, ...]
     font_size: int
     narrow: float
+    align: Align
 
 
 def widest_box(text: Rect) -> Rect:
-    """The most a box over `text` may take up."""
-    aside = (_WIDER[-1] - 1) * text.width / 2 + _PAD
-    above = _TALLER / 2 + _PAD
+    """The most a box over `text` may take up, level with either side of it."""
+    aside = (_WIDER[-1] - 1) * text.width + PAD
+    above = _TALLER / 2 + PAD
     return Rect(text.x0 - aside, text.y0 - above, text.x1 + aside, text.y1 + above)
 
 
@@ -141,11 +146,16 @@ def set_on_plates(
             *(other.text for other in entries[n + 1 :]),
         ]
         as_high = min(entry.biggest, max(round(entry.height), _SMALLEST))
-        fitted = _fitted(entry, view, [*texts, *rows], kept, entry.biggest) or _fitted(
-            entry, view, texts, kept, as_high
-        )
-        if fitted is None:
-            short = replace(entry, line="\u5b57")
+        # In the middle when there is no room on the side its text is level with.
+        for side in dict.fromkeys((entry.align, Align.MIDDLE)):
+            way = replace(entry, align=side)
+            fitted = _fitted(
+                way, view, [*texts, *rows], kept, entry.biggest
+            ) or _fitted(way, view, texts, kept, as_high)
+            if fitted is not None:
+                break
+        else:
+            short = replace(entry, align=Align.MIDDLE, line="\u5b57")
             shortest = _fitted(short, view, texts, kept, _SMALLEST)
             return OffPlate.LONG if shortest else OffPlate.ROOM
         plates.append(fitted)
@@ -177,7 +187,7 @@ def rows_for(
     if (
         between
         and within
-        and gaps[between[-1]] <= _APART * max(0.0, gaps[within[0]]) + _PAD
+        and gaps[between[-1]] <= _APART * max(0.0, gaps[within[0]]) + PAD
     ):
         return None
     cuts = [0, *sorted(n + 1 for n in between), len(rows)]
@@ -216,7 +226,7 @@ def _fitted(
     for within in (entry.cell, view):
         best: Plate | None = None
         for wider in _WIDER:
-            room = min(wider * entry.text.width + 2 * _PAD, _around(entry.text, within))
+            room = min(wider * entry.text.width + 2 * PAD, _around(entry, within))
             smallest = best.font_size + 1 if best else _SMALLEST
             for size in range(biggest, smallest - 1, -2):
                 plate = _set_at(entry, size, room, within)
@@ -250,15 +260,22 @@ def _set_at(entry: Entry, size: int, room: float, within: Rect) -> Plate | None:
         narrow = min(1.0, room / width)
         height = len(rows) * size * ROW_HEIGHT
         if narrow >= _NARROWEST and height <= tall:
-            box = _over(entry.text, narrow * width, height, within)
-            return Plate(box, entry.ground, rows, size, narrow)
+            box = _over(entry, narrow * width, height, within)
+            return Plate(box, entry.ground, rows, size, narrow, entry.align)
     return None
 
 
-def _around(text: Rect, within: Rect) -> float:
-    """The width free around the middle of `text`."""
-    middle = (text.x0 + text.x1) / 2
-    return 2 * min(middle - within.x0, within.x1 - middle)
+def _around(entry: Entry, within: Rect) -> float:
+    """The width an entry's line can take on from the side it is level with."""
+    at = entry.align.of(entry.text)
+    before, after = at - within.x0, within.x1 - at
+    match entry.align:
+        case Align.LEFT:
+            return after
+        case Align.RIGHT:
+            return before
+        case Align.MIDDLE:
+            return 2 * min(before, after)
 
 
 def _covers(box: Rect, text: Rect, entry: Rect) -> bool:
@@ -270,16 +287,17 @@ def _covers(box: Rect, text: Rect, entry: Rect) -> bool:
     return smaller > 0 and covered >= _COVERS * smaller
 
 
-def _over(entry: Rect, width: float, height: float, view: Rect) -> Rect:
-    """The box covering `entry` with room for a text of `width` by `height`
-    in its middle, as far as it is inside `view`."""
-    covered = entry.grown(_PAD)
-    middle_x, middle_y = (entry.x0 + entry.x1) / 2, (entry.y0 + entry.y1) / 2
-    half_x = max(covered.width, width + 2 * _PAD) / 2
-    half_y = max(covered.height, height) / 2
+def _over(entry: Entry, width: float, height: float, view: Rect) -> Rect:
+    """The box covering an entry's text with room for a line of `width` by
+    `height` on the side it is level with, as far as it is inside `view`."""
+    covered = entry.text.grown(PAD)
+    wide = max(covered.width, width + 2 * PAD)
+    x0 = entry.align.of(covered) - entry.align.value * wide
+    middle = (covered.y0 + covered.y1) / 2
+    half = max(covered.height, height) / 2
     return Rect(
-        max(middle_x - half_x, view.x0),
-        max(middle_y - half_y, view.y0),
-        min(middle_x + half_x, view.x1),
-        min(middle_y + half_y, view.y1),
+        max(x0, view.x0),
+        max(middle - half, view.y0),
+        min(x0 + wide, view.x1),
+        min(middle + half, view.y1),
     )

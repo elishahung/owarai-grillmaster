@@ -30,6 +30,7 @@ from grillmaster.subtitles.ass import (
     script,
     script_header,
 )
+from grillmaster.telop.align import Align
 from grillmaster.telop.placement import (
     FONT_SIZE,
     LINE,
@@ -42,7 +43,7 @@ from grillmaster.telop.placement import (
     dialogue_cues,
     frame_box,
 )
-from grillmaster.telop.plates import ROW_HEIGHT
+from grillmaster.telop.plates import PAD, ROW_HEIGHT
 from grillmaster.telop.settle import settled
 
 if TYPE_CHECKING:
@@ -71,6 +72,7 @@ PLATE_STYLE_NAMES = {False: "TelopPlate", True: "TelopPlateBold"}
 # sit this share of it under the middle of the line.
 _PLATE_FONT_SCALE = 1.448 / 1.12
 _PLATE_FONT_LOW = 0.04
+_SIDES = {Align.LEFT: "\\an4", Align.MIDDLE: "\\an5", Align.RIGHT: "\\an6"}
 
 
 def _style(
@@ -120,8 +122,7 @@ def _anchor(rect: Rect, card: Card) -> str:
 
 def _plate_texts(plate: Plate, box: Rect) -> tuple[str, list[str]]:
     """The texts of the events that draw a plate in `box`: the box, and the
-    translation centred on it, an event per row (the font's own line pitch is
-    too wide)."""
+    translation on it, an event per row (the font's own line pitch is too wide)."""
     fill, ink = (
         bgr("".join(f"{value:02X}" for value in colour))
         for colour in (plate.ground.plate, plate.ground.ink)
@@ -133,10 +134,12 @@ def _plate_texts(plate: Plate, box: Rect) -> tuple[str, list[str]]:
     )
     size = round(plate.font_size * _PLATE_FONT_SCALE)
     narrow = "" if plate.narrow == 1 else f"\\fscx{100 * plate.narrow:.0f}"
+    side = _SIDES[plate.align]
+    x = plate.align.of(box.grown(-PAD))
     pitch = plate.font_size * ROW_HEIGHT
     first = (y0 + y1 - pitch * (len(plate.rows) - 1)) / 2 - _PLATE_FONT_LOW * size
     written = [
-        f"{{\\pos({(x0 + x1) / 2:.0f},{first + n * pitch:.0f})\\fs{size}{narrow}"
+        f"{{{side}\\pos({x:.0f},{first + n * pitch:.0f})\\fs{size}{narrow}"
         f"\\1c&H{ink}&}}{escape_text(row)}"
         for n, row in enumerate(plate.rows)
     ]

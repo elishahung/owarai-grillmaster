@@ -14,6 +14,7 @@ from grillmaster.core.srt import SrtBlock
 from grillmaster.core.timecode import TimeRange, format_timecode_line
 from grillmaster.subtitles.ass import FULL_PICTURE, PictureBox
 from grillmaster.telop import screen as screen_module
+from grillmaster.telop.align import Align, alignment
 from grillmaster.telop.geometry import Rect, span
 from grillmaster.telop.ground import Ground
 from grillmaster.telop.placement import Card, card_of
@@ -156,7 +157,7 @@ def test_a_board_whose_rows_hide_text_is_set_on_its_plates(fake_ffmpeg: FakeFfmp
         "工作人員",
     ]
     # On the block itself, in white on the dark blue.
-    assert drawn[5].startswith("{\\pos(492,308)\\fs70\\1c&HFFFFFF&}")
+    assert drawn[5].startswith("{\\an5\\pos(492,308)\\fs70\\1c&HFFFFFF&}")
 
 
 def test_off_a_board_translations_that_hide_nothing_keep_their_spots(
@@ -809,6 +810,109 @@ def test_a_board_is_set_in_one_weight_as_most_of_its_texts_are(
 
     styles = re.findall(r"^Dialogue: [^,]*,[^,]*,[^,]*,([^,]*),", ass, re.MULTILINE)
     assert styles == [PLATE_STYLE_NAMES[bold]] * 10
+
+
+def anchors(drawn: list[str]) -> list[tuple[str, int]]:
+    """The anchor and the x of every translation on a plate."""
+    found = re.findall(r"\\(an[456])\\pos\((\d+),", "".join(drawn))
+    return [(anchor, int(x)) for anchor, x in found]
+
+
+@pytest.mark.parametrize(
+    ("side", "expected"),
+    [(0.0, ("an4", 192)), (0.5, ("an5", 576)), (1.0, ("an6", 960))],
+)
+def test_a_list_is_set_flush_like_its_texts(
+    fake_ffmpeg: FakeFfmpeg, side: float, expected: tuple[str, int]
+):
+    # 芸人総選挙2026 part 1, 47:09: a lunch's items, flush left; M-1 2026, 38:50:
+    # a pair's results by year, flush right.
+    widths = (0.40, 0.18, 0.30, 0.12, 0.24)
+    starts = [0.1 + side * (0.4 - width) for width in widths]
+    rows: list[Box] = [
+        (x0, 0.2 + n * 0.07, x0 + width, 0.25 + n * 0.07)
+        for n, (x0, width) in enumerate(zip(starts, widths, strict=True))
+    ]
+    menu = telops(*(("大熱狗", [row]) for row in rows))
+
+    drawn = events(render_telop_ass(menu, screen=flat_screen(fake_ffmpeg, rows)))
+
+    assert anchors(drawn) == [expected] * 5
+
+
+def test_a_text_read_in_two_is_level_with_its_column(fake_ffmpeg: FakeFfmpeg):
+    # 芸人総選挙2026 part 1, 34:56: 平子祐希 and (アルコ&ピース) are two texts of
+    # one row, the second level with nothing.
+    rows: list[list[Box]] = [
+        [(0.1, 0.2 + n * 0.07, 0.3 + n * 0.04, 0.25 + n * 0.07)] for n in range(4)
+    ]
+    rows.append([(0.1, 0.48, 0.19, 0.53), (0.2, 0.485, 0.42, 0.53)])
+    ranking = telops(*(("平子祐希", row) for row in rows))
+    boxes = [box for row in rows for box in row]
+
+    drawn = events(render_telop_ass(ranking, screen=flat_screen(fake_ffmpeg, boxes)))
+
+    assert anchors(drawn) == [("an4", 192)] * 5
+
+
+def test_two_texts_may_be_level_by_chance():
+    above, text = Rect(100, 100, 300, 150), Rect(100, 170, 500, 220)
+
+    assert alignment([text], [above, text]) is Align.MIDDLE
+    assert alignment([text], [above, text, Rect(100, 240, 420, 290)]) is Align.LEFT
+    # Two rows of one paragraph are not.
+    assert alignment([above, text], [above, text]) is Align.LEFT
+
+
+def test_every_row_of_a_list_is_set_alike():
+    # The first five, as wide as each other, do not show a side by themselves.
+    widths = (200, 200, 200, 200, 200, 120, 160)
+    rows = [
+        Rect(100, 100 * n, 100 + width, 100 * n + 50) for n, width in enumerate(widths)
+    ]
+
+    assert {alignment([row], rows) for row in rows} == {Align.LEFT}
+    assert {alignment([row], rows[:5]) for row in rows[:5]} == {Align.MIDDLE}
+
+
+def test_a_list_whose_long_rows_are_squeezed_to_its_width_is_flush_left():
+    # 芸人総選挙2026 part 1, 34:56: a ranking's right half, as read; four rows
+    # were read in one with their rank.
+    rows = [
+        Rect(1070, 288, 1563, 387),
+        Rect(964, 379, 1565, 482),
+        Rect(1074, 485, 1558, 572),
+        Rect(1071, 580, 1370, 667),
+        Rect(1190, 674, 1561, 770),
+        Rect(1074, 771, 1364, 860),
+        Rect(963, 860, 1568, 958),
+        Rect(970, 961, 1565, 1053),
+    ]
+
+    assert alignment([rows[2]], rows) is Align.LEFT
+
+
+def test_results_by_year_are_flush_right():
+    # M-1 2026, 38:50, as read; a translation may stand for three of the years.
+    starts = (1625, 1686, 1685, 1685, 1625, 1685, 1625, 1685, 1557, 1685, 1625)
+    rows = [Rect(x0, 28 + n * 77, 1865, 101 + n * 77) for n, x0 in enumerate(starts)]
+
+    assert {alignment([row], rows) for row in rows} == {Align.RIGHT}
+    assert alignment(rows[:3], rows) is Align.RIGHT
+
+
+def test_a_line_without_room_on_its_side_is_set_in_the_middle():
+    # かまいガチ 2026-10-28, 3:02: a count's small label, others right beside it.
+    view = Rect(0, 0, 1920, 1080)
+    label, beside = Rect(260, 100, 290, 124), Rect(226, 100, 246, 124)
+    entry = Entry("按讚數", label, 1, 24, Ground(BLUE, WHITE, 0.5), view)
+
+    plates = set_on_plates(
+        [replace(entry, align=Align.RIGHT)], texts=[beside], view=view
+    )
+
+    assert isinstance(plates, list)
+    assert [plate.align for plate in plates] == [Align.MIDDLE]
 
 
 def test_the_rows_of_a_plate_keep_the_pitch_they_were_sized_for(

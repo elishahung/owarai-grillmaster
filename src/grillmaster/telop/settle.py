@@ -19,9 +19,11 @@ Measured in docs/reports/2026-12-20_telop-hiding-untranslated-text.md.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from itertools import chain
 from statistics import median
 from typing import TYPE_CHECKING
 
+from grillmaster.telop.align import alignment
 from grillmaster.telop.boards import together
 from grillmaster.telop.geometry import Rect, span
 from grillmaster.telop.ground import in_bold
@@ -289,6 +291,8 @@ class _Settling:
         if (grounds := self._grounds(card, spans, among)) is None:
             return OffPlate.PICTURE
         self._colours[n] = {ground.plate for ground in grounds}
+        own_rows = [[span(row) for row in rows] for rows in paired]
+        up = [*self.around[n].texts, *chain(*own_rows)]
         every = [
             Entry(
                 line,
@@ -298,9 +302,10 @@ class _Settling:
                 height=max(own, key=lambda rect: rect.area).height,
                 ground=ground,
                 cell=self._cell(card, text, ground.plate),
+                align=alignment(rows, up),
             )
             for line, rows, own, text, ground in zip(
-                card.lines, paired, stood_for, spans, grounds, strict=True
+                card.lines, own_rows, stood_for, spans, grounds, strict=True
             )
         ]
         # A line that reads like its text (a score, a name in kanji) is left to

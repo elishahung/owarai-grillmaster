@@ -7,8 +7,8 @@ description: >-
   translates them (`select.py`, `prompts/select.md`), the reference table
   glossary/proofread read (`reference.py`), dense screens handled whole
   (`boards.py`), where each translation goes (`placement.py` beside its card,
-  `settle.py` with every text on the picture known, `plates.py` and
-  `ground.py` over the original) and the ASS layer (`render.py`); glue `stages/telop_scan.py`
+  `settle.py` with every text on the picture known, `plates.py`, `align.py`
+  and `ground.py` over the original) and the ASS layer (`render.py`); glue `stages/telop_scan.py`
   (side task), `stages/telop.py` (stage before notes, `grill telop`) and
   `stages/_telop.py`. Read this before changing the OCR engine, the
   grouping thresholds, the selector, the placement or how telops reach the
@@ -333,6 +333,11 @@ grid, a strip's frame); cut afterwards, the letters no longer fitted and the
 grid was lost. In the cell letters are set narrower (down to `_NARROWEST`, as
 broadcast captions are) before smaller, and on a board no bigger than most of
 those over texts of about the same height (`settle._level`; owner, 2026-12-20).
+They are flush left or right as the column their texts stand in is
+(`align.py`: three texts or more, two may be level by chance; a list flush left
+often ends level too, its long rows squeezed to its width), else centred, and
+centred too when the text's side has no room for them (owner, 2026-12-20:
+lists centred text by text looked ragged).
 Plates are set in one gothic, Noto Sans CJK TC (`render.PLATE_STYLE_NAMES`; owner,
 2026-12-20: most boards are gothic, few rounded), everything else stays in the
 rounded subtitle font. Its Medium or Bold is chosen for a board as a whole

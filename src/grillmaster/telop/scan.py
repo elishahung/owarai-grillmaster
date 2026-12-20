@@ -19,10 +19,10 @@ and go with that card (`_rows_of`), and labels each card:
 - `speech`: every other line repeats the ASR transcript around it;
 - `candidate`: anything else.
 
-The selector sees every card with Japanese text but the recurring ones
-(`TelopCards.offered`), each line that repeats the speech marked: a card
-can echo the speech and still add a label or a point. `cards.json` keeps
-every label, so tuning sees the rules' view.
+The selector sees every card with Japanese text (`TelopCards.offered`; the
+recurring ones on a board or apart, `returning.py`), each line that repeats the
+speech marked: a card can echo the speech and still add a label or a point.
+`cards.json` keeps every label, so tuning sees the rules' view.
 Boxes are fractions of the frame, so every threshold here is scale-free.
 The thresholds were tuned on two episodes (a memo show and a commentary-
 card location show); they are not settings.
@@ -36,7 +36,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from enum import Enum, StrEnum
-from itertools import combinations, pairwise
+from itertools import combinations, groupby, pairwise
 from statistics import fmean, pstdev
 from typing import TYPE_CHECKING
 
@@ -152,9 +152,9 @@ class TelopCards(StrictModel):
 
     @property
     def offered(self) -> list[TelopCard]:
-        """The cards the selector and the reference tables see: those with
-        Japanese text (the others are timer digits, prints, badges, English
-        marks and OCR garbage), but not the recurring ones."""
+        """The cards the reference tables see and the selector sees one by one:
+        those with Japanese text (the others are timer digits, prints, badges,
+        English marks and OCR garbage), but not the recurring ones."""
         return [
             card
             for card in self.cards
@@ -169,6 +169,9 @@ _STEADY_SIZE = 0.5
 # A reading with less than this share of a line's characters has a part missing;
 # misreadings differ by less.
 _WHOLE = 0.9
+# Frames in a row a line has one number for it to be the number of a card.
+_KEEPS_NUMBER = 3
+_DIGITS = re.compile(r"\d+")
 # Two boxes this much alike are one the text kept.
 _KEPT = 0.8
 
@@ -177,13 +180,20 @@ _KEPT = 0.8
 class TrackedLine:
     """One text box followed through consecutive frames."""
 
-    first: int
-    last: int
     # Summed OCR confidence per raw reading.
     reads: dict[str, float] = field(default_factory=dict[str, float])
     # Its box and normalized reading in each frame it was read in.
     boxes: list[Box] = field(default_factory=list["Box"])
     readings: list[str] = field(default_factory=list[str])
+    frames: list[int] = field(default_factory=list[int])
+
+    @property
+    def first(self) -> int:
+        return self.frames[0]
+
+    @property
+    def last(self) -> int:
+        return self.frames[-1]
 
     @property
     def box(self) -> Box:
@@ -260,7 +270,7 @@ def _iou(a: Box, b: Box) -> float:
     return inter / union if union else 0.0
 
 
-def _matched(a: str, b: str) -> int:
+def matched(a: str, b: str) -> int:
     """Characters `a` and `b` share in order."""
     if a == b:
         return len(a)
@@ -274,7 +284,7 @@ def _same_track(line: TrackedLine, box: Box, reading: str) -> float:
     if overlap < _MIN_OVERLAP:
         return 0.0
     last = line.readings[-1]
-    match = _matched(last, reading) / min(len(last), len(reading))
+    match = matched(last, reading) / min(len(last), len(reading))
     if any(overlap >= least and match >= most for least, most in _CONTINUES):
         return overlap + match
     return 0.0
@@ -297,19 +307,58 @@ def track_lines(scan: TelopScan) -> list[TrackedLine]:
                     if score > best_score:
                         best, best_score = line, score
             if best is None:
-                best = TrackedLine(first=index, last=index)
+                best = TrackedLine()
                 open_lines.append(best)
-            best.last = index
             best.reads[read.text] = best.reads.get(read.text, 0.0) + read.score
             best.boxes.append(read.box)
             best.readings.append(reading)
+            best.frames.append(index)
             taken.add(id(best))
         closed.extend(line for line in open_lines if index - line.last > MAX_GAP_FRAMES)
         open_lines = [
             line for line in open_lines if index - line.last <= MAX_GAP_FRAMES
         ]
     closed.extend(open_lines)
-    return sorted(closed, key=lambda line: (line.first, line.box[1]))
+    return sorted(
+        (part for line in closed for part in _by_number(line)),
+        key=lambda line: (line.first, line.box[1]),
+    )
+
+
+def _by_number(line: TrackedLine) -> list[TrackedLine]:
+    """A line apart for each number it keeps for a while in the same words:
+    `結成2年` and the `結成4年` of the next card in its place read as one. A
+    counter keeps none, and words read differently are one text misread."""
+    starts: list[int] = []
+    kept = None
+    at = 0
+    for reading, run in groupby(line.readings):
+        long = len(list(run))
+        words = _DIGITS.sub("", reading)
+        if words != reading and long >= _KEEPS_NUMBER:
+            if kept is None or (kept[0] == words and kept[1] != reading):
+                starts.append(at if starts else 0)
+            kept = words, reading
+        at += long
+    if not starts[1:]:
+        return [line]
+    parts: list[TrackedLine] = []
+    for start, stop in pairwise([*starts, len(line.readings)]):
+        readings = line.readings[start:stop]
+        own = set(readings)
+        parts.append(
+            TrackedLine(
+                reads={
+                    raw: score
+                    for raw, score in line.reads.items()
+                    if normalize(raw) in own
+                },
+                boxes=line.boxes[start:stop],
+                readings=readings,
+                frames=line.frames[start:stop],
+            )
+        )
+    return parts
 
 
 def readable_lines(scan: TelopScan) -> Iterator[tuple[float, float, TrackedLine]]:
@@ -403,10 +452,10 @@ def _shown(lines: Sequence[_Line]) -> dict[str, list[_Line]]:
             # Shared characters bound the in-order match from above.
             if (chars[i] & chars[j]).total() < _SAME_TEXT * min(len(a), len(b)):
                 continue
-            matched = _matched(a, b)
-            if matched >= _SAME_TEXT * len(a):
+            shared = matched(a, b)
+            if shared >= _SAME_TEXT * len(a):
                 shown[a] += by_text[b]
-            if matched >= _SAME_TEXT * len(b):
+            if shared >= _SAME_TEXT * len(b):
                 shown[b] += by_text[a]
     return shown
 
@@ -493,7 +542,7 @@ def _repeats_speech(line: _Line, cues: Sequence[tuple[float, float, str]]) -> bo
         if end >= line.start - SPEECH_WINDOW_S and start <= line.end + SPEECH_WINDOW_S
     )
     return bool(near) and (
-        _matched(line.normalized, near) >= SPEECH_OVERLAP * len(line.normalized)
+        matched(line.normalized, near) >= SPEECH_OVERLAP * len(line.normalized)
     )
 
 
@@ -799,7 +848,7 @@ def _labelling(groups: Sequence[list[_Line]], labels: Sequence[_Line]) -> list[_
             # Shared characters bound the in-order match from above.
             if (chars[text] & chars[other]).total()
             >= (least := _SAME_TEXT * min(len(text), len(other)))
-            and _matched(text, other) >= least
+            and matched(text, other) >= least
         ]
         for text in {label.normalized for label in labels if spans[id(label)]}
     }

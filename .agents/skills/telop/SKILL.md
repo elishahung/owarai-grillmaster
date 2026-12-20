@@ -80,8 +80,12 @@ and, without a flag, stays on while the feature or any program may ask;
    **board** laid out as on screen, lines named `[card.line]`, with the
    recurring cards (`*`) and the scores that are offered nowhere else: as
    table rows the model could not tell that a ranking is one thing, nor that
-   half its names had been held back. The moment alone makes a board (aligned
-   rows missed half of the dense screens translated before, 2026-12-20).
+   half its names had been held back. What else stays or comes back (recurring
+   cards on no offered board; a score table's names, a picture's label, a banner)
+   is offered in a table of its own, once for each place a text is in
+   (`returning.py`; `Offer` holds all three); `TelopSubtitle.returning` marks one:
+   drawn over its text, which `follow.py` repeats, or not at all. The moment alone
+   makes a board (aligned rows missed half of the dense screens translated before, 2026-12-20).
    Boards are only how cards are shown: `cards.json`, the reference tables
    and `telop.cht.json` know nothing of them. Answer = kept cards only
    (`{id, lines, zh}`), a ranking or table one entry per row or cell, so an
@@ -131,6 +135,9 @@ Rules only shape the selector's input; the agent decides what a viewer
 sees. Thresholds are tuned constants (on a memo show and a caption-heavy
 location show), not settings.
 
+- **Numbers**: a line that keeps another number for >= 3 frames in the same words is
+  another line (`結成2年`, then `結成4年` in its place, `_by_number`); words read
+  differently are one text misread.
 - **Place**: a line's box is the last one it was read whole in (`TrackedLine.box`)
   and kept for two frames: a card wiped off is still read in part, one that
   flies off whole but elsewhere, and the plate over it was short or over the grid.
@@ -220,8 +227,9 @@ location show), not settings.
 - **Offered** (`TelopCards.offered`, per card after grouping): also needs
   kana or kanji; the rest (~25–35 % on six episodes) are timer digits,
   prints, English marks, garbage. `cards.json` keeps them.
-- **Kanji-only cards** are offered; the selector drops those a Chinese
-  viewer reads right as written (owner's call, 2026-10-27). A Python rule
+- **Cards that read right as written** (kanji, amounts, dates, scores) are
+  offered; the selector drops them, whatever they are made of (owner's
+  calls, 2026-10-27 and 2026-12-20). A Python rule
   was measured and rejected: it also dropped Japanese-only terms (対抗,
   芸歴) and a profile plate's kanji half when grouping split the plate.
 
@@ -312,7 +320,8 @@ column or row, `align.is_list`, in characters up to 1/7 of the picture; a captio
 high as the rows counted but not part of it; `telop.cht.json` does not say
 what was a board): each goes on its own lines as a whole when half of it can,
 hiding text or not: beside their cards that many covered the faces over name
-plates and pushed each other out of place. A row that shows no plate borrows
+plates and pushed each other out of place. A row read only after the rest of its
+table goes with it (`_table_of`). A row that shows no plate borrows
 its card's or its board's, and one whose plate shows only around its text
 (`Ground.sure`) takes a board colour it has more of. Then everything else goes
 beside its card (`placement.py`), off the plates; a board's row left there that finds no room
@@ -323,12 +332,16 @@ ends right above and below it (`ground.on_strip`; on a wall or a picture the pla
 was a patch). And only a translation whose spot hides >= 30 % of an untranslated Japanese
 text (not small print: under half the card's character size) is placed again,
 every other one keeps its spot exactly (as plain obstacles for every
-translation such texts made as many spots worse as better, 2026-10-28):
+translation such texts made as many spots worse as better, 2026-10-28). A date, a
+price or a score counts as such a text (`ScreenText.informs`), and so does lying on
+one with half of the translation itself:
 - right by its card where it hides nothing (`_free_spot`, sides included);
 - else on its card's own lines (`plates.py`): each translation line over the
   row(s) it stands for, in a box of the plate's own colours and the text's
   (black, white and grey text takes whichever of black and white reads)
-  read from the video (`ground.py`), sized like the text it replaces. Only for lines
+  read from the video (`ground.py`), sized like the text it replaces. A vertical
+  card's columns are laid down as rows for all of this (`Rect.laid_down`) and drawn
+  turned (`Plate.vertical`). Only for lines
   that stay in place (`TrackedLine.steady`: a scrolling list leaves the box
   behind), are on a flat plate, can be told apart (as many rows per entry,
   at most 3, clearly apart) and, off a board, are small (`_LONE_HEIGHT`: a
@@ -375,10 +388,21 @@ the thinnest instance of a variable one.
 A rank OCR read as one with its row (`14 山内健司`) is covered with it: too rare
 to cut apart by rule (14 of 2,183 lines, half of them misread), so
 `preview_board` tells the selector to write it.
+**One decision for a text's whole time** (`surface.py`; owner, 2026-12-20: boxes over
+small corner text changed colour and came and went with the picture behind it, "if it
+cannot be steady, take it out"). Before anything goes over a text, what it is set on is
+looked at through all of its showings: the same colour throughout, or a strip that
+ends around the text and changes as a whole (a row lit up: the box changes with it, at
+that moment). Else it is the picture (`OffPlate.CHANGES`), and nothing goes over it at
+any time; one that also comes back is left out. The looks are the video's keyframes,
+all read in one pass (`media.frames.read_keyframes`, seconds an episode, the other
+frames dropped unread); stills are
+read only for the colours themselves and to time a change. Do not read a colour anew
+for each showing, or decide one showing at a time: that was the flicker.
 A plate follows its text (`follow.py`; owner, 2026-12-20): up as long as the scan
-read that text in that place (no `MAX_SHOWN_S`: the picture is what changed), and
-again each other time it is there, with no agent. Texts up > 60 s reach the
-selector only on a board that leaves with them, and a card's lines need not leave
+read that text in that place, through moments the scan lost it with text and surface
+still there (no `MAX_SHOWN_S`: the picture is what changed), and
+again each other time it is there, with no agent: a card's lines need not leave
 together, so one table's headings were Chinese, Japanese and half of each by turns.
 The times in `telop.cht.json` are therefore the least a plate is up; a hand-edited
 end does not shorten it. Known gap: translations beside their cards are placed before
@@ -442,11 +466,12 @@ accepted for selecting beside the final subtitles).
 - The chunk translator never selects or sees telops: the weaker model only
   translates. Selection belongs to the `telop` model, after finalize, so card
   wording follows the final subtitles and briefing.
-- Recurring cards are never offered by themselves (on a board they are, with
-  the rest of it, when they leave with it: a name seen all episode is still
-  one of its rows, a corner title that stays is not):
-  translated they stayed up far
-  too long (owner's call, 2026-10-27).
+- A recurring text is translated over itself or not at all (`returning.py`): beside it
+  a translation stayed up far too long (owner's call, 2026-10-27).
+- A rule must help most shows it touches, not the reported one (owner, 2026-12-20):
+  measured on the archive and dropped were keeping the coloured tiles (`A`, a price) at
+  the ends of a text (one other episode) and carrying a translation on when a price
+  appears beside its text (none).
 - `prompts/select.md` and `telop_reference.md` stay show-agnostic: no one
   show's card conventions and no examples quoted from the test episodes
   (they inflate those tests and hide consistency gaps). A show's convention
@@ -513,6 +538,7 @@ beside it and name the cause before touching a rule:
 | original sticks out of the box | `lines` box against the still: a wiped-off or short reading, or trimmed letters | `scan.TrackedLine.box`, `ground.letters_around` |
 | box covers a frame, a line or another text | the cell; does the plate's colour end there? | `ground.cell_around` |
 | wrong box or letter colour | `plate` and `letters` against the still: borrowed from a neighbour, or the chip missed | `ground.read_ground`, `settle._read_grounds` |
+| box changes colour, comes and goes | the picture behind the text at several times | `surface.py`, `follow.TextTimes.showings` |
 | box shows as a patch | shading above and below the box | `fill.py` |
 | letters too small, big or ragged | size, `x` (narrowed), side; the text's own height | `plates.py`, `settle._level`, `align.py` |
 | translation gone or beside its card | the reason in brackets (`OffPlate`) | `settle.py`; `rows`/`long` are the selector's |

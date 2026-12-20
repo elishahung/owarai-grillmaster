@@ -4,9 +4,12 @@ the OCR scan read, not only the translated cards `placement.py` sees.
 1. A board's translations go on its own lines together (`plates.py`), before
    anything else is placed, so the rest keeps off them.
 2. Every other one goes beside its card (`beside_cards`).
-3. One whose spot hides untranslated text is settled again, and only those,
-   so every other one keeps its spot exactly (taken as obstacles by every
-   translation, such texts made as many spots worse as better, 2026-10-28):
+3. A row that came up after the rest of its table, and a text that stays or
+   comes back, goes on its card's own lines (`plates.py`), or the latter is not
+   drawn.
+4. One whose spot hides untranslated text is settled again, and no other, so
+   the rest keep their spots exactly (taken as obstacles by every translation,
+   such texts made as many spots worse as better, 2026-10-28):
 
    - right by its card where it hides nothing (`_free_spot`);
    - else on its card's own lines (`plates.py`);
@@ -19,7 +22,7 @@ Measured in docs/reports/2026-12-20_telop-hiding-untranslated-text.md.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from itertools import chain
+from itertools import chain, combinations
 from statistics import median
 from typing import TYPE_CHECKING
 
@@ -27,7 +30,7 @@ from grillmaster.telop.align import alignment, is_list
 from grillmaster.telop.boards import together
 from grillmaster.telop.follow import TextTimes
 from grillmaster.telop.geometry import Rect, span
-from grillmaster.telop.ground import in_bold
+from grillmaster.telop.ground import in_bold, same_colour
 from grillmaster.telop.placement import (
     COVER_DIALOGUE,
     CROWDED,
@@ -42,6 +45,7 @@ from grillmaster.telop.placement import (
     frame_box,
     hidden,
     on_canvas,
+    set_upright,
     up_with,
 )
 from grillmaster.telop.plates import (
@@ -52,6 +56,7 @@ from grillmaster.telop.plates import (
     widest_box,
 )
 from grillmaster.telop.scan import normalize
+from grillmaster.telop.surface import STRIP, surface_of
 
 if TYPE_CHECKING:
     from collections.abc import (
@@ -69,10 +74,12 @@ if TYPE_CHECKING:
     from grillmaster.telop.plates import Plate
     from grillmaster.telop.screen import Screen, ScreenText
 
-# A translation hides an untranslated Japanese text when it covers this share
-# of it; a spot it is moved to covers less than `_CLEAR` of any (or of
-# itself, over a longer line: `Rect.collides`).
+# A translation hides an untranslated text (`ScreenText.informs`) when it covers
+# this share of it, or lies on it with `_ON` of itself; a spot it is moved to
+# covers less than `_CLEAR` of any (or of itself, over a longer line:
+# `Rect.collides`).
 _HIDES = 0.3
+_ON = 0.5
 _CLEAR = 0.1
 # Text set in characters under this share of the card's own is left out of
 # account: prints and props behind a caption, mostly.
@@ -106,11 +113,8 @@ _PAST = 0.1
 _PAST_READ = 8
 # Off a board, only text up to this high (in frame heights) goes under a plate:
 # a strip's title, a row of a list. A big caption is part of the picture and
-# keeps its look.
+# keeps its look, unless it comes back and is on a strip of its own (`STRIP`).
 _LONE_HEIGHT = 60 / 1080
-# Unless it comes back and is on a strip of its own, which ends within this many
-# of its heights above and below it.
-_STRIP = 1.0
 # Share of the time a translation is up that its card's lines must keep their
 # place for it to be set on them.
 _IN_PLACE = 0.7
@@ -131,8 +135,8 @@ def settled(
 ) -> list[Placed]:
     """Every translation where it is drawn; `cards` in the order they come
     up."""
-    settling = _Settling(cards, screen, frame)
     times = TextTimes(screen, frame)
+    settling = _Settling(cards, screen, frame, times)
     on_plates: dict[int, Placed] = {}
     off: dict[int, OffPlate] = {}
     crowded: set[int] = set()
@@ -144,14 +148,23 @@ def settled(
         cards, view, cues, settled=on_plates, clear_covered=clear_covered
     )
 
-    def set_alone(n: int, each: Placed, others: Sequence[Rect], highest: float) -> bool:
-        height = max(line.height for line in each.card.own) / frame.height
+    def set_alone(
+        n: int,
+        each: Placed,
+        others: Sequence[Rect],
+        highest: float,
+        among: Collection[Colour] = (),
+    ) -> bool:
+        height = each.card.character / frame.height
         if not screen.plates or height > highest:
             return False
-        plates = settling.plates(n, others, listed=False)
-        if not isinstance(plates, list) or _under_dialogue(each.card, plates, cues):
+        plates = settling.plates(n, others, among, listed=bool(among))
+        if not isinstance(plates, list):
+            each.off = plates if plates is OffPlate.CHANGES else each.off
             return False
-        if height > _LONE_HEIGHT and not settling.on_strips(n):
+        if _under_dialogue(each.card, plates, cues):
+            return False
+        if not among and height > _LONE_HEIGHT and not settling.on_strips(n):
             return False
         each.plates, each.off = plates, None
         _in_weight([each])
@@ -162,17 +175,32 @@ def settled(
             continue
         each.off = off.get(n, OffPlate.ALONE)
         others = boxes_up_with(each.card, (*placed[:n], *placed[n + 1 :]))
+        if each.card.item.returning:
+            each.left_out = n in crowded or not set_alone(n, each, others, _LIST_HEIGHT)
+            continue
         if n in crowded:
             stays = not any(
                 each.rect.collides(text, _CLEAR) for text in around.texts
             ) and not any(each.rect.overlap(box) for box in others)
         else:
             stays = not any(
-                each.rect.hides(text, _HIDES) for text in around.untranslated
+                each.rect.hides(text, _HIDES) or each.rect.collides(text, _ON)
+                for text in around.untranslated
             )
+        # A row that came up after the rest of its table.
+        if (
+            each.off is not OffPlate.TWICE
+            and (colours := _table_of(each, placed))
+            and set_alone(n, each, others, _LIST_HEIGHT, colours)
+        ):
+            continue
         # Beside a text that comes back it would be there only now and then.
         back = screen.plates and n not in crowded and times.comes_back(each.card, cards)
         if back and set_alone(n, each, others, _LIST_HEIGHT):
+            continue
+        # A label kept in a corner while the pictures behind it change.
+        if back and each.off is OffPlate.CHANGES:
+            each.left_out = True
             continue
         if stays:
             continue
@@ -187,19 +215,36 @@ def settled(
     return placed
 
 
+def _table_of(each: Placed, placed: Sequence[Placed]) -> set[Colour]:
+    """The colours of the plates up with a translation that its text is set in one
+    list with; none when there is no such list."""
+    mates = [
+        (mate.card.main, mate.plates)
+        for mate in placed
+        if mate.plates
+        and 2 * mate.card.up.overlap(each.card.up) >= each.card.up.duration
+    ]
+    return {
+        plate.ground.plate
+        for (a, plates), (b, others) in combinations(mates, 2)
+        if is_list([each.card.main, a, b])
+        for plate in (*plates, *others)
+    }
+
+
 def _boards(
     cards: Sequence[Card], frame: PictureBox
 ) -> list[tuple[list[int], list[int]]]:
     """The boards among the `cards`, by index: the entries of each, and the
     captions up with it."""
     starts = [card.item.start for card in cards]
-    height = [max(line.height for line in card.own) for card in cards]
+    height = [card.character for card in cards]
     boards: list[tuple[list[int], list[int]]] = []
 
     def enough(run: range) -> bool:
-        main = [max(cards[n].own, key=lambda line: line.area) for n in run]
+        main = [cards[n].main for n in run]
         return len(run) >= _BOARD or (
-            median(line.height for line in main) <= _LIST_HEIGHT * frame.height
+            median(height[n] for n in run) <= _LIST_HEIGHT * frame.height
             and is_list(main)
         )
 
@@ -212,10 +257,10 @@ def _boards(
 
 @dataclass(frozen=True, slots=True)
 class _Surroundings:
-    """The text up with a translation: `untranslated` Japanese text it may
-    hide, `texts` everything that is not its card's own (untranslated text of
-    any size or script, the other cards' translated lines), and whether its
-    card's lines stay `in_place`."""
+    """The text up with a translation: `untranslated` text it may hide, `texts`
+    everything that is not its card's own (untranslated text of any size or
+    script, the other cards' translated lines), and whether its card's lines
+    stay `in_place`."""
 
     untranslated: list[Rect]
     texts: list[Rect]
@@ -227,11 +272,16 @@ class _Settling:
     named by their index."""
 
     def __init__(
-        self, cards: Sequence[Card], screen: Screen, frame: PictureBox
+        self,
+        cards: Sequence[Card],
+        screen: Screen,
+        frame: PictureBox,
+        times: TextTimes,
     ) -> None:
         self._cards = cards
         self._screen = screen
         self._frame = frame
+        self._times = times
         texts = [(text, on_canvas(text.box, frame)) for text in screen.texts]
         self.around = [_surroundings(card, cards, texts) for card in cards]
         # What each card's texts show of their plates by themselves.
@@ -332,16 +382,21 @@ class _Settling:
         and the `others`, or why it cannot be. One that is not `listed` with
         them is level with its own lines only."""
         card = self._cards[n]
-        if not self.around[n].in_place or card.layouts[0].vertical:
+        if not self.around[n].in_place:
             return OffPlate.MOVING
-        if (paired := rows_for(card.lines, card.own)) is None:
+        # A vertical card is set like a horizontal one, laid down.
+        lay, stand = card.lay, card.stand
+        if (paired := rows_for(card.lines, [lay(own) for own in card.own])) is None:
             return OffPlate.ROWS
-        stood_for = [[own for row in rows for own in row] for rows in paired]
+        stood_for = [[stand(own) for row in rows for own in row] for rows in paired]
         spans = [span(own) for own in stood_for]
         if (grounds := self._read_grounds(n, spans, among)) is None:
             return OffPlate.PICTURE
+        if not self._keeps(card, spans, grounds):
+            return OffPlate.CHANGES
         own_rows = [[span(row) for row in rows] for rows in paired]
-        up = [*(self.around[n].texts if listed else ()), *chain(*own_rows)]
+        around = map(lay, self.around[n].texts) if listed else ()
+        up = [*around, *chain(*own_rows)]
         read_in = {
             rect: canvas_rect(box, self._frame)
             for rect, box in zip(card.own, card.item.boxes, strict=True)
@@ -355,25 +410,25 @@ class _Settling:
             )
             every.append(
                 Entry(
-                    line,
-                    letters,
+                    set_upright(line) if card.vertical else line,
+                    lay(letters),
                     rows=len(rows),
                     # That of its main text, not of a small label read beside it.
-                    height=max(own, key=lambda rect: rect.area).height,
+                    height=lay(max(own, key=lambda rect: rect.area)).height,
                     ground=ground,
-                    cell=cell,
+                    cell=lay(cell),
                     align=alignment(rows, up),
                 )
             )
         # A line that reads like its text (a score, a name in kanji) is left to
         # the original, when the others have room beside that; a label right above
         # a name has not, and cutting into the name looks worse than setting both.
-        read = dict(zip(card.own, card.texts, strict=False))
+        texts = dict(zip(card.own, card.texts, strict=False))
         new = [
             entry
             for entry, own in zip(every, stood_for, strict=True)
             if normalize(entry.line)
-            != normalize("".join(read.get(rect, "") for rect in own))
+            != normalize("".join(texts.get(rect, "") for rect in own))
         ]
         kept = [_with_letters(entry.text) for entry in every if entry not in new]
         cut = [replace(entry, cell=_off_rows(entry, kept)) for entry in new]
@@ -397,24 +452,30 @@ class _Settling:
         kept: Sequence[Rect],
         others: Sequence[Rect],
     ) -> list[Plate] | OffPlate:
-        return set_on_plates(
+        card = self._cards[n]
+        plates = set_on_plates(
             entries,
-            texts=[*self.around[n].texts, *others],
-            view=_rect(self._frame.visible),
+            texts=[card.lay(text) for text in (*self.around[n].texts, *others)],
+            view=card.lay(_rect(self._frame.visible)),
             kept=kept,
         )
+        if card.vertical and isinstance(plates, list):
+            return [plate.stood_up for plate in plates]
+        return plates
 
     def on_strips(self, n: int) -> bool:
         """Whether every text of the `n`th card, last set on plates, is on a
         strip about as high as itself."""
         card = self._cards[n]
-        time = card.looked_at
         return all(
             self._screen.on_strip(
-                time,
-                frame_box(entry.text, self._frame),
-                frame_box(entry.text.grown(_STRIP * entry.height), self._frame),
+                card.looked_at,
+                frame_box(card.stand(entry.text), self._frame),
+                frame_box(
+                    card.stand(entry.text).grown(STRIP * entry.height), self._frame
+                ),
                 entry.ground.plate,
+                vertical=card.vertical,
             )
             for entry in self._entries[n]
         )
@@ -426,7 +487,8 @@ class _Settling:
         past the box it was `read_in`, and the room inside the lines around it."""
         time = card.looked_at
         reach = read_in.grown(_PAST_READ)
-        outer = span([widest_box(text), reach]).within(_rect(self._frame.visible))
+        widest = card.stand(widest_box(card.lay(text)))
+        outer = span([widest, reach]).within(_rect(self._frame.visible))
         text_box, outer_box = (frame_box(box, self._frame) for box in (text, outer))
         cell = canvas_rect(
             self._screen.cell_around(time, text_box, outer_box, plate), self._frame
@@ -435,6 +497,15 @@ class _Settling:
             time, text_box, frame_box(reach.within(cell), self._frame), plate
         )
         return canvas_rect(letters, self._frame), cell
+
+    def _keeps(
+        self, card: Card, texts: Sequence[Rect], grounds: Sequence[Ground]
+    ) -> bool:
+        """Whether what the `texts` of a card are set on stays with them."""
+        surface = surface_of(
+            self._screen, card, zip(texts, grounds, strict=True), self._frame
+        )
+        return surface.over(self._times.showings(card, surface)) is not None
 
     def _read_grounds(
         self, n: int, entries: Sequence[Rect], among: Collection[Colour]
@@ -458,7 +529,16 @@ class _Settling:
             else self._screen.ground(time, box, plates)
             for ground, box in zip(own, boxes, strict=True)
         ]
-        found = [ground for ground in grounds if ground is not None]
+        # A guess that is the plate of its neighbours is none.
+        found = [
+            replace(
+                ground,
+                sure=ground.sure
+                or any(same_colour(ground.plate, other) for other in among),
+            )
+            for ground in grounds
+            if ground is not None
+        ]
         return found if len(found) == len(grounds) else None
 
 
@@ -542,7 +622,7 @@ def _surroundings(
         ):
             continue
         others.append(rect)
-        if text.japanese and min(rect.width, rect.height) >= _SMALL_TEXT * size:
+        if text.informs and min(rect.width, rect.height) >= _SMALL_TEXT * size:
             untranslated.append(rect)
     in_place = all(
         sum(

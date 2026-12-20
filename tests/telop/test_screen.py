@@ -12,13 +12,18 @@ import pytest
 
 from grillmaster.core.srt import SrtBlock
 from grillmaster.core.timecode import TimeRange, format_timecode_line
+from grillmaster.media.frames import Keyframes
 from grillmaster.subtitles.ass import FULL_PICTURE, PictureBox
 from grillmaster.telop import screen as screen_module
 from grillmaster.telop.align import Align, alignment, is_list
+from grillmaster.telop.follow import following
 from grillmaster.telop.geometry import Rect, span
 from grillmaster.telop.ground import Ground
 from grillmaster.telop.placement import Card, Placed, card_of
 from grillmaster.telop.plates import Entry, rows_for, set_on_plates
+from grillmaster.telop.preview import (
+    _placement_notes,  # pyright: ignore[reportPrivateUsage]
+)
 from grillmaster.telop.render import PLATE_STYLE_NAMES, place, render_telop_ass
 from grillmaster.telop.scan import TelopScan, TextRead
 from grillmaster.telop.screen import (
@@ -31,6 +36,7 @@ from grillmaster.telop.select import TelopSubtitle, TelopSubtitles
 from grillmaster.telop.settle import (
     _boards,  # pyright: ignore[reportPrivateUsage]
 )
+from grillmaster.telop.surface import Surface
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
@@ -73,7 +79,21 @@ class FlatScreen(Screen):
     def letters_around(self, time: float, text: Box, outer: Box, plate: Colour) -> Box:
         return text
 
-    def on_strip(self, time: float, text: Box, outer: Box, plate: Colour) -> bool:
+    @property
+    def keyframes(self) -> Keyframes:
+        return Keyframes([n * 2.0 for n in range(30)], 60.0, (1, 1), b"")
+
+    def share(self, time: float, box: Box, colour: Colour) -> float:
+        there = any(
+            text.span.start <= time < text.span.end
+            and Rect(*text.box).overlap(Rect(*box)) > 0
+            for text in self.texts
+        )
+        return 0.5 if there else 1.0
+
+    def on_strip(
+        self, time: float, text: Box, outer: Box, plate: Colour, *, vertical: bool
+    ) -> bool:
         return True
 
     def fill(self, time: float, box: Box, ground: Ground) -> list[tuple[Box, Colour]]:
@@ -339,6 +359,114 @@ def test_a_text_translated_in_another_box_is_not_translated_twice(
     assert len(place(subtitles, screen=screen)) == len(subtitles.items)
 
 
+def test_a_text_read_with_small_kana_or_big_is_one_text(fake_ffmpeg: FakeFfmpeg):
+    # かまいたちの知らんけど 2026-12-19, 25:17: 炙って, read 炙つて for two seconds.
+    heads = [(0.15 + 0.14 * n, 0.64, 0.25 + 0.14 * n, 0.69) for n in range(5)]
+    subtitles = telops(
+        *((f"第{n}位", [box]) for n, box in enumerate(heads)), ja="炙って"
+    )
+    texts = timed(
+        *((START, END, box, "炙って") for box in heads),
+        *((END, END + 4, box, "炙つて") for box in heads),
+    )
+    screen = replace(flat_screen(fake_ffmpeg, []), texts=texts)
+
+    placed = place(subtitles, screen=screen)
+
+    assert shown_at(placed, "第0位") == [(START, END + 3.85)]
+
+
+def test_a_text_that_stays_is_drawn_over_itself_or_not_at_all(fake_ffmpeg: FakeFfmpeg):
+    # The same, 19:12: a dish's name up for two minutes. Beside it a translation
+    # would be in the way that long.
+    dish: Box = (0.03, 0.89, 0.23, 0.94)
+    subtitles = telops(("厚切牛肚", [dish]))
+    subtitles.items[0].returning = True
+
+    (over,) = place(subtitles, screen=flat_screen(fake_ffmpeg, [dish]))
+    (out,) = place(subtitles, screen=flat_screen(fake_ffmpeg, [dish], bare=[dish]))
+
+    assert over.plates
+    assert out.left_out
+
+
+def test_a_text_drawn_over_itself_keeps_nothing_off_the_place_beside_it(
+    fake_ffmpeg: FakeFfmpeg,
+):
+    name: Box = (0.40, 0.40, 0.60, 0.45)
+    caption: Box = (0.40, 0.55, 0.60, 0.60)
+    alone = telops(("字幕", [caption]))
+    both = telops(("隊名", [name]), ("字幕", [caption]))
+    both.items[0].returning = True
+    # Off a plate it is not drawn at all.
+    screen = flat_screen(fake_ffmpeg, [name, caption], bare=[name, caption])
+
+    (_, beside) = place(both, screen=screen)
+    (free,) = place(alone, screen=screen)
+
+    assert beside.rect == free.rect
+
+
+def test_a_translation_settled_on_plates_is_drawn_whatever_is_seen_later(
+    fake_ffmpeg: FakeFfmpeg, monkeypatch: pytest.MonkeyPatch
+):
+    heads = [(0.15 + 0.14 * n, 0.64, 0.25 + 0.14 * n, 0.69) for n in range(5)]
+    subtitles = telops(*((f"第{n}位", [box]) for n, box in enumerate(heads)))
+    screen = flat_screen(fake_ffmpeg, heads)
+    placed = place(subtitles, screen=screen, follow=False)
+    assert all(each.plates for each in placed)
+    monkeypatch.setattr(Surface, "over", lambda *_: None)
+
+    followed = following(placed, screen, FULL_PICTURE)
+
+    assert [each.plates for each in followed] == [each.plates for each in placed]
+
+
+def test_a_row_read_after_the_rest_of_its_table_goes_with_it(fake_ffmpeg: FakeFfmpeg):
+    # M-1グランプリ2025, 43:54: 3回戦, read four seconds late among eight 2回戦.
+    rows = [(0.139, 0.351 + n * 0.067, 0.226, 0.410 + n * 0.067) for n in range(7)]
+    subtitles = telops(*((f"第{n}輪", [box]) for n, box in enumerate(rows)))
+    late = subtitles.items[1]
+    late.start = START + 4
+    spans = [(START + 4 * (n == 1), END, box, "ja") for n, box in enumerate(rows)]
+    screen = replace(flat_screen(fake_ffmpeg, []), texts=timed(*spans))
+
+    placed = place(subtitles, screen=screen)
+
+    assert all(each.plates for each in placed)
+
+
+def test_a_column_is_set_on_its_strip(fake_ffmpeg: FakeFfmpeg):
+    # M-1グランプリ2025, 7:47: the finalists' names on strips side by side.
+    strips = [(0.045 + 0.058 * n, 0.79, 0.075 + 0.058 * n, 0.95) for n in range(6)]
+    subtitles = telops(*((f"第{n}組「Evers」", [box]) for n, box in enumerate(strips)))
+
+    screen = flat_screen(fake_ffmpeg, strips)
+
+    placed = place(subtitles, screen=screen)
+    drawn = events(render_telop_ass(subtitles, screen=screen))
+
+    for each, (x0, y0, x1, y1) in zip(placed, strips, strict=True):
+        (plate,) = each.plates or []
+        assert plate.vertical
+        text = Rect(x0 * 1920, y0 * 1080, x1 * 1920, y1 * 1080).grown(-4)
+        assert span([plate.box, text]) == plate.box
+    assert "\\fn@Noto Sans CJK TC\\frz270" in drawn[-1]
+    assert drawn[-1].endswith("第5組﹁Evers﹂")
+
+
+def test_a_column_s_letters_are_not_held_against_its_length(
+    fake_ffmpeg: FakeFfmpeg,
+):
+    strips = [(0.045 + 0.058 * n, 0.79, 0.055 + 0.058 * n, 0.95) for n in range(6)]
+    subtitles = telops(*((f"第{n}組", [box]) for n, box in enumerate(strips)))
+
+    placed = place(subtitles, screen=flat_screen(fake_ffmpeg, strips), follow=False)
+
+    assert all(plate.font_size < 32 for each in placed for plate in each.plates or [])
+    assert _placement_notes(placed) == []
+
+
 @pytest.mark.parametrize("comes_back", [True, False])
 def test_a_text_that_comes_back_is_set_over_itself(
     fake_ffmpeg: FakeFfmpeg, comes_back: bool
@@ -365,9 +493,11 @@ def test_a_big_text_that_comes_back_needs_a_strip_of_its_own(
     strip = still(((0.15, 0.38, 0.55, 0.52), BLUE), ground=[(90, 80, 70)])
     wall = still(ground=[BLUE])
 
-    assert screen_over(monkeypatch, fake_ffmpeg, strip).on_strip(1.0, text, outer, BLUE)
+    assert screen_over(monkeypatch, fake_ffmpeg, strip).on_strip(
+        1.0, text, outer, BLUE, vertical=False
+    )
     assert not screen_over(monkeypatch, fake_ffmpeg, wall).on_strip(
-        1.0, text, outer, BLUE
+        1.0, text, outer, BLUE, vertical=False
     )
 
 
@@ -418,6 +548,18 @@ def test_with_no_clean_spot_a_translation_hides_what_little_it_can(
 
     assert blind.rect.y0 > blind.card.own[0].y1
     assert placed.rect.y1 < placed.card.own[0].y0
+
+
+def test_a_translation_keeps_off_a_date(fake_ffmpeg: FakeFfmpeg):
+    # M-1グランプリ2025, 4:19: the round above its dates, which need no translation.
+    stage: Box = (0.435, 0.437, 0.566, 0.500)
+    dates: Box = (0.397, 0.509, 0.604, 0.564)
+    texts = timed((START, END, stage, "1回戦"), (START, END, dates, "8/1-10/5"))
+    screen = replace(flat_screen(fake_ffmpeg, [], bare=[stage]), texts=texts)
+
+    (placed,) = place(telops(("第1輪", [stage])), screen=screen)
+
+    assert placed.rect.y1 <= stage[1] * 1080
 
 
 def test_without_plates_every_translation_is_beside_its_text(fake_ffmpeg: FakeFfmpeg):
@@ -751,10 +893,10 @@ def test_the_screen_s_texts_keep_their_own_times_and_tell_what_scrolls():
 
     texts = screen_texts(TelopScan(fps=2.0, frames=frames))
 
-    assert [(t.span.start, t.span.end, t.japanese, t.steady) for t in texts] == [
+    assert [(t.span.start, t.span.end, t.informs, t.steady) for t in texts] == [
         (0.0, 4.0, True, False),
         (0.0, 4.0, True, True),
-        (0.0, 4.0, False, True),
+        (0.0, 4.0, True, True),
         (2.0, 4.0, True, True),
     ]
 
@@ -955,7 +1097,7 @@ def test_a_box_wider_than_its_chip_is_on_the_chip_its_neighbours_know(
 
     alone = screen.ground(1.0, box)
     assert alone is not None
-    assert (alone.plate, alone.sure) == (WHITE, False)
+    assert (alone.plate, alone.sure) == (black, False)
     # A neighbour that shows less than the frame does is not taken up.
     assert colours(screen.ground(1.0, box, [(200, 0, 0)])) == colours(alone)
     assert colours(screen.ground(1.0, box, [(200, 0, 0), black])) == (black, WHITE)
@@ -983,6 +1125,46 @@ def test_a_text_that_fills_its_chip_is_on_the_chip(
 
     assert ground is not None
     assert (ground.plate, ground.sure) == (teal, True)
+
+
+def test_a_busy_strip_is_not_the_colour_of_its_neighbours_letters(
+    monkeypatch: pytest.MonkeyPatch, fake_ffmpeg: FakeFfmpeg
+):
+    # The same, 14:36: 牛角上ハラミ in heavy black letters on a yellow strip, among
+    # headings on black.
+    yellow, black = (244, 221, 3), (16, 16, 16)
+    box: Box = (0.2, 0.2, 0.5, 0.3)
+    frame = still(
+        (box, yellow),
+        *(
+            ((0.215 + n * 0.028, 0.22, 0.237 + n * 0.028, 0.28), black)
+            for n in range(10)
+        ),
+        ((0.2, 0.2, 0.23, 0.3), (240, 120, 10)),
+        ground=[(10, 10, 10), (250, 250, 0), (0, 90, 250), (250, 0, 160)],
+    )
+
+    ground = screen_over(monkeypatch, fake_ffmpeg, frame).ground(1.0, box, [black])
+
+    assert colours(ground) == (yellow, black)
+
+
+def test_the_outline_of_a_column_s_letters_is_not_its_plate(
+    monkeypatch: pytest.MonkeyPatch, fake_ffmpeg: FakeFfmpeg
+):
+    # ロンドンハーツ 2026-12-15, 17:02: a name in pink letters outlined in white, set
+    # straight on the picture.
+    box: Box = (0.5, 0.1, 0.54, 0.6)
+    frame = still(
+        *(((0.51, 0.1 + n * 0.1, 0.53, 0.195 + n * 0.1), WHITE) for n in range(5)),
+        *(
+            ((0.517, 0.12 + n * 0.1, 0.523, 0.17 + n * 0.1), (240, 80, 130))
+            for n in range(5)
+        ),
+        ground=[(70, 110, 100), (150, 60, 40), (30, 40, 120), (200, 180, 60)],
+    )
+
+    assert screen_over(monkeypatch, fake_ffmpeg, frame).ground(1.0, box) is None
 
 
 def test_a_metal_plate_is_filled_row_by_row(

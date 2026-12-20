@@ -67,10 +67,12 @@ class OffPlate(Enum):
     CAPTION = "caption"
     # It could be, but less than half of its board can.
     BOARD = "board"
-    # The card is vertical or its lines move.
+    # Its lines move.
     MOVING = "moving"
     # The text stands on the picture, not on a flat plate.
     PICTURE = "picture"
+    # What it stands on changes while it is there.
+    CHANGES = "changes"
     # Another reading of the same row has its translation there.
     TWICE = "twice"
     # Its lines do not pair with the card's rows (`rows_for`).
@@ -108,7 +110,8 @@ class Entry:
 class Plate:
     """One box to draw in the colours of its `ground`, and the rows of text
     set to its side `align`, their letters `narrow` times as wide as they
-    are."""
+    are. The rows of a `vertical` one are columns, right to left, its left side
+    the top."""
 
     box: Rect
     ground: Ground
@@ -116,6 +119,12 @@ class Plate:
     font_size: int
     narrow: float
     align: Align
+    vertical: bool = False
+
+    @property
+    def stood_up(self) -> Plate:
+        """A plate set on `laid_down` texts, where they are."""
+        return replace(self, box=self.box.stood_up, vertical=True)
 
 
 def widest_box(text: Rect) -> Rect:

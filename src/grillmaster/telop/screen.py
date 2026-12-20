@@ -10,13 +10,22 @@ translation (`plates.py`).
 from __future__ import annotations
 
 import math
+from bisect import bisect_left
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from grillmaster.core.timecode import TimeRange
-from grillmaster.media.frames import read_frame
+from grillmaster.media.frames import read_frame, read_keyframes
 from grillmaster.telop.fill import fill
-from grillmaster.telop.ground import cell_around, letters_around, on_strip, read_ground
+from grillmaster.telop.ground import (
+    cell_around,
+    letters_around,
+    main_colour,
+    on_strip,
+    patch,
+    read_ground,
+    share,
+)
 from grillmaster.telop.ocr import SAMPLE_SIZE
 from grillmaster.telop.scan import has_japanese, readable_lines
 
@@ -25,6 +34,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from grillmaster.media.ffmpeg import FfmpegRunner
+    from grillmaster.media.frames import Keyframes
     from grillmaster.telop.ground import Colour, Ground
     from grillmaster.telop.scan import Box, TelopScan
     from grillmaster.telop.select import TelopSubtitles
@@ -42,8 +52,10 @@ class ScreenText:
     steady: bool
 
     @property
-    def japanese(self) -> bool:
-        return has_japanese(self.text)
+    def informs(self) -> bool:
+        """Whether a viewer loses something when it is hidden: Japanese text, a
+        date, a price, a score; not a logo or a mark."""
+        return has_japanese(self.text) or any(map(str.isdecimal, self.text))
 
 
 def screen_texts(scan: TelopScan) -> list[ScreenText]:
@@ -67,7 +79,9 @@ _WIDTH, _HEIGHT = SAMPLE_SIZE
 _STILL = (960, 540)
 # Stills kept (1.5 MB each): the cards of a board are gone through one by one,
 # each at every time it comes back, then painted from the same stills.
-_KEPT = 64
+_KEPT = 160
+# The size keyframes are kept at: all of them are, some hundred MB an hour.
+_KEYFRAME = (320, 180)
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +123,15 @@ class Screen:
     video: Path
     look: PictureLook | None = None
     plates: bool = True
+    # The colours strips and cells were seen to change to (`surface.py`).
+    lit: set[Colour] = field(default_factory=set["Colour"], init=False, repr=False)
+    _keyframes: Keyframes | None = field(default=None, init=False, repr=False)
+    _grounds: dict[tuple[float, Box, frozenset[Colour]], Ground | None] = field(
+        default_factory=dict["tuple[float, Box, frozenset[Colour]]", "Ground | None"],
+        init=False,
+        repr=False,
+    )
+    # By time and the render's filters, if it is one of the render.
     _stills: dict[tuple[float, str | None], bytes] = field(
         default_factory=dict[tuple[float, str | None], bytes], init=False, repr=False
     )
@@ -121,7 +144,40 @@ class Screen:
         self, time: float, box: Box, among: Collection[Colour] = ()
     ) -> Ground | None:
         """What the text in `box` is set on at `time` (`read_ground`)."""
-        return read_ground(self._still(time), _STILL, self.seen(box), among)
+        asked = (round(time, 1), box, frozenset(among))
+        if asked not in self._grounds:
+            self._grounds[asked] = read_ground(
+                self._still(time), _STILL, self.seen(box), among
+            )
+        return self._grounds[asked]
+
+    def share(self, time: float, box: Box, colour: Colour) -> float:
+        """How much of a `box` has a `colour` at `time`, at the keyframes' size."""
+        return share(colour, self._patch(time, box))
+
+    def main_colour(self, time: float, box: Box) -> Colour | None:
+        """The colour there is most of in a `box` at `time`, at that size."""
+        return main_colour(self._patch(time, box))
+
+    def _patch(self, time: float, box: Box) -> list[Colour]:
+        keys = self.keyframes
+        n = bisect_left(keys.times, time)
+        if n < len(keys.times) and keys.times[n] == time:
+            return patch(keys.frame(n), keys.size, self.seen(box))
+        by = _STILL[0] // keys.size[0]
+        return patch(self._still(time), _STILL, self.seen(box), by)
+
+    @property
+    def keyframes(self) -> Keyframes:
+        """The whole video a look every few seconds, in the render's colours."""
+        if self._keyframes is None:
+            self._keyframes = read_keyframes(
+                self.runner,
+                self.video,
+                _KEYFRAME,
+                filters=None if self.look is None else self.look.filters,
+            )
+        return self._keyframes
 
     # Where things are is told from the source picture, whatever the look: the
     # rendered one is turned a little, and the edges of a cell read there were a
@@ -137,9 +193,12 @@ class Screen:
             self._still(time, source=True), _STILL, text, outer, plate
         )
 
-    def on_strip(self, time: float, text: Box, outer: Box, plate: Colour) -> bool:
+    def on_strip(
+        self, time: float, text: Box, outer: Box, plate: Colour, *, vertical: bool
+    ) -> bool:
         """`ground.on_strip` at `time`."""
-        return on_strip(self._still(time, source=True), _STILL, text, outer, plate)
+        still = self._still(time, source=True)
+        return on_strip(still, _STILL, text, outer, plate, vertical=vertical)
 
     def fill(self, time: float, box: Box, ground: Ground) -> list[tuple[Box, Colour]]:
         """`fill.fill` at `time`: the pieces are where they are painted, on the
@@ -154,11 +213,7 @@ class Screen:
             if len(self._stills) >= _KEPT:
                 del self._stills[next(iter(self._stills))]
             self._stills[at] = read_frame(
-                self.runner,
-                self.video,
-                at[0],
-                _STILL,
-                filters=filters,
+                self.runner, self.video, at[0], _STILL, filters=filters
             )
         return self._stills[at]
 

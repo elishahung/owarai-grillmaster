@@ -12,6 +12,7 @@ from grillmaster.agent_tools.server import build_server
 from grillmaster.core.json_artifact import read_model, write_model
 from grillmaster.core.srt import write_srt_file
 from grillmaster.core.tool_session import PreviewBoardTool, take_pending_frames
+from grillmaster.media.frames import Keyframes
 from grillmaster.telop import screen as screen_module
 from grillmaster.telop.scan import (
     CardKind,
@@ -91,6 +92,8 @@ def config(
     width, height = screen_module._STILL  # pyright: ignore[reportPrivateUsage]
     white = bytes([255]) * (width * height * 3)
     monkeypatch.setattr(screen_module, "read_frame", lambda *_, **__: white)
+    keys = Keyframes([], 0.0, (320, 180), b"")
+    monkeypatch.setattr(screen_module, "read_keyframes", lambda *_, **__: keys)
     return PreviewBoardTool(
         video=tmp_path / "video.mp4",
         cards=tmp_path / "cards.json",

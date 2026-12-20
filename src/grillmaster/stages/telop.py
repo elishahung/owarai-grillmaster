@@ -29,11 +29,11 @@ from grillmaster.stages import _telop
 from grillmaster.stages._common import frames_tool, program_rules, role_params
 from grillmaster.stages.base import StageDef, require
 from grillmaster.subtitles.structure import check_aligned
-from grillmaster.telop.boards import find_boards
 from grillmaster.telop.errors import TelopError
 from grillmaster.telop.ocr import require_packages
 from grillmaster.telop.scan import build_cards
 from grillmaster.telop.select import (
+    Offer,
     SelectInputs,
     TelopSubtitles,
     build_select_task,
@@ -68,13 +68,14 @@ def _run(ctx: StageContext) -> str:
     ctx.side_tasks.wait(SideTaskKey.TELOP_SCAN)
     cards = build_cards(_telop.scan(ctx), transcript, _telop.cast(briefing))
     write_model(layout.telop_cards, cards)
-    offered = cards.offered
+    offer = Offer.of(cards)
     logger.info(
-        f"Telop pre-filter offers {len(offered)} of {len(cards.cards)} cards "
-        f"for selection: {layout.telop_cards}"
+        f"Telop pre-filter offers {len(offer.answerable)} of {len(cards.cards)} cards "
+        f"for selection, {len(offer.staying)} of them texts that stay or come back: "
+        f"{layout.telop_cards}"
     )
     result = TelopSubtitles()
-    if offered:
+    if offer.answerable:
         tools = ToolSession(
             project_root=layout.root,
             frames=frames_tool(ctx, layout.telop_frames_dir),
@@ -88,11 +89,11 @@ def _run(ctx: StageContext) -> str:
                 previews_dir=layout.telop_previews_dir,
                 max_side=_PREVIEW_SIDE,
             )
-            if find_boards(cards)
+            if offer.boards
             else None,
         )
         inputs = SelectInputs(
-            cards=cards,
+            offer=offer,
             transcript=transcript,
             subtitles=subtitles,
             briefing=briefing,
@@ -103,7 +104,11 @@ def _run(ctx: StageContext) -> str:
         answer = ctx.agents.run(
             build_select_task(inputs, session_dir=ctx.session_dir(), tools=tools)
         )
-        result = to_subtitles(cards.cards, answer.output)
+        result = to_subtitles(
+            cards.cards,
+            answer.output,
+            staying={each.card.id for each in offer.staying},
+        )
     write_model(layout.telop_cht_json, result)
     logger.success(f"Selected {len(result.items)} telops: {layout.telop_cht_json}")
     return f"{len(result.items)} telops"

@@ -197,6 +197,29 @@ class Card:
         return min(rect.distance(own) for own in self.own)
 
     @property
+    def vertical(self) -> bool:
+        return self.layouts[0].vertical
+
+    @property
+    def character(self) -> float:
+        """The size of its biggest line's characters."""
+        return max(line.width if self.vertical else line.height for line in self.own)
+
+    @property
+    def main(self) -> Rect:
+        """Its biggest line."""
+        return max(self.own, key=lambda line: line.area)
+
+    def lay(self, rect: Rect) -> Rect:
+        """A `rect` as a horizontal card has it: a vertical one is set on plates
+        like one, laid down."""
+        return rect.laid_down if self.vertical else rect
+
+    def stand(self, rect: Rect) -> Rect:
+        """`lay` undone."""
+        return rect.stood_up if self.vertical else rect
+
+    @property
     def up(self) -> TimeRange:
         """When the card itself is."""
         return TimeRange(self.item.start, self.item.end)
@@ -240,11 +263,16 @@ def _layout(lines: tuple[str, ...], *, vertical: bool) -> Layout:
     return Layout(width, height, lines, lengths, vertical)
 
 
+def set_upright(line: str) -> str:
+    """A `line` with the marks libass would leave lying in a column."""
+    return line.translate(_VERTICAL_FORMS)
+
+
 def _vertical_layouts(lines: Sequence[str], frame: PictureBox) -> list[Layout]:
     """Columns as long as the picture allows, then two or three times
     shorter ones, to fit beside a card with something above or below it."""
     full = frame.height - 2 * MARGIN_V
-    lines = [line.translate(_VERTICAL_FORMS) for line in lines]
+    lines = [set_upright(line) for line in lines]
     longest = max(text_width(line, FONT_SIZE) for line in lines)
     layouts: dict[tuple[str, ...], Layout] = {}
     for parts in (1, 2, 3):
@@ -673,7 +701,9 @@ class Placed:
 
     @property
     def boxes(self) -> list[Rect]:
-        if self.left_out:
+        """What it covers. A `returning` one goes over its text or nowhere, so
+        the place it has beside its card until then is free."""
+        if self.left_out or (self.card.item.returning and not self.plates):
             return []
         return [plate.box for plate in self.plates] if self.plates else [self.rect]
 

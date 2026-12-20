@@ -41,7 +41,7 @@ _THINNER = 0.9
 # ends on the chip's blurred edge.
 _EDGE = 3
 _CHIP = 0.7
-# Or a colour that fills this much of the box, more than strokes ever do.
+# Or a colour that fills this much of the box, more than most strokes do.
 _MOSTLY = 0.7
 # Else a plate's colour is the most common one (in bins this wide per channel) of
 # the ring this far around the text, or of its right or left side alone:
@@ -57,6 +57,11 @@ _RING = 4
 _NEAR = 48
 _FLAT = 0.15
 _SIDES = 0.4
+# Or, when there is more of it in the box, a colour on this share of a line all the
+# way round inside it, up to 1/`_DEEP` of its height in, and on this share of it.
+_ROUND = 0.6
+_DEEP = 5
+_BETWEEN = 0.25
 # Letters that take up this share of their box, measured with `_NEAR`, are bold
 # (docs/reports/2026-12-20_telop-hiding-untranslated-text.md).
 _BOLD = 0.34
@@ -99,7 +104,7 @@ _CLEAR = 0.01
 class Still:
     """RGB pixels, read along columns and rows."""
 
-    data: bytes
+    data: bytes | memoryview
     width: int
     height: int
 
@@ -195,23 +200,68 @@ def cell_around(
     )
 
 
+def patch(
+    still: bytes | memoryview, size: tuple[int, int], box: Box, by: int = 1
+) -> list[Colour]:
+    """The pixels of a `box`, or those of the `still` made smaller `by` so many
+    times: letters blur into what they are on, so shares of the two compare only at
+    one size."""
+    width, height = size
+    small = Still(still, width // by, height // by)
+    x0, y0, x1, y1 = small.bounds(box)
+    picture = Still(still, width, height)
+    if by == 1:
+        return picture.within(x0, y0, x1, y1)
+    return [
+        _mean(picture.within(x * by, y * by, (x + 1) * by, (y + 1) * by))
+        for y in range(y0, y1)
+        for x in range(x0, x1)
+    ]
+
+
+def share(colour: Colour, pixels: Sequence[Colour]) -> float:
+    """How much of the `pixels` have a `colour`."""
+    return _near(colour, pixels) / len(pixels) if pixels else 0.0
+
+
+def main_colour(pixels: Sequence[Colour]) -> Colour | None:
+    """The colour there is most of; `None` for no pixels."""
+    return _most_common(pixels) if pixels else None
+
+
+def _mean(colours: Sequence[Colour]) -> Colour:
+    red, green, blue = (
+        sum(values) // len(colours) for values in zip(*colours, strict=True)
+    )
+    return (red, green, blue)
+
+
 def on_strip(
-    still: bytes, size: tuple[int, int], text: Box, outer: Box, plate: Colour
+    still: bytes,
+    size: tuple[int, int],
+    text: Box,
+    outer: Box,
+    plate: Colour,
+    *,
+    vertical: bool,
 ) -> bool:
-    """Whether the `plate` a `text` is set on ends above and below it before
-    the edges of the `outer` box: a strip or a chip, not a wall behind a
-    caption that goes on."""
+    """Whether the `plate` a `text` is set on ends above and below it (a
+    `vertical` one's on either side) before the edges of the `outer` box: a strip
+    or a chip, not a wall behind a caption that goes on."""
     picture = Still(still, *size)
     left, top, right, bottom = picture.bounds(text)
-    _, highest, _, lowest = picture.bounds(outer)
+    far_left, highest, far_right, lowest = picture.bounds(outer)
 
-    def ends(rows: range) -> bool:
+    def ends(lines: range) -> bool:
+        start, stop = (top, bottom) if vertical else (left, right)
         return any(
             _near(plate, pixels) < _ENDED * len(pixels)
-            for y in rows
-            if (pixels := picture.along(y, left, right, down=False))
+            for at in lines
+            if (pixels := picture.along(at, start, stop, down=vertical))
         )
 
+    if vertical:
+        return ends(range(left - 1, far_left - 1, -1)) and ends(range(right, far_right))
     return ends(range(top - 1, highest - 1, -1)) and ends(range(bottom, lowest))
 
 
@@ -290,9 +340,14 @@ def read_ground(
         _field(inside, edges, ring)
         or _chip(inside, edges, ring)
         or _chip(inside, further_in, ring)
-        or _filled(inside, edges)
+        or _filled(inside, edges, ring)
     )
     plate = own or _plate(inside, ring, before, after)
+    if own is None:
+        framed = _framed(picture, (left, top, right, bottom), inside)
+        if framed and (plate is None or _near(plate, inside) < _BETWEEN * len(inside)):
+            # A frame's paler edge is near the plate in it.
+            plate = next((c for c in among if same_colour(c, framed)), framed)
     if plate is None and among:
         plate = max(among, key=lambda colour: _near(colour, [*inside, *ring]))
     if plate is None:
@@ -334,11 +389,47 @@ def _chip(
     return None
 
 
-def _filled(inside: Sequence[Colour], edges: Sequence[Colour]) -> Colour | None:
-    """The plate of a text as tight in its chip as letters that touch its ends."""
+def _filled(
+    inside: Sequence[Colour], edges: Sequence[Colour], ring: Sequence[Colour]
+) -> Colour | None:
+    """The plate of a text as tight in its chip as letters that touch its ends.
+    Heavy letters fill as much, but between them is what is around them."""
     plate = _most_common(inside)
     share, at_edges = (_near(plate, part) / len(part) for part in (inside, edges))
-    return plate if share >= _MOSTLY and at_edges >= _FIELD else None
+    if share < _MOSTLY or at_edges < _FIELD:
+        return None
+    around = _most_common(ring)
+    between = not same_colour(around, plate) and (
+        _near(around, inside) >= _FLAT * len(inside)
+    )
+    return None if between else plate
+
+
+def _framed(
+    picture: Still,
+    bounds: tuple[int, int, int, int],
+    inside: Sequence[Colour],
+) -> Colour | None:
+    """The colour most of the way round inside a text's box, where few letters
+    are: that of a strip too busy to show it otherwise."""
+    left, top, right, bottom = bounds
+    high = min(bottom - top, right - left)
+    for deep in range(1, max(2, high // _DEEP)):
+        x0, y0, x1, y1 = left + deep, top + deep, right - deep, bottom - deep
+        around = [
+            *picture.within(x0, y0, x1, y0 + 1),
+            *picture.within(x0, y1 - 1, x1, y1),
+            *picture.within(x0, y0, x0 + 1, y1),
+            *picture.within(x1 - 1, y0, x1, y1),
+        ]
+        if not around:
+            return None
+        plate = _most_common(around)
+        if _near(plate, around) >= _ROUND * len(around) and _near(
+            plate, inside
+        ) >= _BETWEEN * len(inside):
+            return plate
+    return None
 
 
 def _plate(
@@ -390,6 +481,10 @@ def _ink(inside: Sequence[Colour], plate: Colour) -> Colour:
 def apart(a: Colour, b: Colour) -> int:
     """How far two colours are from each other, on the channel they differ most."""
     return max(abs(a[0] - b[0]), abs(a[1] - b[1]), abs(a[2] - b[2]))
+
+
+def same_colour(a: Colour, b: Colour) -> bool:
+    return apart(a, b) <= _NEAR
 
 
 def luma(colour: Colour) -> float:

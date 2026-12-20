@@ -13,6 +13,7 @@ from grillmaster.core.tool_session import ToolSession
 from grillmaster.telop.scan import CardKind, CardLine, TelopCard, TelopCards
 from grillmaster.telop.select import (
     KeptTelop,
+    Offer,
     SelectInputs,
     TelopSelection,
     build_select_task,
@@ -23,6 +24,8 @@ from grillmaster.telop.select import (
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from grillmaster.telop.scan import Box
 
 CARDS = [
     TelopCard(
@@ -110,7 +113,7 @@ def test_the_task_carries_the_cards_dialogue_briefing_and_program_text(
 ):
     timecode = format_timecode_line(19.0, 21.0)
     inputs = SelectInputs(
-        cards=TelopCards(cards=[*CARDS, *ROWS]),
+        offer=Offer.of(TelopCards(cards=[*CARDS, *ROWS])),
         transcript=[SrtBlock(1, timecode, "いや\n知らない")],
         subtitles=[SrtBlock(1, timecode, "不是\n我不知道")],
         briefing=make_briefing(names=("濱家",)),
@@ -260,3 +263,37 @@ def test_a_translation_reading_like_its_card_is_dropped():
     subtitles = to_subtitles([*CARDS, place], selection)
 
     assert [item.id for item in subtitles.items] == [4]
+
+
+def test_a_text_that_comes_back_is_offered_once_for_each_place():
+    # M-1グランプリ2025: a judge's name in two places of the picture, misread once;
+    # one seen a moment; and one a board offers.
+    def card(n: int, start: float, end: float, text: str, box: Box) -> TelopCard:
+        return TelopCard(
+            id=n,
+            start=start,
+            end=end,
+            kind=CardKind.RECURRING,
+            lines=[CardLine(text=text, box=box)],
+        )
+
+    table: Box = (0.10, 0.50, 0.20, 0.55)
+    corner: Box = (0.80, 0.90, 0.90, 0.95)
+    cards = [
+        card(1, 10.0, 14.0, "フット後藤", table),
+        card(2, 40.0, 49.0, "フット後藤", (0.101, 0.501, 0.2, 0.55)),
+        card(3, 70.0, 74.0, "フツト後膝", table),
+        card(4, 70.0, 80.0, "フット後藤", corner),
+        card(5, 90.0, 93.0, "ナイツ塙", corner),
+    ]
+
+    offer = Offer.of(TelopCards(cards=[*cards, *ROWS]))
+
+    assert [(e.card.id, e.showings, e.seconds) for e in offer.staying] == [
+        (2, 3, 17.0),
+        (4, 1, 10.0),
+    ]
+    assert {2, 4, 30} <= {each.id for each in offer.answerable}
+    kept = TelopSelection(kept=[KeptTelop(id=2, lines=[1], zh="Foot 後藤")])
+    (item,) = to_subtitles(cards, kept, staying={2, 4}).items
+    assert item.returning

@@ -1,41 +1,44 @@
 """Plates follow their text: what is set over a text is up for as long as that
 text is, and again each time it comes back in the same place.
 
-The selector is offered a text that is on screen for long over the episode (a
-table's headings) only on a board that leaves with it (`boards.py`), and a
-card's lines need not leave together: the headings of one table were Chinese,
-Japanese and half of each by turns. Beside its card such a translation would be
-in the way for minutes; over it, it is the picture that has changed.
+A text that is on screen for long over the episode (a table's headings) is
+translated once (`boards.py`, `returning.py`), and a card's lines need not
+leave together: the headings of one table were Chinese, Japanese and half of
+each by turns. Beside its card such a translation would be in the way for
+minutes; over it, it is the picture that has changed.
 """
 
 from __future__ import annotations
 
-from collections import defaultdict
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from functools import reduce
 from typing import TYPE_CHECKING
 
 from grillmaster.core.timecode import TimeRange
 from grillmaster.telop.geometry import Rect, span
-from grillmaster.telop.placement import ONE_TEXT, frame_box, on_canvas
-from grillmaster.telop.scan import SAMPLE_FPS, card_inset, normalize
+from grillmaster.telop.placement import ONE_TEXT, on_canvas
+from grillmaster.telop.reading import Bands, key, misread, same_place
+from grillmaster.telop.scan import SAMPLE_FPS, card_inset
+from grillmaster.telop.surface import Look, surface_of
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Callable, Iterable, Sequence
 
     from grillmaster.subtitles.ass import PictureBox
+    from grillmaster.telop.ground import Ground
     from grillmaster.telop.placement import Card, Placed
-    from grillmaster.telop.plates import Plate
     from grillmaster.telop.screen import Screen
+    from grillmaster.telop.surface import Surface
 
-# A text is in the same place when each side is within this share of its height:
-# the box read for it varies by a few pixels.
-_SAME_PLACE = 0.25
 # A text is covered when this share of it is.
 _COVERED = 0.8
 # The scan loses a text for a moment (a flash, a misreading): spans this close
 # are one.
 _LOST_S = 1.1
+# For longer it may still be there, when what it is set on is.
+_GONE_S = 5.0
+# Another showing this short is a flash.
+_BRIEF_S = 1.5
 
 
 class TextTimes:
@@ -43,25 +46,51 @@ class TextTimes:
 
     def __init__(self, screen: Screen, frame: PictureBox) -> None:
         inset = card_inset(SAMPLE_FPS)
-        self._texts: defaultdict[str, list[tuple[TimeRange, Rect]]] = defaultdict(list)
+        self._reads = Bands[_Read]()
         for text in screen.texts:
             if text.steady:
-                up = text.span.padded(-inset)
-                self._texts[normalize(text.text)].append(
-                    (up, on_canvas(text.box, frame))
+                read = _Read(
+                    text.span.padded(-inset),
+                    on_canvas(text.box, frame),
+                    key(text.text),
                 )
+                self._reads.add(read.rect, read)
 
     def of(self, card: Card) -> list[TimeRange]:
         """When all the texts a translation stands for are in their place."""
         up = [
-            _joined(
-                time
-                for time, rect in self._texts.get(normalize(text), ())
-                if _same_place(rect, line)
-            )
+            self._times(key(text), line)
             for text, line in zip(card.texts, card.own, strict=False)
         ]
         return reduce(_both, up) if up else []
+
+    def _times(self, text: str, line: Rect) -> list[TimeRange]:
+        """When the `text` is where `line` is: whenever it is read there, and
+        while what is read there right before or after is much like it."""
+        here = [each for each in self._reads.near(line) if same_place(each.rect, line)]
+        sure = [each.time for each in here if each.key == text]
+        alike = [each.time for each in here if misread(each.key, text)]
+        return [
+            time
+            for time in _joined([*sure, *alike])
+            if any(time.overlaps(known) for known in sure)
+        ]
+
+    def showings(self, card: Card, surface: Surface) -> list[TimeRange]:
+        """When a translation is over its texts: with its card and each other time
+        they are there for a while, through the moments the scan loses them with
+        their `surface` still there."""
+        joined = _joined(
+            [card.up, *self.of(card)],
+            lambda gap: (
+                gap.duration <= _GONE_S and surface.there_between(gap.start, gap.end)
+            ),
+        )
+        return [
+            surface.reaching(time, _GONE_S) if time.overlaps(card.up) else time
+            for time in joined
+            if time.duration >= _BRIEF_S or time.overlaps(card.up)
+        ]
 
     def comes_back(self, card: Card, cards: Iterable[Card]) -> bool:
         """Whether its texts are up at a time when none of the `cards` is for
@@ -80,28 +109,28 @@ def following(
     and once more for each time these come back untranslated."""
     times = TextTimes(screen, frame)
     on_plates = [each for each in placed if each.plates]
-    followed = list(on_plates)
+    followed: list[Placed] = []
     for n, each in enumerate(on_plates):
-        wanted = [time for time in times.of(each.card) if not each.card.up.holds(time)]
-        if not wanted:
-            continue
+        surface = surface_of(screen, each.card, _spots(each), frame)
         others = [
-            *(other for m, other in enumerate(followed) if m != n),
+            *followed,
+            *on_plates[n + 1 :],
             *(p for p in placed if not p.plates and not _covers(each, p.card)),
         ]
         taken = [p.card.up for p in others if _share_a_text(p.card, each.card)]
-        for time in wanted:
-            own = followed[n].card.up
-            here = time.overlaps(own)
-            up = own.joined(time) if here else time
-            if any(up.overlaps(other) for other in taken):
-                continue
-            if (then := _at(each, up, screen, frame)) is None:
-                continue
-            if here:
-                followed[n] = then
-            else:
-                followed.append(then)
+        showings: list[TimeRange] = []
+        for up in times.showings(each.card, surface):
+            if not any(up.overlaps(other) for other in taken):
+                showings.append(up)
+            elif up.overlaps(each.card.up):
+                showings.append(each.card.up)
+        looks = surface.over(showings)
+        if looks is None:
+            # `settle.py` found it steady, on its texts' boxes and not its plates':
+            # that stands, its place beside the card is given up.
+            own = tuple(ground for _, ground in _spots(each))
+            looks = [Look(time, own) for time in showings]
+        followed += [_at(each, look) for look in looks]
     # Where the same texts have a plate for most of its time now, nothing is left
     # to say beside them.
     beside = [
@@ -117,6 +146,15 @@ def following(
     return sorted([*followed, *beside], key=lambda each: each.card.item.start)
 
 
+@dataclass(frozen=True, slots=True)
+class _Read:
+    """A text read at a `time` in one place."""
+
+    time: TimeRange
+    rect: Rect
+    key: str
+
+
 def _both(times: Sequence[TimeRange], others: Sequence[TimeRange]) -> list[TimeRange]:
     """When one of the `times` and one of the `others` is."""
     return [
@@ -127,27 +165,21 @@ def _both(times: Sequence[TimeRange], others: Sequence[TimeRange]) -> list[TimeR
     ]
 
 
-def _joined(times: Iterable[TimeRange]) -> list[TimeRange]:
+def _joined(
+    times: Iterable[TimeRange], lasts: Callable[[TimeRange], bool] | None = None
+) -> list[TimeRange]:
+    """The `times` without the moments lost between them, or the gaps it `lasts`
+    through."""
     joined: list[TimeRange] = []
     for time in sorted(times, key=lambda time: time.start):
-        if joined and time.start - joined[-1].end <= _LOST_S:
+        if joined and (
+            time.start - joined[-1].end <= _LOST_S
+            or (lasts is not None and lasts(TimeRange(joined[-1].end, time.start)))
+        ):
             joined[-1] = joined[-1].joined(time)
         else:
             joined.append(time)
     return joined
-
-
-def _same_place(rect: Rect, line: Rect) -> bool:
-    near = _SAME_PLACE * line.height
-    return all(
-        abs(a - b) <= near
-        for a, b in (
-            (rect.x0, line.x0),
-            (rect.y0, line.y0),
-            (rect.x1, line.x1),
-            (rect.y1, line.y1),
-        )
-    )
 
 
 def _share_a_text(card: Card, other: Card) -> bool:
@@ -166,20 +198,23 @@ def _covers(placed: Placed, card: Card) -> bool:
     )
 
 
-def _at(
-    each: Placed, up: TimeRange, screen: Screen, frame: PictureBox
-) -> Placed | None:
-    """`each` at another time, in the colours its texts are in by then; `None`
-    when one of them shows no plate."""
-    item = each.card.item.model_copy(update={"start": up.start, "end": up.end})
-    card = replace(each.card, item=item)
-    plates: list[Plate] = []
-    for plate in each.plates or ():
-        text = span([line for line in card.own if line.overlap(plate.box)])
-        ground = screen.ground(
-            card.looked_at, frame_box(text, frame), {plate.ground.plate}
+def _spots(each: Placed) -> list[tuple[Rect, Ground]]:
+    """The texts under the plates of a translation, each with what it is set on."""
+    return [
+        (
+            span([line for line in each.card.own if line.overlap(plate.box)]),
+            plate.ground,
         )
-        if ground is None:
-            return None
-        plates.append(replace(plate, ground=ground))
-    return replace(each, card=card, plates=plates)
+        for plate in each.plates or ()
+    ]
+
+
+def _at(each: Placed, look: Look) -> Placed:
+    """`each` for the time of a `look`, in the colours its texts are in then."""
+    up = look.time
+    item = each.card.item.model_copy(update={"start": up.start, "end": up.end})
+    plates = [
+        replace(plate, ground=ground)
+        for plate, ground in zip(each.plates or (), look.grounds, strict=True)
+    ]
+    return replace(each, card=replace(each.card, item=item), plates=plates)

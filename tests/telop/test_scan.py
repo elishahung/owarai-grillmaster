@@ -110,6 +110,31 @@ def test_the_next_card_in_the_same_place_starts_a_new_line():
     ]
 
 
+def test_lines_that_differ_in_a_number_are_two():
+    # M-1グランプリ2025, 5:27: the years of two duos in one place. A countdown and
+    # a misread letter are one line.
+    def reads(*texts: str) -> TelopScan:
+        box = (0.117, 0.917, 0.242, 0.973)
+        return scan_of(*([TextRead(text=text, box=box, score=1.0)] for text in texts))
+
+    years = track_lines(reads(*["(結成2年)"] * 4, *["(結成4年)"] * 4))
+    assert [(line.text, line.first, line.last) for line in years] == [
+        ("(結成2年)", 0, 3),
+        ("(結成4年)", 4, 7),
+    ]
+    assert len(track_lines(reads(*(f"残り{9 - n // 2}秒" for n in range(8))))) == 1
+    assert (
+        len(
+            track_lines(
+                reads(
+                    *["1回戦ではここで敗退した"] * 4, *["7回戦てはここで敗退した"] * 4
+                )
+            )
+        )
+        == 1
+    )
+
+
 def test_a_memo_label_and_its_text_form_one_candidate_card():
     frames = [[read(LABEL, "有吉MEMO"), read(MEMO, "ゴミ焼いてるみたいだ")]] * 4
 

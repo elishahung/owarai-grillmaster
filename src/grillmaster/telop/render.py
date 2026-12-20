@@ -69,6 +69,7 @@ TEXT_COLOR = "FFEC8B"
 # they cover are (owner's pick, 2026-12-20). Both fonts must be installed (see
 # the README).
 PLATE_STYLE_NAMES = {False: "TelopPlate", True: "TelopPlateBold"}
+_PLATE_FONTS = {False: "Noto Sans CJK TC Medium", True: "Noto Sans CJK TC"}
 # libass sizes a font by the height of its line: for characters as big as
 # `FONT_NAME`'s (1.12 em a line) the gothic (1.448 em) takes a bigger size. They
 # sit this share of it under the middle of the line.
@@ -99,8 +100,8 @@ def _style(
 STYLES = [
     _style(STYLE_NAME, FONT_NAME, 0, 8),
     _style(VERTICAL_STYLE_NAME, f"@{FONT_NAME}", 270, 7),
-    _style(PLATE_STYLE_NAMES[False], "Noto Sans CJK TC Medium", 0, 5, edges="0,0"),
-    _style(PLATE_STYLE_NAMES[True], "Noto Sans CJK TC", 0, 5, bold=True, edges="0,0"),
+    _style(PLATE_STYLE_NAMES[False], _PLATE_FONTS[False], 0, 5, edges="0,0"),
+    _style(PLATE_STYLE_NAMES[True], _PLATE_FONTS[True], 0, 5, bold=True, edges="0,0"),
 ]
 HEADER = script_header(CANVAS_INFO, STYLES)
 
@@ -135,20 +136,31 @@ def _painted(box: Rect, colour: Colour) -> str:
     )
 
 
-def _plate_rows(plate: Plate, box: Rect) -> list[str]:
+def _plate_rows(plate: Plate, box: Rect, *, bold: bool) -> list[str]:
     """The texts of the events that set a plate's translation in `box`, one per
     row (the font's own line pitch is too wide)."""
     size = round(plate.font_size * _PLATE_FONT_SCALE)
     narrow = "" if plate.narrow == 1 else f"\\fscx{100 * plate.narrow:.0f}"
     side = _SIDES[plate.align]
-    x = plate.align.of(box.grown(-PAD))
+    look = f"\\fs{size}{narrow}{_colour(plate.ground.ink)}"
+    inner = box.grown(-PAD)
     pitch = plate.font_size * ROW_HEIGHT
+    if plate.vertical:
+        # The turned font's columns, right to left, each on its middle.
+        y = plate.align.of(inner.laid_down)
+        first = (box.x0 + box.x1 + pitch * (len(plate.rows) - 1)) / 2
+        font = f"\\fn@{_PLATE_FONTS[bold]}\\frz270"
+        return [
+            f"{{{side}\\pos({first - n * pitch:.0f},{y:.0f}){font}{look}}}"
+            f"{escape_text(row)}"
+            for n, row in enumerate(plate.rows)
+        ]
+    x = plate.align.of(inner)
     first = (
         box.y0 + box.y1 - pitch * (len(plate.rows) - 1)
     ) / 2 - _PLATE_FONT_LOW * size
     return [
-        f"{{{side}\\pos({x:.0f},{first + n * pitch:.0f})\\fs{size}{narrow}"
-        f"{_colour(plate.ground.ink)}}}{escape_text(row)}"
+        f"{{{side}\\pos({x:.0f},{first + n * pitch:.0f}){look}}}{escape_text(row)}"
         for n, row in enumerate(plate.rows)
     ]
 
@@ -208,7 +220,8 @@ def draw(
                     prefix + _painted(canvas_rect(piece, frame), colour)
                     for piece, colour in screen.fill(card.looked_at, box, plate.ground)
                 ]
-                rows = _plate_rows(plate, canvas_rect(screen.seen(box), frame))
+                seen = canvas_rect(screen.seen(box), frame)
+                rows = _plate_rows(plate, seen, bold=each.bold)
                 events += [prefix + row for row in rows]
             continue
         style = VERTICAL_STYLE_NAME if layout.vertical else STYLE_NAME

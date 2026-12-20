@@ -18,7 +18,7 @@ by hand (delete an entry or change its `zh`, then `grill package`).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from pydantic import Field
@@ -36,15 +36,18 @@ from grillmaster.core.prompts import (
     render_program_instruction,
 )
 from grillmaster.telop.boards import find_boards, render_board
+from grillmaster.telop.returning import returning
 from grillmaster.telop.scan import Box, normalize
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Collection, Sequence
     from pathlib import Path
 
     from grillmaster.core.briefing import Briefing
     from grillmaster.core.srt import SrtBlock
     from grillmaster.core.tool_session import ToolSession
+    from grillmaster.telop.boards import Board
+    from grillmaster.telop.returning import Returning
     from grillmaster.telop.scan import CardLine, TelopCard, TelopCards
 
 TASK_NAME = "telop"
@@ -70,7 +73,8 @@ class TelopSubtitle(StrictModel):
     """One translation: on screen from `start` to `end` (seconds); boxes are
     fractions of the frame, one per line: `boxes` the translated lines it
     sits beside, `beside` the card's lines nothing translates, which it only
-    avoids. Entries of one card share its `id`."""
+    avoids. Entries of one card share its `id`. A `returning` one stands for a
+    text that stays or comes back: it is drawn over it or not at all."""
 
     id: int
     start: float
@@ -79,6 +83,7 @@ class TelopSubtitle(StrictModel):
     zh: str
     boxes: list[Box] = Field(min_length=1)
     beside: list[Box]
+    returning: bool = False
 
 
 class TelopSubtitles(StrictModel):
@@ -88,43 +93,84 @@ class TelopSubtitles(StrictModel):
 
 
 @dataclass(frozen=True, slots=True)
+class Offer:
+    """What the selector picks from: `single` cards, `boards`, and `staying`, the
+    texts that stay or come back on neither."""
+
+    single: list[TelopCard]
+    boards: list[Board]
+    staying: list[Returning]
+
+    @classmethod
+    def of(cls, cards: TelopCards) -> Offer:
+        boards = find_boards(cards)
+        on_boards = {card.id for board in boards for card in board.cards}
+        single = [card for card in cards.offered if card.id not in on_boards]
+        offer = cls(single, boards, [])
+        return replace(offer, staying=returning(cards, offer.answerable))
+
+    @property
+    def answerable(self) -> list[TelopCard]:
+        """Every card that may be kept."""
+        return [
+            *self.single,
+            *(card for board in self.boards for card in board.answerable),
+            *(each.card for each in self.staying),
+        ]
+
+
+@dataclass(frozen=True, slots=True)
 class SelectInputs:
     """`transcript` is `ja.srt`, `subtitles` the final Chinese subtitles of
     the same blocks (`video.cht.srt`)."""
 
-    cards: TelopCards
+    offer: Offer
     transcript: Sequence[SrtBlock]
     subtitles: Sequence[SrtBlock]
     briefing: Briefing
     program_instruction: str
 
 
-def _position(box: Box) -> str:
-    x = (box[0] + box[2]) / 2
-    y = (box[1] + box[3]) / 2
+def _position(card: TelopCard) -> str:
+    x = (card.box[0] + card.box[2]) / 2
+    y = (card.box[1] + card.box[3]) / 2
     row = "top" if y < 1 / 3 else "middle" if y < 2 / 3 else "bottom"
     column = "left" if x < 1 / 3 else "center" if x < 2 / 3 else "right"
-    return f"{row}-{column}"
+    return f"{row}-{column}{' vertical' if card.vertical else ''}"
 
 
 def render_cards(cards: Sequence[TelopCard]) -> str:
     """The card table; times in seconds, as `get_frames` takes them, lines
     numbered, `echoes_speech` the numbers of the lines that repeat the speech."""
     rows = [
-        f"{card.id}\t{card.start:.1f}-{card.end:.1f}\t{_position(card.box)}"
-        f"{' vertical' if card.vertical else ''}\t"
+        f"{card.id}\t{card.start:.1f}-{card.end:.1f}\t{_position(card)}\t"
         + ",".join(
             str(number)
             for number, line in enumerate(card.lines, 1)
             if line.echoes_speech
         )
         + "\t"
-        + " / ".join(
-            f"[{number}] {line.text}" for number, line in enumerate(card.lines, 1)
-        )
+        + _numbered(card)
         for card in cards
     ]
     return "id\tseconds\tposition\techoes_speech\ttext\n" + "\n".join(rows)
+
+
+def render_returning(texts: Sequence[Returning]) -> str:
+    """The texts that stay or come back, each with its longest showing."""
+    rows = [
+        f"{each.card.id}\t{each.showings}\t{each.seconds:.0f}\t"
+        f"{each.card.start:.1f}-{each.card.end:.1f}\t{_position(each.card)}\t"
+        f"{_numbered(each.card)}"
+        for each in texts
+    ]
+    return "id\tshowings\ttotal\tlongest\tposition\ttext\n" + "\n".join(rows)
+
+
+def _numbered(card: TelopCard) -> str:
+    return " / ".join(
+        f"[{number}] {line.text}" for number, line in enumerate(card.lines, 1)
+    )
 
 
 def flat(text: str) -> str:
@@ -148,14 +194,16 @@ def render_dialogue(
 def build_select_task(
     inputs: SelectInputs, *, session_dir: Path, tools: ToolSession
 ) -> AgentTask[TelopSelection]:
-    boards = find_boards(inputs.cards)
-    on_boards = {card.id for board in boards for card in board.cards}
-    single = [card for card in inputs.cards.offered if card.id not in on_boards]
+    offer = inputs.offer
     prompt = join_sections(
-        f"## Cards ({len(single)})\n\n```tsv\n{render_cards(single)}\n```",
-        f"## Boards ({len(boards)})\n\n"
-        + "\n\n".join(render_board(board) for board in boards)
-        if boards
+        f"## Cards ({len(offer.single)})\n\n```tsv\n{render_cards(offer.single)}\n```",
+        f"## Boards ({len(offer.boards)})\n\n"
+        + "\n\n".join(render_board(board) for board in offer.boards)
+        if offer.boards
+        else None,
+        f"## Texts that stay or come back ({len(offer.staying)})\n\n"
+        f"```tsv\n{render_returning(offer.staying)}\n```"
+        if offer.staying
         else None,
         "## Dialogue (Japanese ASR beside the final Chinese subtitles)\n\n"
         f"```tsv\n{render_dialogue(inputs.transcript, inputs.subtitles)}\n```",
@@ -177,13 +225,7 @@ def build_select_task(
         output=SchemaOutput(TelopSelection),
         tools=tools,
         validate=make_validator(
-            {
-                card.id: len(card.lines)
-                for card in (
-                    *single,
-                    *(card for board in boards for card in board.answerable),
-                )
-            }
+            {card.id: len(card.lines) for card in offer.answerable}
         ),
     )
 
@@ -231,12 +273,16 @@ def make_validator(line_counts: dict[int, int]) -> Callable[[TelopSelection], No
 
 
 def to_subtitles(
-    cards: Sequence[TelopCard], selection: TelopSelection
+    cards: Sequence[TelopCard],
+    selection: TelopSelection,
+    *,
+    staying: Collection[int] = (),
 ) -> TelopSubtitles:
     """The kept cards with their translations, in time order, each with the
     text and boxes of the lines it covers, and the boxes of the card's lines
     no entry covers; a translation that reads exactly like its lines (a place
-    name in kanji) tells the viewer nothing and is dropped."""
+    name in kanji) tells the viewer nothing and is dropped. `staying` are the ids
+    of the cards offered as texts that stay or come back."""
     by_id = {card.id: card for card in cards}
     entries: list[tuple[TelopCard, str, list[CardLine]]] = []
     translated: dict[int, set[int]] = {}
@@ -260,6 +306,7 @@ def to_subtitles(
                 for n, line in enumerate(card.lines, 1)
                 if n not in translated[card.id]
             ],
+            returning=card.id in staying,
         )
         for card, zh, covered in entries
     ]

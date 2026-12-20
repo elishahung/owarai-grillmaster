@@ -7,8 +7,13 @@ import pytest
 from tests.fakes import FAKE_JPEG
 
 from grillmaster.media.errors import MediaError
-from grillmaster.media.ffmpeg import SubprocessFfmpegRunner, ffprobe
-from grillmaster.media.frames import extract_frames, frame_path, read_frame
+from grillmaster.media.ffmpeg import SubprocessFfmpegRunner, ffmpeg, ffprobe
+from grillmaster.media.frames import (
+    extract_frames,
+    frame_path,
+    read_frame,
+    read_keyframes,
+)
 
 if TYPE_CHECKING:
     from tests.fakes import FakeFfmpeg
@@ -106,3 +111,32 @@ def test_reads_a_frame_as_rgb(media_fixture: Path):
     assert len(read_frame(runner, media_fixture, 1.0, (32, 18))) == 32 * 18 * 3
     with pytest.raises(MediaError, match=r"No frame extracted at 30\.000s"):
         read_frame(runner, media_fixture, 30.0, (32, 18))
+
+
+def test_reads_every_keyframe_with_its_time(media_fixture: Path, tmp_path: Path):
+    runner = SubprocessFfmpegRunner()
+    video = tmp_path / "keys.mp4"
+    encoding = ("-an", "-c:v", "libx264", "-g", "10", "-sc_threshold", "0")
+    runner.run(ffmpeg("-i", str(media_fixture), *encoding, "-r", "10", str(video)))
+
+    keys = read_keyframes(runner, video, (32, 18))
+
+    assert keys.times[:2] == pytest.approx([0.0, 1.0])
+    assert len(keys.data) == len(keys.times) * 32 * 18 * 3
+    still = read_frame(runner, video, 1.0, (32, 18))
+    far = [abs(a - b) for a, b in zip(keys.frame(1), still, strict=True)]
+    assert sum(far) / len(far) < 3
+
+
+def test_thins_out_the_keyframes_of_footage_where_every_frame_is_one(
+    media_fixture: Path, tmp_path: Path
+):
+    runner = SubprocessFfmpegRunner()
+    video = tmp_path / "intra.mp4"
+    encoding = ("-an", "-c:v", "libx264", "-g", "1", "-r", "10", "-t", "2")
+    runner.run(ffmpeg("-i", str(media_fixture), *encoding, str(video)))
+
+    keys = read_keyframes(runner, video, (32, 18))
+
+    assert keys.times[:2] == pytest.approx([0.0, 0.5])
+    assert len(keys.data) == len(keys.times) * 32 * 18 * 3

@@ -56,8 +56,9 @@ _OF_AN_ENTRY = {
         "its own entry"
     ),
     OffPlate.LONG: "too long for its text: say it shorter",
-    OffPlate.MOVING: f"the text is vertical or moves: {_LEAVE}",
+    OffPlate.MOVING: f"the text moves: {_LEAVE}",
     OffPlate.PICTURE: f"the text is not on a flat plate: {_LEAVE}",
+    OffPlate.CHANGES: f"the picture behind the text changes: {_LEAVE}",
     OffPlate.ROOM: f"too close to other text: {_LEAVE}",
     OffPlate.TWICE: (
         "another entry stands for the same row, read twice: keep the better one"
@@ -135,7 +136,7 @@ def _placement_notes(placed: Sequence[Placed]) -> list[str]:
                     "with: add it to the translation if it is a rank or a count"
                 )
             size = min(plate.font_size for plate in each.plates)
-            height = min(line.height for line in each.card.own)
+            height = min(each.card.lay(line).height for line in each.card.own)
             if size < min(READABLE, _SQUEEZED * height):
                 notes.append(
                     f"{_named(each)}: letters of {size} px over a text "

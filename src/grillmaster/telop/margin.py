@@ -20,6 +20,7 @@ from grillmaster.subtitles.ass import text_width
 from grillmaster.telop.align import alignment, in_list
 from grillmaster.telop.geometry import Rect, span
 from grillmaster.telop.placement import CLEAR, set_upright
+from grillmaster.telop.scan import set_vertically
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -35,10 +36,10 @@ _LEAST, _MOST = 26, 34
 _NARROWEST = 0.75
 # From one row of a note to the next, in the size of its letters.
 _ROW_HEIGHT = 1.15
-# The room between a note and its text, and how much of its height a note may be over
-# that: so little is the margin of the box read for it, and as good as off it; then, with
-# no room above either, step by step.
-_GAP = 2
+# How much of its height a note may be over its text: so little is the margin of the
+# box read for it, and as good as off it; then, with no room above either, step by step.
+# Its letters, not its row, are against the box: off the margin a text has in it they
+# looked apart from their text (owner, 2026-12-21).
 _OFF = (0.0, 0.25)
 _OVER = (0.5, 0.75, 1.0, 1.25)
 
@@ -66,8 +67,8 @@ def note_align(cards: Sequence[Card], texts: Sequence[Sequence[Rect]]) -> Align:
     these are with the other `texts` up with each."""
     found = Counter(
         alignment(
-            [card.lay(own) for own in card.own],
-            [card.lay(text) for text in (*card.own, *up)],
+            [_lay(card, own) for own in card.own],
+            [_lay(card, text) for text in (*card.own, *up)],
         )
         for card, up in zip(cards, texts, strict=True)
     )
@@ -87,15 +88,15 @@ def notes_on(
     """The notes for the lines of a `card`, each by the text it stands for; `None` when
     one would be out of the `view`, or hide one of the other `texts` or of what is
     `taken`."""
-    own = [card.lay(text) for text in card.own]
-    lines = [set_upright(line) if card.vertical else line for line in card.lines]
+    own = [_lay(card, text) for text in card.own]
+    lines = [set_upright(line) if _turned(card) else line for line in card.lines]
     if len(lines) > len(own):
         lines = ["\u3000".join(lines)]
     # The last line stands for all the rows that are left.
     own = [*own[: len(lines) - 1], span(own[len(lines) - 1 :])]
-    inside = card.lay(view)
-    blocked = [card.lay(text) for text in texts]
-    before = [card.lay(box) for box in taken]
+    inside = _lay(card, view)
+    blocked = [_lay(card, text) for text in texts]
+    before = [_lay(card, box) for box in taken]
     notes: list[Note] = []
     for line, text in zip(lines, own, strict=True):
         width, height = text_width(line, size), size * _ROW_HEIGHT
@@ -118,18 +119,32 @@ def notes_on(
         if rect is None:
             return None
         before.append(rect)
-        notes.append(Note(card.lay(rect), line, size, narrow, vertical=card.vertical))
+        notes.append(Note(_lay(card, rect), line, size, narrow, vertical=_turned(card)))
     return notes
 
 
 def _tops(text: Rect, height: float, others: Sequence[Rect]) -> Iterator[float]:
     """Where a note as high as `height` may begin, the best place first."""
+    room = height * (1 - 1 / _ROW_HEIGHT) / 2  # in its row, over and under its letters
+    under, above = text.y1 - room, text.y0 - height + room
     for over in _OFF:
-        yield text.y1 + _GAP - over * (height + _GAP)
+        yield under - over * height
     # In a list the one note over its row would be out of line, and read as the last
     # row's.
     if not in_list(text, others):
         for over in _OFF:
-            yield text.y0 - _GAP - height + over * (height + _GAP)
+            yield above + over * height
     for over in _OVER:
-        yield text.y1 + _GAP - over * (height + _GAP)
+        yield under - over * height
+
+
+def _turned(card: Card) -> bool:
+    """Whether the notes of a `card` are columns: as its own text is, whatever else
+    was read with it (a column grouped with wide names beside it)."""
+    return set_vertically(card.item.boxes)
+
+
+def _lay(card: Card, rect: Rect) -> Rect:
+    """A `rect` as a row of text has it: what is right of a column is under it; and
+    back."""
+    return rect.transposed if _turned(card) else rect

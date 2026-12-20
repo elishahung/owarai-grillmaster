@@ -341,7 +341,9 @@ telops without their scan fail). Two ways, decided in this order:
   only right by their text and hiding nothing.
 
 **Notes** (`margin.py`; owner, 2026-12-21: like a gloss, small, in the card's colours,
-tidy). One way to set them: under the text (right of a column), else on its other side;
+tidy). Their letters, not their rows, lie against the box of their text, and they are
+columns when that text is one (`margin._turned`), whatever was read with it. One way to
+set them: under the text (right of a column), else on its other side;
 else over its own edge, by as little as hides no other text; not drawn when that is not
 enough. Only the texts of a list (three or more alike, next to each other in a column or
 a row, `align.in_list`) never take the other side: there one note above its row stood

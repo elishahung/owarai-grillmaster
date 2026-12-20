@@ -10,10 +10,11 @@ from typing import TYPE_CHECKING
 import pytest
 
 from grillmaster.core.timecode import TimeRange
+from grillmaster.subtitles.ass import FULL_PICTURE
 from grillmaster.telop.align import Align, alignment
 from grillmaster.telop.colours import STILL, look_of
 from grillmaster.telop.geometry import Rect
-from grillmaster.telop.placement import MAX_SHOWN_S
+from grillmaster.telop.placement import MAX_SHOWN_S, on_canvas
 from grillmaster.telop.render import NOTE_STYLE_NAME, place, render_telop_ass
 from grillmaster.telop.scan import TelopScan, TextRead
 from grillmaster.telop.screen import Screen, ScreenText, screen_texts
@@ -196,7 +197,8 @@ def test_many_that_come_up_together_are_notes_on_one_side(fake_ffmpeg: FakeFfmpe
     assert len(notes) == len(MENU)
     assert len({note.size for note in notes}) == 1
     for note, box in zip(notes, map(canvas, MENU), strict=True):
-        assert 0 < note.box.y0 - box.y1 < 20
+        # Its letters, not its row, are off the text.
+        assert -note.size * 0.1 < note.box.y0 - box.y1 < 20
 
 
 def test_a_few_that_come_up_together_stay_beside_their_cards(fake_ffmpeg: FakeFfmpeg):
@@ -218,11 +220,16 @@ def test_notes_of_tight_rows_lie_over_the_edge_of_their_own_text(
     for n, note in enumerate(notes):
         text = canvas(ROWS[n])
         assert text.y0 < note.box.y0
+        room = note.size * 0.075
+        letters = Rect(note.box.x0, note.box.y0 + room, note.box.x1, note.box.y1 - room)
         # The last, with room under it, lies over it no more than the margin OCR adds.
-        over = note.box.overlap(text) / note.box.area
+        over = letters.overlap(text) / letters.area
         assert (over > 0.2) is (n < len(ROWS) - 1)
+        # Its letters hide no other row's text.
         assert not any(
-            note.box.collides(canvas(other), 0.1) for other in ROWS if other != ROWS[n]
+            letters.collides(on_canvas(other, FULL_PICTURE), 0.1)
+            for other in ROWS
+            if other != ROWS[n]
         )
 
 
@@ -521,3 +528,18 @@ def test_a_letter_by_itself_is_a_text_on_the_picture():
     (text,) = screen_texts(TelopScan(fps=2.0, frames=[reads] * 4))
 
     assert (text.box, text.informs) == (letter, True)
+
+
+def test_a_column_s_note_is_a_column_whatever_was_read_with_it(fake_ffmpeg: FakeFfmpeg):
+    # チャンスの時間 #390, 38:00: a group's name in a column, grouped with the wide
+    # names of the plates beside it, had its note laid under it as a row.
+    column: Box = (0.253, 0.64, 0.276, 0.821)
+    wide: list[Box] = [(0.154, 0.632, 0.224, 0.725), (0.153, 0.856, 0.224, 0.948)]
+    names = [(0.6, 0.1 + 0.15 * n, 0.7, 0.13 + 0.15 * n) for n in range(4)]
+    board = telops(("前家族炒飯", [column]), *(("名字", [box]) for box in names))
+    board.items[0].beside = wide
+
+    first, *_ = place(board, screen=screen_of(fake_ffmpeg, [column, *wide, *names]))
+
+    (note,) = first.notes
+    assert note.vertical

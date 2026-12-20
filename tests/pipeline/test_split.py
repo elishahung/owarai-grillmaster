@@ -1,4 +1,4 @@
-"""`SplitRun`: `grill <src> --parts N` over `run_project` and `SerialRun`."""
+"""`SplitRun`: `grill <src> --parts N` / `--split-at` over `run_project` and `SerialRun`."""
 
 from __future__ import annotations
 
@@ -18,8 +18,8 @@ from grillmaster.pipeline.registry import Pipeline
 from grillmaster.pipeline.reset import reset, stages_from
 from grillmaster.pipeline.split import (
     SplitError,
+    SplitPlan,
     SplitRun,
-    part_sections,
     part_sources,
 )
 from grillmaster.project.layout import ProjectLayout
@@ -87,9 +87,12 @@ def pipeline(
     )
 
 
-def split(ffmpeg: FakeFfmpeg, parts: int = 2, **options: object) -> SplitRun:
+HALVES = SplitPlan.even(2)
+
+
+def split(ffmpeg: FakeFfmpeg, plan: SplitPlan = HALVES, **options: object) -> SplitRun:
     template = RunOptions(source=SOURCE, **options)  # pyright: ignore[reportArgumentType]
-    return SplitRun(template, parts, ffmpeg=ffmpeg)
+    return SplitRun(template, plan, ffmpeg=ffmpeg)
 
 
 @pytest.fixture
@@ -137,11 +140,77 @@ def test_part_ids_round_trip_through_their_urls():
 
 
 def test_sections_cover_the_whole_video():
-    assert part_sections(90.0, 3) == (
+    expected = (
         Section(end=30.0),
         Section(start=30.0, end=60.0),
         Section(start=60.0),
     )
+    assert SplitPlan.even(3).sections(90.0) == expected
+    assert SplitPlan.at([30.0, 60.0]).sections(1000.0) == expected
+
+
+def test_the_parts_are_cut_at_the_times_given(
+    loaded: LoadedConfig, run_split: RunSplit
+):
+    ffmpeg = FakeFfmpeg(duration=3600.0)
+
+    run_split(ffmpeg, plan=SplitPlan.at([2832.0]))
+
+    states = [load_state(layout) for layout in part_layouts(loaded)]
+    assert [state.section for state in states] == [
+        Section(end=2832.0),
+        Section(start=2832.0),
+    ]
+    # The same command resumes: nothing is cut again.
+    run_split(ffmpeg, plan=SplitPlan.at([2832.0]))
+    assert len(cuts(ffmpeg)) == 2
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        (SplitPlan.at([2832.5]), SplitPlan.at([2832.0])),
+        (SplitPlan.at([2832.0]), SplitPlan.even(2)),
+        (SplitPlan.even(2), SplitPlan.at([1800.0])),
+        (SplitPlan.even(3), SplitPlan.even(2)),
+        (SplitPlan.even(3), SplitPlan.even(4)),
+    ],
+)
+def test_a_different_split_is_refused(
+    run_split: RunSplit, first: SplitPlan, second: SplitPlan
+):
+    run_split(plan=first)
+    with pytest.raises(SplitError, match=f"from a {first}, not from this {second} of"):
+        run_split(plan=second)
+
+
+def test_a_cut_past_the_end_keeps_the_download(
+    loaded: LoadedConfig, journal: Journal, run_split: RunSplit
+):
+    ffmpeg = FakeFfmpeg(duration=2832.0)
+    with pytest.raises(SplitError, match=r"split at 47:12: .* only 47:12 long"):
+        run_split(ffmpeg, plan=SplitPlan.at([2832.0]))
+    assert cuts(ffmpeg) == []
+    assert not any(layout.root.exists() for layout in part_layouts(loaded))
+
+    run_split(ffmpeg, plan=SplitPlan.at([2800.0]))
+
+    assert journal.entries.count("run:download@download") == 1
+
+
+@pytest.mark.parametrize("times", [[], [2.0], [60.0, 60.0], [60.0, 30.0]])
+def test_cut_points_start_past_the_lead_in_and_go_forward(times: list[float]):
+    with pytest.raises(ValueError, match="--split-at"):
+        SplitPlan.at(times)
+
+
+def test_a_cut_is_named_with_its_fraction():
+    assert str(SplitPlan.at([2832.0, 4800.5])) == "split at 47:12, 1:20:00.5"
+
+
+def test_a_single_part_is_no_split():
+    with pytest.raises(ValueError, match="at least 2"):
+        SplitPlan.even(1)
 
 
 def test_download_then_a_chain_of_parts(
@@ -191,6 +260,7 @@ def test_download_then_a_chain_of_parts(
     # The last part cuts to the end, the first from the start.
     first_cut, second_cut = cuts(ffmpeg)
     assert "-ss" not in first_cut
+    assert first_cut[first_cut.index("-t") + 1] == "1800.0"
     assert second_cut[second_cut.index("-ss") + 1] == "1800.0"
     assert "-t" not in second_cut
 
@@ -293,13 +363,6 @@ def test_unusable_captions_fail_before_any_cut(
     assert cuts(ffmpeg) == []
 
 
-@pytest.mark.parametrize("parts", [2, 4])
-def test_a_different_part_count_is_refused(run_split: RunSplit, parts: int):
-    run_split(parts=3)
-    with pytest.raises(SplitError, match=f"{parts}-part"):
-        run_split(parts=parts)
-
-
 def test_an_unrelated_project_with_a_part_id_is_refused(
     loaded: LoadedConfig, run_split: RunSplit
 ):
@@ -347,20 +410,19 @@ def test_a_manifest_project_resumed_by_id_is_refused_before_any_work(
 
 
 @pytest.mark.parametrize(
-    ("parts", "options", "message"),
+    ("options", "message"),
     [
-        (1, {}, "at least 2"),
-        (2, {"break_after": StageKey.ASR}, "--break-after"),
-        (2, {"section": Section(start=1.0)}, "--start/--to"),
-        (2, {"compilation": Compilation(title="C", entries=["a", "b"])}, "compil"),
-        (2, {"local": LocalVideo(video=Path("v.mp4"), title="T")}, "local video"),
+        ({"break_after": StageKey.ASR}, "--break-after"),
+        ({"section": Section(start=1.0)}, "--start/--to"),
+        ({"compilation": Compilation(title="C", entries=["a", "b"])}, "compil"),
+        ({"local": LocalVideo(video=Path("v.mp4"), title="T")}, "local video"),
     ],
 )
 def test_impossible_requests_fail_before_any_work(
-    parts: int, options: dict[str, object], message: str
+    options: dict[str, Any], message: str
 ):
     with pytest.raises(ValueError, match=message):
-        split(FakeFfmpeg(), parts=parts, **options)
+        split(FakeFfmpeg(), **options)
 
 
 def test_the_parent_seeds_the_first_part(

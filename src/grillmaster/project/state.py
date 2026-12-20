@@ -129,10 +129,13 @@ class SideTasks(StateModel):
 
 
 class PartOrigin(StateModel):
-    """The video a `--parts` project is one part of (`pipeline.split`)."""
+    """The video a `--parts` / `--split-at` project is one part of
+    (`pipeline.split`), and how it was cut: at `cuts` (seconds on the source
+    timeline), or into equal parts (`None`)."""
 
     id: str
     parts: int = Field(ge=2)
+    cuts: tuple[float, ...] | None = None
 
 
 class Compilation(StateModel):

@@ -180,12 +180,12 @@ Stops at the first failure and logs the resume command (sources as full URLs; an
 since re-running its source would start over, and so does a source already
 archived (`ArchivedProjectError`): its archived dir seeds the next item); emits `BatchItemStarted`.
 
-**Split (`pipeline/split.py`, `grill <src> --parts N`):** the source project runs through
-`download`, `split_project` cuts `full.mp4` into `<id>p<k>` projects (metadata, download and
+**Split (`pipeline/split.py`, `grill <src> --parts N` or
+`--split-at TIME[,TIME...]`):** the source project runs through `download`, `split_project` cuts `full.mp4` into `<id>p<k>` projects (metadata, download and
 combine in the ledger, `section` on the source timeline, `part_of` naming the source, hint plus
 a part note), the source project is removed, then `SerialRun` chains the parts. Re-running
-resumes (a part's `project.json` is written last). `grill reset` refuses a part's seeded stages,
-since nothing can rebuild them. Anything reaching the platform uses `state.origin_source`, never
+resumes (a part's `project.json` is written last); asking for another split than the one in
+`part_of` is refused. `grill reset` refuses a part's seeded stages, since nothing can rebuild them. Anything reaching the platform uses `state.origin_source`, never
 `state.id`.
 
 **Compilation (`sources/compilation.py`, `pipeline/compilation.py`, `grill <manifest.json>`):**
@@ -369,7 +369,7 @@ from the player's requests (`performance` entries), `yt-dlp` it with `Origin`/`R
 
 `grill <src> [HINT]` = `grill run`; options `--break-after <key>`, `--parent [dir]`,
 `--cover`, `--date-research`, `--proofread`, `--telop/--no-telop`, `--notes/--no-notes`, `--chat`, `--chat-layout`, `--remix [pool]`, `--no-remix`, `--no-trim`,
-`--start`, `--to`, `--parts`. Also `serial`, `plan <playlist>`, `package <dir|id> [--crop WxH]`, `telop <dir|id>`, `notes <dir|id> [--probe]`, `archive <id>`,
+`--start`, `--to`, `--parts`, `--split-at`. Also `serial`, `plan <playlist>`, `package <dir|id> [--crop WxH]`, `telop <dir|id>`, `notes <dir|id> [--probe]`, `archive <id>`,
 `reset <id> --from|--only <key>`, `status [<id>]`, `doctor`. `package`,
 `archive` and `status` resolve an ID locally only (pass an archived
 project's directory). Commands import

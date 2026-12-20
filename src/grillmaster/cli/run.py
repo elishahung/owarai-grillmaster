@@ -22,6 +22,7 @@ from grillmaster.live_chat.layout import DEFAULT_CHAT_LAYOUT, ChatLayout
 
 if TYPE_CHECKING:
     from grillmaster.config.load import LoadedConfig
+    from grillmaster.pipeline.split import SplitPlan
     from grillmaster.stages.base import RunOptions
 
 CoverOption = Annotated[
@@ -229,6 +230,17 @@ def run_command(
             show_default=False,
         ),
     ] = None,
+    split_at: Annotated[
+        str | None,
+        typer.Option(
+            "--split-at",
+            help=(
+                "Like --parts, but cut at these times of the downloaded video "
+                "('47:12', or several: '47:12,1:20:00')."
+            ),
+            show_default=False,
+        ),
+    ] = None,
 ) -> None:
     """Download, transcribe and translate one video, resuming where it stopped."""
     from grillmaster.core.source_id import parse_source
@@ -263,6 +275,7 @@ def run_command(
             start=parse_section_time(start) if start else None,
             end=parse_section_time(to) if to else None,
         )
+        plan = _split_plan(parts, split_at)
     except (ValueError, SourceError) as error:
         fail(str(error))
     options = RunOptions(
@@ -284,8 +297,8 @@ def run_command(
         compilation=compilation,
         local=local,
     )
-    if parts is not None:
-        _run_split(ctx, options, parts, loaded)
+    if plan is not None:
+        _run_split(ctx, options, plan, loaded)
         return
     # The dashboard's retry after a failure past the archive move only
     # re-delivers the archived project (see `ProjectRun`).
@@ -294,13 +307,24 @@ def run_command(
     logger.success(f"Finished {source}: {final.root}")
 
 
+def _split_plan(parts: int | None, split_at: str | None) -> SplitPlan | None:
+    """The split `--parts` or `--split-at` asks for; `None` with neither."""
+    from grillmaster.pipeline.split import SplitPlan
+
+    if split_at is None:
+        return None if parts is None else SplitPlan.even(parts)
+    if parts is not None:
+        raise ValueError("--parts and --split-at cannot be combined")
+    return SplitPlan.at([parse_section_time(time) for time in split_at.split(",")])
+
+
 def _run_split(
-    ctx: typer.Context, options: RunOptions, parts: int, loaded: LoadedConfig
+    ctx: typer.Context, options: RunOptions, plan: SplitPlan, loaded: LoadedConfig
 ) -> None:
     from grillmaster.pipeline.split import SplitRun
 
     try:
-        split = SplitRun(options, parts)
+        split = SplitRun(options, plan)
     except ValueError as error:
         fail(str(error))
     pipeline = pipeline_from(ctx)
@@ -308,8 +332,9 @@ def _run_split(
         lambda sinks, stage_retry: split.run(
             loaded, sinks=sinks, pipeline=pipeline, stage_retry=stage_retry
         ),
-        failure=f"Failed to process {options.source} in {parts} parts",
+        failure=f"Failed to process {options.source} in {plan.parts} parts",
     )
     logger.success(
-        f"Finished {options.source} in {parts} parts: {final.root if final else '-'}"
+        f"Finished {options.source} in {plan.parts} parts: "
+        f"{final.root if final else '-'}"
     )

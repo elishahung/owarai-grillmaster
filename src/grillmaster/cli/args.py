@@ -76,7 +76,7 @@ def reject_manifest_source(text: str) -> None:
 
 def parse_section_time(text: str) -> float:
     """Seconds from `90`, `1:30`, `0:01:30` or `1h30m` (yt-dlp's parser)."""
-    # yt-dlp is slow to import; only a run with --start/--to needs it.
+    # yt-dlp is slow to import; only a run with --start/--to/--split-at needs it.
     from yt_dlp.utils import parse_duration
 
     seconds = parse_duration(text)

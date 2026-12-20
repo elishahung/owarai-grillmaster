@@ -184,6 +184,12 @@ def test_run_refuses_a_project_directory(
         pytest.param(["https://example.com/watch"], id="bad-url"),
         pytest.param(["epnew1", "--parts", "1"], id="one-part"),
         pytest.param(["epnew1", "--parts", "2", "--to", "5:00"], id="parts-section"),
+        pytest.param(["epnew1", "--split-at", "soon"], id="bad-cut"),
+        pytest.param(["epnew1", "--split-at", "47:12,"], id="empty-cut"),
+        pytest.param(["epnew1", "--split-at", "47:12,5:00"], id="cuts-reversed"),
+        pytest.param(
+            ["epnew1", "--parts", "2", "--split-at", "47:12"], id="parts-and-cuts"
+        ),
     ],
 )
 def test_run_rejects_bad_input(cli: CliRunner, projects_root: Path, args: list[str]):

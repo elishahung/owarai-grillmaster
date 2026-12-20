@@ -307,8 +307,9 @@ high as the rows counted but not part of it; `telop.cht.json` does not say
 what was a board): each goes on its own lines as a whole when half of it can,
 hiding text or not: beside their cards that many covered the faces over name
 plates and pushed each other out of place. A row that shows no plate borrows
-its card's or its board's. Then everything else goes beside its card
-(`placement.py`), off the plates; a board's row left there that finds no room
+its card's or its board's, and one whose plate shows only around its text
+(`Ground.sure`) takes a board colour it has more of. Then everything else goes
+beside its card (`placement.py`), off the plates; a board's row left there that finds no room
 is not drawn. Last, off a
 board, only a translation whose spot hides >= 30 % of an untranslated Japanese
 text (not small print: under half the card's character size) is placed again,
@@ -489,10 +490,11 @@ beside it and name the cause before touching a rule:
 |---|---|---|
 | original sticks out of the box | `lines` box against the still: a wiped-off or short reading, or trimmed letters | `scan.TrackedLine.box`, `ground.letters_around` |
 | box covers a frame, a line or another text | the cell; does the plate's colour end there? | `ground.cell_around` |
-| wrong box or letter colour | `plate` and `letters` against the still: borrowed from a neighbour, or the chip missed | `ground.read_ground`, `settle._grounds` |
+| wrong box or letter colour | `plate` and `letters` against the still: borrowed from a neighbour, or the chip missed | `ground.read_ground`, `settle._read_grounds` |
 | box shows as a patch | shading above and below the box | `fill.py` |
 | letters too small, big or ragged | size, `x` (narrowed), side; the text's own height | `plates.py`, `settle._level`, `align.py` |
 | translation gone or beside its card | the reason in brackets (`OffPlate`) | `settle.py`; `rows`/`long` are the selector's |
+| a held or handwritten board, a sign translated | the selector's frames: was the piece edited in? | `select.md` |
 | item missing, two cells in one entry, rank dropped | `cards`: what the selector was given | `select.md`, `preview.py` notes |
 
 Say which of these it is and whether it is the program or the selection: a
@@ -544,7 +546,11 @@ back as a cast plate (above) only when the briefing names the guest.
 
 Scene text seen once (a poster, a whiteboard) still reaches the selector,
 which drops it (the reference tables keep it on purpose: it tells glossary
-and proofread what is on screen). Filtering it by box motion was measured and
+and proofread what is on screen). Boards people hold up or write on are scene
+text too, also when the talk is about them, and over a filmed board only the
+edited graphics are translated (owner, 2026-12-20); "added in editing" stands
+before every rule to keep a card, since a rule to keep boards the cast deals with
+had let them in. Filtering scene text by box motion was measured and
 rejected (2026-10-29, 22 selections): a card whose box keeps moving between
 same-reading frames is ~5 % of those offered and kept 1 % of the time (19 %
 when still), but zooming, bouncing or shaking overlays move too, some

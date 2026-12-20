@@ -48,10 +48,11 @@ START, END = 10.0, 16.0
 @dataclass(slots=True)
 class FlatScreen(Screen):
     """A screen whose texts are all set on a blue plate, but the `bare`, in
-    bold, but the `thin`."""
+    bold, but the `thin`. The `unsure` look white until blue is named."""
 
     bare: Collection[Box] = field(default_factory=tuple["Box", ...])
     thin: Collection[Box] = field(default_factory=tuple["Box", ...])
+    unsure: Collection[Box] = field(default_factory=tuple["Box", ...])
 
     def ground(
         self, time: float, box: Box, among: Collection[Colour] = ()
@@ -59,6 +60,8 @@ class FlatScreen(Screen):
         def among_these(boxes: Collection[Box]) -> bool:
             return any(abs(box[1] - each[1]) < 0.02 for each in boxes)
 
+        if among_these(self.unsure) and BLUE not in among:
+            return Ground(WHITE, (16, 16, 16), 0.5, sure=False)
         plate = next(iter(among), None) if among_these(self.bare) else BLUE
         if plate is None:
             return None
@@ -85,6 +88,7 @@ def flat_screen(
     moving: Collection[Box] = (),
     bare: Collection[Box] = (),
     thin: Collection[Box] = (),
+    unsure: Collection[Box] = (),
 ) -> FlatScreen:
     return FlatScreen(
         [
@@ -97,6 +101,7 @@ def flat_screen(
         Path("video.mp4"),
         bare=bare,
         thin=thin,
+        unsure=unsure,
     )
 
 
@@ -218,6 +223,17 @@ def test_a_board_s_row_off_a_plate_takes_its_neighbours_and_one_without_room_goe
     assert len(drawn) == 8
     assert any(text.endswith("朝日電視台錄影①（單人）") for text in drawn)
     assert not any("特別節目" in text for text in drawn)
+
+
+def test_a_row_unsure_of_its_plate_is_read_again_among_its_board_s(
+    fake_ffmpeg: FakeFfmpeg,
+):
+    sure = flat_screen(fake_ffmpeg, [*BLOCKS, *TRAVEL])
+    unsure = flat_screen(fake_ffmpeg, [*BLOCKS, *TRAVEL], unsure=[ASAHI_1])
+
+    assert render_telop_ass(SCHEDULE, screen=unsure) == render_telop_ass(
+        SCHEDULE, screen=sure
+    )
 
 
 # 華大さんと千鳥くん 2026-11-24, 20:05: 小学5年生 over a red 面白くない / 大悟
@@ -724,6 +740,29 @@ def test_a_box_as_wide_as_its_chip_is_set_on_the_chip(
     screen = screen_over(monkeypatch, fake_ffmpeg, frame)
 
     assert colours(screen.ground(1.0, (0.2, 0.2, 0.5, 0.3))) == (WHITE, green)
+
+
+def test_a_box_wider_than_its_chip_is_on_the_chip_its_neighbours_know(
+    monkeypatch: pytest.MonkeyPatch, fake_ffmpeg: FakeFfmpeg
+):
+    # かまいたちの知らんけど 2026-12-19, 14:47: 屋敷の予想, white on a black tab,
+    # read into the white frame around it.
+    black = (0, 0, 0)
+    frame = still(
+        ((0.15, 0.15, 0.55, 0.35), WHITE),
+        ((0.2021, 0.2, 0.4979, 0.3), black),
+        *(((0.215 + n * 0.03, 0.22, 0.225 + n * 0.03, 0.28), WHITE) for n in range(9)),
+        ground=[(90, 80, 70)],
+    )
+    screen = screen_over(monkeypatch, fake_ffmpeg, frame)
+    box: Box = (0.2, 0.2, 0.5, 0.3)
+
+    alone = screen.ground(1.0, box)
+    assert alone is not None
+    assert (alone.plate, alone.sure) == (WHITE, False)
+    # A neighbour that shows less than the frame does is not taken up.
+    assert colours(screen.ground(1.0, box, [(200, 0, 0)])) == colours(alone)
+    assert colours(screen.ground(1.0, box, [(200, 0, 0), black])) == (black, WHITE)
 
 
 def test_a_text_cut_to_a_sliver_has_no_plate_to_read(

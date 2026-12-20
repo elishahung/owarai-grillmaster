@@ -20,11 +20,13 @@ type Colour = tuple[int, int, int]
 class Ground:
     """What a text looks like on the picture: the colour of the `plate` it is
     set on and of its `ink`, and the share of its box its letters take up
-    (`strokes`, their outline included): how bold they are."""
+    (`strokes`, their outline included): how bold they are. It is `sure` when
+    the plate shows in the box itself, not only around it or on a neighbour."""
 
     plate: Colour
     ink: Colour
     strokes: float
+    sure: bool = True
 
 
 # A colour that fills `_FIELD` of a text's box and of the ring around it is its
@@ -232,7 +234,8 @@ def read_ground(
     """The flat plate the text in `box` is set on in a `still` (RGB, `size`
     pixels), and the text's own colour; `None` when it is set straight on the
     picture. With `among` (plates of its neighbours) a text that shows none of
-    its own (a tight cell's frame) is on the one it has most of."""
+    its own (a tight cell's frame) is on the one it has most of, and so is one
+    that has more of it than of what is around it (a box wider than its chip)."""
     picture = Still(still, *size)
     width, height = size
     left, top, right, bottom = picture.bounds(box)
@@ -259,18 +262,28 @@ def read_ground(
                 (before if x < left else after).append(pixel)
     if not inside or not ring:  # off the picture, or all of it
         return None
-    plate = (
+    own = (
         _field(inside, edges, ring)
         or _chip(inside, edges, ring)
         or _chip(inside, further_in, ring)
-        or _plate(inside, ring, before, after)
     )
+    plate = own or _plate(inside, ring, before, after)
     if plate is None and among:
         plate = max(among, key=lambda colour: _near(colour, [*inside, *ring]))
     if plate is None:
         return None
+    if own is None and among:
+        # Either guess gives way to a neighbour's plate there is more of in the
+        # box, where letters may have its colour too, and not so much less of at
+        # the box's sides, where they thin out.
+        def shown(colour: Colour) -> float:
+            return sum(_near(colour, part) / len(part) for part in (inside, edges))
+
+        rival = max(among, key=shown)
+        if shown(rival) > shown(plate) and _near(rival, inside) > _near(plate, inside):
+            plate = rival
     strokes = 1 - _near(plate, inside) / len(inside)
-    return Ground(plate, _ink(inside, plate), strokes)
+    return Ground(plate, _ink(inside, plate), strokes, sure=own is not None)
 
 
 def _field(

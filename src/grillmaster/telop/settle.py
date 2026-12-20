@@ -201,11 +201,13 @@ class _Settling:
         self._frame = frame
         texts = [(text, on_canvas(text.box, frame)) for text in screen.texts]
         self.around = [_surroundings(card, cards, texts) for card in cards]
-        # Of the translations tried on plates: the lines set on them, the texts
-        # left as they are, and the plates both are on.
+        # What each card's texts show of their plates by themselves.
+        self._shown: dict[int, list[Ground | None]] = {}
+        # Of the translations last set on plates: the lines set on them, the
+        # texts left as they are, and the plates both are on.
         self._entries: dict[int, list[Entry]] = {}
         self._kept: dict[int, list[Rect]] = {}
-        self._colours: dict[int, set[Colour]] = {}
+        self._grounds: dict[int, list[Ground]] = {}
 
     def set_board(
         self,
@@ -247,7 +249,14 @@ class _Settling:
         if len(own) < _BOARD_SHARE * len(board):
             off |= dict.fromkeys(own, OffPlate.BOARD)
             return set()
-        colours = {colour for n in own for colour in self._colours[n]}
+        grounds = [ground for n in own for ground in self._grounds[n]]
+        sure = [ground for ground in grounds if ground.sure]
+        colours = {ground.plate for ground in sure or grounds}
+        for n in own:
+            if not all(ground.sure for ground in self._grounds[n]):
+                plates = self.plates(n, around[n], colours)
+                if isinstance(plates, list):
+                    own[n] = Placed.on_plates(self._cards[n], plates)
         rest = [n for n in fullest if n not in own]
         set_on(rest, [*before, *own.values()], colours)
         self._level(own, around)
@@ -274,7 +283,7 @@ class _Settling:
             self._entries[n] = [
                 replace(entry, most=most(entry.height)) for entry in self._entries[n]
             ]
-            plates = self._set(n, around[n])
+            plates = self._set(n, self._entries[n], self._kept[n], around[n])
             if isinstance(plates, list):
                 board[n] = Placed.on_plates(each.card, plates)
 
@@ -290,9 +299,8 @@ class _Settling:
             return OffPlate.ROWS
         stood_for = [[own for row in rows for own in row] for rows in paired]
         spans = [span(own) for own in stood_for]
-        if (grounds := self._grounds(card, spans, among)) is None:
+        if (grounds := self._read_grounds(n, spans, among)) is None:
             return OffPlate.PICTURE
-        self._colours[n] = {ground.plate for ground in grounds}
         own_rows = [[span(row) for row in rows] for rows in paired]
         up = [*self.around[n].texts, *chain(*own_rows)]
         read_in = {
@@ -330,19 +338,31 @@ class _Settling:
         ]
         kept = [_with_letters(entry.text) for entry in every if entry not in new]
         cut = [replace(entry, cell=_off_rows(entry, kept)) for entry in new]
+        entries, left = every, list[Rect]()
+        plates = None
         if cut and kept and all(map(_keeps_text, new, cut)):
-            self._entries[n], self._kept[n] = cut, kept
-            if isinstance(plates := self._set(n, others), list):
-                return plates
-        self._entries[n], self._kept[n] = every, []
-        return self._set(n, others)
+            plates = self._set(n, cut, kept, others)
+            if isinstance(plates, list):
+                entries, left = cut, kept
+        if not isinstance(plates, list):
+            plates = self._set(n, entries, left, others)
+        if isinstance(plates, list):
+            self._entries[n], self._kept[n] = entries, left
+            self._grounds[n] = grounds
+        return plates
 
-    def _set(self, n: int, others: Sequence[Rect]) -> list[Plate] | OffPlate:
+    def _set(
+        self,
+        n: int,
+        entries: Sequence[Entry],
+        kept: Sequence[Rect],
+        others: Sequence[Rect],
+    ) -> list[Plate] | OffPlate:
         return set_on_plates(
-            self._entries[n],
+            entries,
             texts=[*self.around[n].texts, *others],
             view=_rect(self._frame.visible),
-            kept=self._kept[n],
+            kept=kept,
         )
 
     def _room(
@@ -362,22 +382,27 @@ class _Settling:
         )
         return canvas_rect(letters, self._frame), cell
 
-    def _grounds(
-        self, card: Card, entries: Sequence[Rect], among: Collection[Colour]
+    def _read_grounds(
+        self, n: int, entries: Sequence[Rect], among: Collection[Colour]
     ) -> list[Ground] | None:
-        """What each of a card's `entries` is set on. One that shows no plate
-        of its own (a group name over a name plate stands on the picture, a
+        """What each of the `n`th card's `entries` is set on. One that shows no
+        plate of its own (a group name over a name plate stands on the picture, a
         tight cell shows its frame) takes one of its card's, when half of
-        them have one, or of those `among`; `None` when there is none."""
-        shown = card.shown
+        them have one, or of those `among`, as does one that is not sure of its
+        own and shows more of theirs; `None` when there is none."""
+        shown = self._cards[n].shown
         time = faded_in(shown.start, shown.end)
         boxes = [frame_box(entry, self._frame) for entry in entries]
-        own = [self._screen.ground(time, box) for box in boxes]
+        if n not in self._shown:
+            self._shown[n] = [self._screen.ground(time, box) for box in boxes]
+        own = self._shown[n]
         plates = set(among)
         if 2 * own.count(None) <= len(own):
             plates |= {ground.plate for ground in own if ground is not None}
         grounds = [
-            ground or self._screen.ground(time, box, plates)
+            ground
+            if ground and (ground.sure or not among)
+            else self._screen.ground(time, box, plates)
             for ground, box in zip(own, boxes, strict=True)
         ]
         found = [ground for ground in grounds if ground is not None]

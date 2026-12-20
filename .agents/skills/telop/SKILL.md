@@ -7,8 +7,8 @@ description: >-
   translates them (`select.py`, `prompts/select.md`), the reference table
   glossary/proofread read (`reference.py`), dense screens handled whole
   (`boards.py`), where each translation goes (`placement.py` beside its card,
-  `settle.py` with every text on the picture known, `plates.py`, `align.py`
-  and `ground.py` over the original) and the ASS layer (`render.py`); glue `stages/telop_scan.py`
+  `settle.py` with every text on the picture known, `plates.py`, `align.py`,
+  `ground.py` and `fill.py` over the original) and the ASS layer (`render.py`); glue `stages/telop_scan.py`
   (side task), `stages/telop.py` (stage before notes, `grill telop`) and
   `stages/_telop.py`. Read this before changing the OCR engine, the
   grouping thresholds, the selector, the placement or how telops reach the
@@ -316,7 +316,7 @@ every other one keeps its spot exactly (as plain obstacles for every
 translation such texts made as many spots worse as better, 2026-10-28):
 - right by its card where it hides nothing (`_free_spot`, sides included);
 - else on its card's own lines (`plates.py`): each translation line over the
-  row(s) it stands for, in a box of the plate's own colour and the text's
+  row(s) it stands for, in a box of the plate's own colours and the text's
   (black, white and grey text takes whichever of black and white reads)
   read from the video (`ground.py`), sized like the text it replaces. Only for lines
   that stay in place (`TrackedLine.steady`: a scrolling list leaves the box
@@ -331,7 +331,8 @@ those next to them. A label right above a name has none, so both are set again
 rather than one cutting into the other. The box over a text fills at most its **cell**, read before
 its letters are sized (`ground.cell_around`): up to the lines around it, known by
 some plate between them and the text or by going on past the text (a table's
-grid, a strip's frame); cut afterwards, the letters no longer fitted and the
+grid, a strip's frame), or to where the plate ends for good (a chip smaller than
+the box read for its text); cut afterwards, the letters no longer fitted and the
 grid was lost. Inside its cell the box covers the letters that stick
 out of `ocr.text_box` (it takes too much off big texts) up to the first row or
 column of pixels without any, at most 8 px past the detector's box
@@ -344,6 +345,9 @@ They are flush left or right as the column their texts stand in is
 often ends level too, its long rows squeezed to its width), else centred, and
 centred too when the text's side has no room for them (owner, 2026-12-20:
 lists centred text by text looked ragged).
+The box is painted in strips of the colours right above and below it
+(`fill.py`), in its plate's one colour only where those do not show the plate:
+on a gradient one colour showed as a patch (owner, 2026-12-20).
 Plates are set in one gothic, Noto Sans CJK TC (`render.PLATE_STYLE_NAMES`; owner,
 2026-12-20: most boards are gothic, few rounded), everything else stays in the
 rounded subtitle font. Its Medium or Bold is chosen for a board as a whole
@@ -477,6 +481,30 @@ Per item:
    group into one card; a rule on single lines (length, digits) splits or
    strips them.
 
+The owner's screenshots of translations over their text (`plate`) go the same
+way. `plates <id> <m:ss>` says how each is placed and why; put the bare still
+beside it and name the cause before touching a rule:
+
+| On the picture | Look at | Usual owner |
+|---|---|---|
+| original sticks out of the box | `lines` box against the still: a wiped-off or short reading, or trimmed letters | `scan.TrackedLine.box`, `ground.letters_around` |
+| box covers a frame, a line or another text | the cell; does the plate's colour end there? | `ground.cell_around` |
+| wrong box or letter colour | `plate` and `letters` against the still: borrowed from a neighbour, or the chip missed | `ground.read_ground`, `settle._grounds` |
+| box shows as a patch | shading above and below the box | `fill.py` |
+| letters too small, big or ragged | size, `x` (narrowed), side; the text's own height | `plates.py`, `settle._level`, `align.py` |
+| translation gone or beside its card | the reason in brackets (`OffPlate`) | `settle.py`; `rows`/`long` are the selector's |
+| item missing, two cells in one entry, rank dropped | `cards`: what the selector was given | `select.md`, `preview.py` notes |
+
+Say which of these it is and whether it is the program or the selection: a
+selection is only as good as its run, and old ones are not cared for (owner,
+2026-12-20). Then shape the rule on the reported moment and a few others,
+run `placement HEAD` on the archive, and look at every moment whose colour,
+place or presence changed, and a sample where only the size did: a rule that
+fixes the report and breaks a moment elsewhere is made a fallback or gets the
+condition that tells the two apart, never a constant for one screen. Lock both
+in `test_screen.py`. Send the owner the original, before and after side by
+side with a Chinese caption, the flaws left included.
+
 Where a fix belongs:
 
 - **Pre-filter rules** (`scan.py`, deterministic, before any agent): only
@@ -484,8 +512,8 @@ Where a fix belongs:
   every show: confidence, duration, one character, no kana/kanji,
   long-running fixtures; speech echo is marked, not dropped. The bar: the
   cross-episode diff loses no real card.
-- **Placement** (`placement.py`, `settle.py`, deterministic, after
-  selection): where a
+- **Placement** (`placement.py`, `settle.py` and what it uses,
+  deterministic, after selection): where a
   correctly grouped and selected card's translation lands: the costs and
   spots above. Lock cases in `tests/telop/test_render.py` and
   `test_screen.py` with real boxes.

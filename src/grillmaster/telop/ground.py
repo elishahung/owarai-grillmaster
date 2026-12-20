@@ -35,7 +35,8 @@ _FIELD = 0.4
 _THINNER = 0.9
 # Else the outermost columns of the box, `_EDGE` pixels each side: of one colour
 # for at least `_CHIP`, they are the chip the text sits on, however little of it
-# reaches past the text.
+# reaches past the text; or else those one pixel in, a box as wide as its chip
+# ends on the chip's blurred edge.
 _EDGE = 3
 _CHIP = 0.7
 # Else a plate's colour is the most common one (in bins this wide per channel) of
@@ -75,7 +76,8 @@ _WHITE: Colour = (255, 255, 255)
 # the outline of bold letters), or when
 # it goes on in one colour, `_LINE` of it, a text's height past the text on both
 # sides, with another colour `_BESIDE` pixels to either side: strokes end with
-# the text.
+# the text. With no line there is one where the plate, once seen, ends for good:
+# the box read for a text may start past the end of its chip.
 _INWARD = 8
 _AT_THE_EDGE = 3
 _SAMPLES = 48
@@ -88,7 +90,7 @@ _CLEAR = 0.01
 
 
 @dataclass(frozen=True, slots=True)
-class _Still:
+class Still:
     """RGB pixels, read along columns and rows."""
 
     data: bytes
@@ -114,6 +116,14 @@ class _Still:
         at = (y * self.width + x) * 3
         return (self.data[at], self.data[at + 1], self.data[at + 2])
 
+    def within(self, x0: int, y0: int, x1: int, y1: int) -> list[Colour]:
+        """Every pixel of a box, as far as it is on the still."""
+        return [
+            self.pixel(x, y)
+            for y in range(max(y0, 0), min(y1, self.height))
+            for x in range(max(x0, 0), min(x1, self.width))
+        ]
+
     def bounds(self, box: Box) -> tuple[int, int, int, int]:
         """`box` in pixels, as far as it is on the still."""
         return (
@@ -129,7 +139,7 @@ def cell_around(
 ) -> Box:
     """As much of the `outer` box around the `text` as lies inside the lines
     around it, when it is set on `plate`."""
-    picture = _Still(still, *size)
+    picture = Still(still, *size)
     left, top, right, bottom = picture.bounds(text)
     far_left, far_top, far_right, far_bottom = picture.bounds(outer)
 
@@ -149,7 +159,8 @@ def cell_around(
                 for side in (before, after)
             )
 
-        gap = False
+        gap = seen = False
+        end: int | None = None
         for deep, at in zip(range(_INWARD, -1 - len(steps), -1), steps, strict=False):
             pixels = picture.along(at, start, stop, down=down)
             if not pixels:
@@ -158,7 +169,12 @@ def cell_around(
             if goes_on(at) or (gap and on_plate <= 1 - _LINE):
                 return at
             gap = gap or (deep <= _AT_THE_EDGE and on_plate >= _GAP)
-        return None
+            seen = seen or on_plate >= _GAP
+            if on_plate > 1 - _LINE:
+                end = None
+            elif end is None:
+                end = at
+        return end if seen else None
 
     x0 = first_line(range(left + _INWARD, far_left - 1, -1), top, bottom, down=True)
     x1 = first_line(range(right - _INWARD, far_right), top, bottom, down=True)
@@ -180,7 +196,7 @@ def letters_around(
     out of it, as far as the `outer` box: on each side up to the first row or
     column of pixels without any; as it is where there is none (something else
     starts there)."""
-    picture = _Still(still, *size)
+    picture = Still(still, *size)
     left, top, right, bottom = picture.bounds(text)
     far_left, far_top, far_right, far_bottom = picture.bounds(outer)
 
@@ -217,11 +233,12 @@ def read_ground(
     pixels), and the text's own colour; `None` when it is set straight on the
     picture. With `among` (plates of its neighbours) a text that shows none of
     its own (a tight cell's frame) is on the one it has most of."""
-    picture = _Still(still, *size)
+    picture = Still(still, *size)
     width, height = size
     left, top, right, bottom = picture.bounds(box)
     inside: list[Colour] = []
     edges: list[Colour] = []
+    further_in: list[Colour] = []
     ring: list[Colour] = []
     before: list[Colour] = []
     after: list[Colour] = []
@@ -232,8 +249,11 @@ def read_ground(
                 ring.append(pixel)
             elif left <= x < right:
                 inside.append(pixel)
-                if not left + _EDGE <= x < right - _EDGE:
+                deep = min(x - left, right - 1 - x)
+                if deep < _EDGE:
                     edges.append(pixel)
+                if 1 <= deep <= _EDGE:
+                    further_in.append(pixel)
             else:
                 ring.append(pixel)
                 (before if x < left else after).append(pixel)
@@ -242,6 +262,7 @@ def read_ground(
     plate = (
         _field(inside, edges, ring)
         or _chip(inside, edges, ring)
+        or _chip(inside, further_in, ring)
         or _plate(inside, ring, before, after)
     )
     if plate is None and among:
@@ -267,6 +288,8 @@ def _field(
 def _chip(
     inside: Sequence[Colour], edges: Sequence[Colour], ring: Sequence[Colour]
 ) -> Colour | None:
+    if not edges:  # a text cut to a sliver by the picture's edge
+        return None
     chip = _most_common(edges)
     if _near(chip, edges) >= _CHIP * len(edges) and _flat(chip, inside, ring):
         return chip
@@ -310,16 +333,21 @@ def _ink(inside: Sequence[Colour], plate: Colour) -> Colour:
     """The colour of the text on a `plate`: the most common one `inside` its
     box that reads on it, when that is not black, white or grey; else the
     better of black and white."""
-    luma = _luma(plate)
-    readable = [pixel for pixel in inside if abs(_luma(pixel) - luma) >= _CONTRAST]
+    light = luma(plate)
+    readable = [pixel for pixel in inside if abs(luma(pixel) - light) >= _CONTRAST]
     if len(readable) >= _INK * len(inside):
         ink = _most_common(readable)
         if max(ink) - min(ink) >= _TINT:
             return ink
-    return _BLACK if luma > _LIGHT else _WHITE
+    return _BLACK if light > _LIGHT else _WHITE
 
 
-def _luma(colour: Colour) -> float:
+def apart(a: Colour, b: Colour) -> int:
+    """How far two colours are from each other, on the channel they differ most."""
+    return max(abs(a[0] - b[0]), abs(a[1] - b[1]), abs(a[2] - b[2]))
+
+
+def luma(colour: Colour) -> float:
     red, green, blue = colour
     return 0.3 * red + 0.59 * green + 0.11 * blue
 
@@ -331,5 +359,10 @@ def _most_common(pixels: Sequence[Colour]) -> Colour:
 
     ((common, _),) = Counter(map(binned, pixels)).most_common(1)
     shades = [pixel for pixel in pixels if binned(pixel) == common]
-    red, green, blue = (round(median(values)) for values in zip(*shades, strict=True))
+    return middle(shades)
+
+
+def middle(colours: Sequence[Colour]) -> Colour:
+    """The median of each channel."""
+    red, green, blue = (round(median(values)) for values in zip(*colours, strict=True))
     return (red, green, blue)

@@ -11,6 +11,11 @@ once, without OCR or an agent run.
 - `lines <project> <regex>`: tracked OCR lines whose raw text matches, with
   their box in pixels (a line's height, or a vertical line's width, is its
   character size).
+- `plates <project> <from> [<to>]`: the last selection's translations around a
+  time as they are placed now: over their text (`plate`: its box in pixels,
+  the colours of the plate and the letters, the share of the box its letters
+  take up, size, side, weight), beside it or left out, with the reason
+  (`OffPlate`) when they are not over it.
 - `frames <project> <time>...`: stills at those times, saved to a temp
   folder; their paths are printed.
 - `diff <baseline scan.py> [<project>...]`: the offered cards a baseline
@@ -25,9 +30,9 @@ once, without OCR or an agent run.
   each image's path and the cards by colour.
 - `placement <git ref> [<project>...] [--out <dir>]`: the kept translations
   the code at a ref (`HEAD`) places differently, on every project with a
-  selection by default: one image per moment, the still with the telops and
-  the dialogue burned in as each places them, before (left) and after
-  (right). The ref's whole package places them (its own `place` command, so
+  selection by default: one image per moment, the bare still (left) and the
+  telops and the dialogue burned in as each places them, before (middle) and
+  after (right). The ref's whole package places them (its own `place` command, so
   from 2026-12-20 on), whichever module changed. A selection the current
   schema cannot read fails the run.
 - `place <dir> [<project>...]`: writes each project's telop layer as this
@@ -125,10 +130,16 @@ def _box(box: tuple[float, float, float, float]) -> str:
     return f"({box[0]:.3f},{box[1]:.3f})-({box[2]:.3f},{box[3]:.3f})"
 
 
+def _window(start: str, end: str | None) -> tuple[float, float]:
+    """From `start` to `end`, or around `start`."""
+    if end:
+        return _seconds(start), _seconds(end)
+    return _seconds(start) - _WINDOW_S, _seconds(start) + _WINDOW_S
+
+
 def cards_command(project: str, start: str, end: str | None) -> None:
     layout = _layout(project)
-    lo = _seconds(start) - (0 if end else _WINDOW_S)
-    hi = _seconds(end) if end else _seconds(start) + _WINDOW_S
+    lo, hi = _window(start, end)
     cards = _cards(layout)
     offered = {card.id for card in cards.offered}
     kept = _kept(layout)
@@ -318,7 +329,13 @@ def review_command(baseline: Path, projects: list[str], out_dir: Path) -> None:
 
 
 _EVENT_TIMES = re.compile(r"^Dialogue: 0,([^,]+),([^,]+),([^,]+),")
-_TELOP_STYLES = frozenset({render.STYLE_NAME, render.VERTICAL_STYLE_NAME})
+_TELOP_STYLES = frozenset(
+    {
+        render.STYLE_NAME,
+        render.VERTICAL_STYLE_NAME,
+        *render.PLATE_STYLE_NAMES.values(),
+    }
+)
 
 
 def _telop_moments(ass: str) -> dict[float, list[str]]:
@@ -336,13 +353,46 @@ def _selected(projects: list[str]) -> list[ProjectLayout]:
     ]
 
 
+def _screen(layout: ProjectLayout) -> Screen:
+    found = read_model(layout.telop_scan, scan.TelopScan)
+    return Screen(screen_texts(found), SubprocessFfmpegRunner(), layout.video)
+
+
+def plates_command(project: str, start: str, end: str | None) -> None:
+    layout = _layout(project)
+    lo, hi = _window(start, end)
+    placed = render.place(
+        read_model(layout.telop_cht_json, TelopSubtitles),
+        dialogue=read_srt_file(layout.cht_srt),
+        screen=_screen(layout),
+    )
+    for each in placed:
+        item = each.card.item
+        if item.end < lo or item.start > hi:
+            continue
+        how = "out" if each.left_out else "plate" if each.plates else "beside"
+        why = f" ({each.off.value})" if each.off else ""
+        print(
+            f"{item.start:7.1f}-{item.end:7.1f} {how}{why} {item.ja} => "
+            f"{item.zh.replace(chr(10), ' | ')}"
+        )
+        for plate in each.plates or ():
+            box, ground = plate.box, plate.ground
+            print(
+                f"{'':16}({box.x0:.0f},{box.y0:.0f})-({box.x1:.0f},{box.y1:.0f}) "
+                f"plate {ground.plate} letters {ground.ink} "
+                f"strokes {ground.strokes:.2f} {plate.font_size}px "
+                f"x{plate.narrow:.2f} {plate.align.name.lower()}"
+                f"{' bold' if each.bold else ''}"
+            )
+
+
 def _place(layout: ProjectLayout) -> str:
     """A project's telop layer; runs in a worker process."""
-    found = read_model(layout.telop_scan, scan.TelopScan)
     return render.render_telop_ass(
         read_model(layout.telop_cht_json, TelopSubtitles),
         dialogue=read_srt_file(layout.cht_srt),
-        screen=Screen(screen_texts(found), SubprocessFfmpegRunner(), layout.video),
+        screen=_screen(layout),
     )
 
 
@@ -421,7 +471,7 @@ def placement_command(ref: str, projects: list[str], out_dir: Path) -> None:
             # To the centisecond: two moments may start in one second.
             minutes, seconds = divmod(start, 60)
             image = out_dir / f"{video_id}_{minutes:.0f}m{seconds:05.2f}s_placement.jpg"
-            scale = f"scale={_FRAME_SIDE}:-2"
+            scale, gap = f"scale={_FRAME_SIDE}:-2", "pad=iw+16:ih:0:0:white"
             runner.run(
                 ffmpeg(
                     "-ss",
@@ -430,10 +480,11 @@ def placement_command(ref: str, projects: list[str], out_dir: Path) -> None:
                     "-i",
                     str(layout.video),
                     "-filter_complex",
-                    f"[0]split[a][b];[a]{layers[0].filter(work)},"
-                    f"{lines.filter(work)},{scale},pad=iw+16:ih:0:0:white[l];"
+                    f"[0]split=3[o][a][b];[o]{scale},{gap}[l];"
+                    f"[a]{layers[0].filter(work)},{lines.filter(work)},"
+                    f"{scale},{gap}[m];"
                     f"[b]{layers[1].filter(work)},{lines.filter(work)},{scale}[r];"
-                    "[l][r]hstack",
+                    "[l][m][r]hstack=inputs=3",
                     "-frames:v",
                     "1",
                     "-q:v",
@@ -442,7 +493,7 @@ def placement_command(ref: str, projects: list[str], out_dir: Path) -> None:
                 ),
                 cwd=work,
             )
-            print(f"{image}  (left: before, right: after)")
+            print(f"{image}  (original, before, after)")
 
 
 def main() -> None:
@@ -453,6 +504,10 @@ def main() -> None:
     cards.add_argument("project")
     cards.add_argument("start")
     cards.add_argument("end", nargs="?")
+    plates = commands.add_parser("plates")
+    plates.add_argument("project")
+    plates.add_argument("start")
+    plates.add_argument("end", nargs="?")
     lines = commands.add_parser("lines")
     lines.add_argument("project")
     lines.add_argument("pattern")
@@ -485,6 +540,8 @@ def main() -> None:
     match args.command:
         case "cards":
             cards_command(args.project, args.start, args.end)
+        case "plates":
+            plates_command(args.project, args.start, args.end)
         case "lines":
             lines_command(args.project, args.pattern)
         case "frames":

@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 from grillmaster.core.timecode import TimeRange
 from grillmaster.media.frames import read_frame
+from grillmaster.telop.fill import fill
 from grillmaster.telop.ground import cell_around, letters_around, read_ground
 from grillmaster.telop.ocr import SAMPLE_SIZE
 from grillmaster.telop.scan import has_japanese, readable_lines
@@ -57,8 +58,9 @@ _WIDTH, _HEIGHT = SAMPLE_SIZE
 # A still is read at this size: enough for a plate's colour and the lines
 # around it.
 _STILL = (960, 540)
-# Stills kept: the cards of a board come up over a second or so.
-_KEPT = 4
+# Stills kept (1.5 MB each): plates are placed for the whole episode, then
+# painted from the same stills, 16 of them at most.
+_KEPT = 16
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,6 +136,11 @@ class Screen:
             self._still(time), _STILL, seen, self.seen(outer), plate
         )
         return _moved(text, seen, letters)
+
+    def fill(self, time: float, box: Box, ground: Ground) -> list[tuple[Box, Colour]]:
+        """`fill.fill` at `time`: the pieces are where they are painted, on the
+        rendered picture."""
+        return fill(self._still(time), _STILL, self.seen(box), ground)
 
     def _still(self, time: float) -> bytes:
         time = round(time, 1)

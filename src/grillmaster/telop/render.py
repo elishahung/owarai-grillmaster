@@ -44,7 +44,7 @@ from grillmaster.telop.placement import (
     frame_box,
 )
 from grillmaster.telop.plates import PAD, ROW_HEIGHT
-from grillmaster.telop.settle import settled
+from grillmaster.telop.settle import faded_in, settled
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -52,6 +52,7 @@ if TYPE_CHECKING:
 
     from grillmaster.core.srt import SrtBlock
     from grillmaster.telop.geometry import Rect
+    from grillmaster.telop.ground import Colour
     from grillmaster.telop.placement import Card, Placed
     from grillmaster.telop.plates import Plate
     from grillmaster.telop.screen import Screen
@@ -120,30 +121,35 @@ def _anchor(rect: Rect, card: Card) -> str:
     return f"{{\\an8\\pos({x:.0f},{rect.y0:.0f})}}"
 
 
-def _plate_texts(plate: Plate, box: Rect) -> tuple[str, list[str]]:
-    """The texts of the events that draw a plate in `box`: the box, and the
-    translation on it, an event per row (the font's own line pitch is too wide)."""
-    fill, ink = (
-        bgr("".join(f"{value:02X}" for value in colour))
-        for colour in (plate.ground.plate, plate.ground.ink)
-    )
+def _colour(colour: Colour) -> str:
+    return f"\\1c&H{bgr(''.join(f'{value:02X}' for value in colour))}&"
+
+
+def _painted(box: Rect, colour: Colour) -> str:
+    """The text of the event that fills a `box`."""
     x0, y0, x1, y1 = (round(edge) for edge in (box.x0, box.y0, box.x1, box.y1))
-    drawn = (
-        f"{{\\an7\\pos(0,0)\\1c&H{fill}&\\p1}}"
+    return (
+        f"{{\\an7\\pos(0,0){_colour(colour)}\\p1}}"
         f"m {x0} {y0} l {x1} {y0} {x1} {y1} {x0} {y1}"
     )
+
+
+def _plate_rows(plate: Plate, box: Rect) -> list[str]:
+    """The texts of the events that set a plate's translation in `box`, one per
+    row (the font's own line pitch is too wide)."""
     size = round(plate.font_size * _PLATE_FONT_SCALE)
     narrow = "" if plate.narrow == 1 else f"\\fscx{100 * plate.narrow:.0f}"
     side = _SIDES[plate.align]
     x = plate.align.of(box.grown(-PAD))
     pitch = plate.font_size * ROW_HEIGHT
-    first = (y0 + y1 - pitch * (len(plate.rows) - 1)) / 2 - _PLATE_FONT_LOW * size
-    written = [
+    first = (
+        box.y0 + box.y1 - pitch * (len(plate.rows) - 1)
+    ) / 2 - _PLATE_FONT_LOW * size
+    return [
         f"{{{side}\\pos({x:.0f},{first + n * pitch:.0f})\\fs{size}{narrow}"
-        f"\\1c&H{ink}&}}{escape_text(row)}"
+        f"{_colour(plate.ground.ink)}}}{escape_text(row)}"
         for n, row in enumerate(plate.rows)
     ]
-    return drawn, written
 
 
 def place(
@@ -192,11 +198,15 @@ def draw(
         card, rect, layout = each.card, each.rect, each.layout
         if each.plates and screen is not None:
             prefix = _prefix(each, PLATE_STYLE_NAMES[each.bold], margins)
+            time = faded_in(card.shown.start, card.shown.end)
             for plate in each.plates:
-                box = screen.seen(frame_box(plate.box, frame))
-                drawn, written = _plate_texts(plate, canvas_rect(box, frame))
-                boxes.append(prefix + drawn)
-                events += [prefix + row for row in written]
+                box = frame_box(plate.box, frame)
+                boxes += [
+                    prefix + _painted(canvas_rect(piece, frame), colour)
+                    for piece, colour in screen.fill(time, box, plate.ground)
+                ]
+                rows = _plate_rows(plate, canvas_rect(screen.seen(box), frame))
+                events += [prefix + row for row in rows]
             continue
         style = VERTICAL_STYLE_NAME if layout.vertical else STYLE_NAME
         prefix = _prefix(each, style, margins)

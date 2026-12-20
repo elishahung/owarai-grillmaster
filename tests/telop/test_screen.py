@@ -70,6 +70,9 @@ class FlatScreen(Screen):
     def letters_around(self, time: float, text: Box, outer: Box, plate: Colour) -> Box:
         return text
 
+    def fill(self, time: float, box: Box, ground: Ground) -> list[tuple[Box, Colour]]:
+        return [(self.seen(box), ground.plate)]
+
 
 def colours(ground: Ground | None) -> tuple[Colour, Colour] | None:
     return None if ground is None else (ground.plate, ground.ink)
@@ -559,6 +562,14 @@ def still(*painted: tuple[Box, Colour], ground: Sequence[Colour]) -> bytes:
     return bytes(value for pixel in pixels for value in pixel)
 
 
+def screen_over(
+    monkeypatch: pytest.MonkeyPatch, fake_ffmpeg: FakeFfmpeg, frame: bytes
+) -> Screen:
+    """A screen over a video of one `frame`."""
+    monkeypatch.setattr(screen_module, "read_frame", lambda *_, **__: frame)
+    return Screen([], fake_ffmpeg, Path("video.mp4"))
+
+
 @pytest.fixture
 def stills(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     """The times stills were read at; each shows a red text (strokes) on a
@@ -616,9 +627,7 @@ def test_a_text_as_high_as_its_strip_shows_the_strip_beside_it(
         ),
         ground=[(0, 120, 0)],
     )
-    monkeypatch.setattr(screen_module, "read_frame", lambda *_, **__: frame)
-
-    screen = Screen([], fake_ffmpeg, Path("video.mp4"))
+    screen = screen_over(monkeypatch, fake_ffmpeg, frame)
 
     # Black text is no colour of its own: it takes the black that reads here.
     assert colours(screen.ground(1.0, (0.2, 0.2, 0.5, 0.3))) == (strip, (16, 16, 16))
@@ -638,9 +647,7 @@ def test_a_table_s_cell_is_not_the_colour_of_its_lines(
         *(((0.201 + n * 0.015, 0.21, 0.206 + n * 0.015, 0.25), line) for n in range(8)),
         ground=[(0, 120, 0)],
     )
-    monkeypatch.setattr(screen_module, "read_frame", lambda *_, **__: frame)
-
-    screen = Screen([], fake_ffmpeg, Path("video.mp4"))
+    screen = screen_over(monkeypatch, fake_ffmpeg, frame)
 
     assert colours(screen.ground(1.0, cell)) == (paper, (16, 16, 16))
     # A box off the picture has nothing to read, one over all of it no
@@ -659,8 +666,7 @@ def test_a_plate_stops_at_the_lines_around_its_cell(
     table = [((x, 0.1, x + 0.003, 0.4), line) for x in (0.195, 0.325)]
     strokes = [((0.21 + n * 0.02, 0.21, 0.22 + n * 0.02, 0.25), line) for n in range(5)]
     frame = still(((0.1, 0.1, 0.5, 0.4), paper), *table, *strokes, ground=[(0, 120, 0)])
-    monkeypatch.setattr(screen_module, "read_frame", lambda *_, **__: frame)
-    screen = Screen([], fake_ffmpeg, Path("video.mp4"))
+    screen = screen_over(monkeypatch, fake_ffmpeg, frame)
     text, outer = (0.2, 0.2, 0.32, 0.26), (0.19, 0.19, 0.33, 0.27)
 
     x0, y0, x1, y1 = screen.cell_around(1.0, text, outer, paper)
@@ -681,11 +687,53 @@ def test_a_plate_covers_the_outline_of_the_text_it_stands_for(
         ((0.21, 0.22, 0.49, 0.28), (250, 250, 0)),
         ground=[(16, 16, 2)],
     )
-    monkeypatch.setattr(screen_module, "read_frame", lambda *_, **__: frame)
-    screen = Screen([], fake_ffmpeg, Path("video.mp4"))
+    screen = screen_over(monkeypatch, fake_ffmpeg, frame)
     outer = (0.19, 0.19, 0.51, 0.31)
 
     assert screen.cell_around(1.0, (0.2, 0.2, 0.5, 0.3), outer, (16, 16, 2)) == outer
+
+
+def test_a_plate_stops_where_its_chip_ends(
+    monkeypatch: pytest.MonkeyPatch, fake_ffmpeg: FakeFfmpeg
+):
+    # 見取り図じゃん 2026-11-12, 20:37: the box read for 75点 reaches past the
+    # white box it is on, over the dark strip.
+    frame = still(((0.2, 0.2, 0.5, 0.3), WHITE), *STROKES, ground=[(20, 20, 60)])
+    screen = screen_over(monkeypatch, fake_ffmpeg, frame)
+    text, outer = (0.21, 0.21, 0.49, 0.312), (0.19, 0.19, 0.51, 0.33)
+
+    assert screen.cell_around(1.0, text, outer, WHITE)[3] == pytest.approx(
+        0.3, abs=0.002
+    )
+    # A colour that is nowhere says nothing.
+    assert screen.cell_around(1.0, text, outer, (0, 200, 0)) == outer
+
+
+def test_a_box_as_wide_as_its_chip_is_set_on_the_chip(
+    monkeypatch: pytest.MonkeyPatch, fake_ffmpeg: FakeFfmpeg
+):
+    # 見取り図じゃん 2026-11-12, 20:37: 記録なし, green on white in a green glow;
+    # the box ends on the blurred edges of the white.
+    green = (20, 140, 10)
+    frame = still(
+        ((0.2, 0.2, 0.5, 0.3), (130, 170, 120)),
+        ((0.2015, 0.2, 0.4985, 0.3), WHITE),
+        *(((0.205 + n * 0.02, 0.21, 0.219 + n * 0.02, 0.29), green) for n in range(14)),
+        ground=[(18, 86, 9)],
+    )
+    screen = screen_over(monkeypatch, fake_ffmpeg, frame)
+
+    assert colours(screen.ground(1.0, (0.2, 0.2, 0.5, 0.3))) == (WHITE, green)
+
+
+def test_a_text_cut_to_a_sliver_has_no_plate_to_read(
+    monkeypatch: pytest.MonkeyPatch, fake_ffmpeg: FakeFfmpeg
+):
+    # A package crop may leave a pixel or two of a text.
+    shades = [(10, 10, 10), (250, 250, 0), (0, 90, 250), (120, 200, 90), (250, 0, 160)]
+    screen = screen_over(monkeypatch, fake_ffmpeg, still(ground=shades))
+
+    assert screen.ground(1.0, (0.5, 0.5, 0.5 + 2 / 960, 0.6)) is None
 
 
 def test_a_plate_covers_the_letters_that_stick_out_of_their_text(
@@ -702,14 +750,79 @@ def test_a_plate_covers_the_letters_that_stick_out_of_their_text(
         ((0.2, 0.3, 0.5, 0.4), ink),
         ground=[(0, 120, 0)],
     )
-    monkeypatch.setattr(screen_module, "read_frame", lambda *_, **__: frame)
-    screen = Screen([], fake_ffmpeg, Path("video.mp4"))
+    screen = screen_over(monkeypatch, fake_ffmpeg, frame)
 
     letters = screen.letters_around(
         1.0, (0.2, 0.21, 0.5, 0.39), (0.17, 0.17, 0.53, 0.42), row
     )
 
     assert letters == pytest.approx((0.2, 0.19, 0.515, 0.39), abs=0.002)
+
+
+INK = (12, 12, 12)
+STROKES = [((0.21 + n * 0.02, 0.22, 0.22 + n * 0.02, 0.28), INK) for n in range(14)]
+
+
+def test_a_plate_on_a_gradient_is_filled_with_it(
+    monkeypatch: pytest.MonkeyPatch, fake_ffmpeg: FakeFfmpeg
+):
+    # ロンドンハーツ 2026-12-01, 0:19: a list on soft green lights; plates of one
+    # green showed as patches.
+    shades = [
+        ((0.2 + n * 0.05, 0.1, 0.25 + n * 0.05, 0.4), (60 + n * 20, 200, 60 + n * 20))
+        for n in range(6)
+    ]
+    frame = still(*shades, *STROKES, ground=[(0, 120, 0)])
+    box: Box = (0.2, 0.2, 0.5, 0.3)
+
+    pieces = screen_over(monkeypatch, fake_ffmpeg, frame).fill(
+        1.0, box, Ground((110, 200, 110), INK, 0.5)
+    )
+
+    # Darker to lighter, each a little under the next.
+    assert [colour[0] for _, colour in pieces] == [60, 80, 100, 120, 140, 160]
+    assert all((piece[1], piece[3]) == (0.2, 0.3) for piece, _ in pieces)
+    starts = [piece[0] for piece, _ in pieces]
+    ends = [piece[2] for piece, _ in pieces]
+    assert all(
+        0 < end - start < 0.003 for end, start in zip(ends, starts[1:], strict=False)
+    )
+    assert ends[-1] == 0.5
+    assert starts == pytest.approx([0.2 + n * 0.05 for n in range(6)], abs=0.007)
+
+
+def test_a_chip_as_tight_as_its_text_is_not_filled_with_what_is_around_it(
+    monkeypatch: pytest.MonkeyPatch, fake_ffmpeg: FakeFfmpeg
+):
+    # 見取り図じゃん 2026-11-12, 20:37: the scores' white boxes on a black strip.
+    chip: Box = (0.2, 0.2, 0.5, 0.3)
+    frame = still((chip, WHITE), *STROKES, ground=[(20, 20, 60)])
+
+    pieces = screen_over(monkeypatch, fake_ffmpeg, frame).fill(
+        1.0, chip, Ground(WHITE, INK, 0.5)
+    )
+
+    assert pieces == [(chip, WHITE)]
+
+
+def test_a_plate_s_colour_its_neighbours_lent_gives_way_to_the_picture_s(
+    monkeypatch: pytest.MonkeyPatch, fake_ffmpeg: FakeFfmpeg
+):
+    # ロンドンハーツ 2026-12-01, 0:19: (特番含む) on white, taken for the green
+    # of the list; under one stroke nothing of the white shows.
+    frame = still(
+        ((0.1, 0.1, 0.6, 0.4), (240, 240, 240)),
+        *STROKES,
+        ((0.3, 0.2, 0.32, 0.3), INK),
+        ground=[(0, 120, 0)],
+    )
+    box: Box = (0.2, 0.2, 0.5, 0.3)
+
+    pieces = screen_over(monkeypatch, fake_ffmpeg, frame).fill(
+        1.0, box, Ground((110, 220, 110), INK, 0.5)
+    )
+
+    assert pieces == [(box, (240, 240, 240))]
 
 
 def test_a_line_that_touches_the_text_is_known_by_going_on(
@@ -724,8 +837,7 @@ def test_a_line_that_touches_the_text_is_known_by_going_on(
         *(((0.205 + n * 0.02, 0.27, 0.215 + n * 0.02, 0.33), line) for n in range(6)),
         ground=[(0, 120, 0)],
     )
-    monkeypatch.setattr(screen_module, "read_frame", lambda *_, **__: frame)
-    screen = Screen([], fake_ffmpeg, Path("video.mp4"))
+    screen = screen_over(monkeypatch, fake_ffmpeg, frame)
 
     text, outer = (0.197, 0.27, 0.33, 0.33), (0.18, 0.26, 0.35, 0.34)
 
@@ -995,9 +1107,7 @@ def test_a_chip_as_tight_as_its_text_keeps_its_colours(
         *(((0.11 + n * 0.02, 0.82, 0.12 + n * 0.02, 0.88), WHITE) for n in range(4)),
         ground=[pale],
     )
-    monkeypatch.setattr(screen_module, "read_frame", lambda *_, **__: frame)
-
-    screen = Screen([], fake_ffmpeg, Path("video.mp4"))
+    screen = screen_over(monkeypatch, fake_ffmpeg, frame)
 
     ground = screen.ground(1.0, (0.1, 0.8, 0.2, 0.9))
     assert colours(ground) == (green, WHITE)

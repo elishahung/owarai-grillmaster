@@ -180,7 +180,7 @@ def test_too_few_entries_to_be_a_board_are_fine_beside_their_cards(
     text, _ = BoardPreviewer(config, fake_ffmpeg, None).preview_board(entries(ZH[:3]))
 
     assert isinstance(text, TextContent)
-    assert "anything up with fewer than 5 entries" in text.text
+    assert "a few entries on their own are, which is fine" in text.text
     assert "no wording changes" not in text.text
 
 
@@ -193,7 +193,7 @@ def test_a_big_caption_up_with_a_board_is_fine_beside_its_card(
 
     assert isinstance(text, TextContent)
     assert "captions much bigger" in text.text
-    assert "fewer than" not in text.text
+    assert "on their own" not in text.text
 
 
 @pytest.mark.parametrize(

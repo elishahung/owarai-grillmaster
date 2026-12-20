@@ -73,14 +73,14 @@ _SAME_TEXT = 0.6
 # picture read twice, in different words. A label copied into several cards
 # (one group name under three names) has the very same box in each.
 _READ_TWICE = 0.5
-# Translations coming up `together`, at least `BOARD` of them, are a board: it
+# Translations coming up `together`, at least `_BOARD` of them, are a board: it
 # goes on its plates as a whole when at least `_BOARD_SHARE` of it can, whether
 # or not a translation hides text. Beside their cards that many cover what the
 # board shows between its texts (the faces over name plates) or push each other
 # out of place. The rest then take their neighbours' plate, and one that still
 # finds no room is not drawn: on a full board it would lie over another entry
 # (owner's preference: a missing translation over a superfluous one).
-BOARD = 5
+_BOARD = 5
 _BOARD_SHARE = 0.5
 # A line this many times as high as the board's usual one counts towards a
 # board but is not an entry of it: a caption up at the same time (a heading is
@@ -166,7 +166,7 @@ def _boards(cards: Sequence[Card]) -> list[tuple[list[int], list[int]]]:
     starts = [card.item.start for card in cards]
     height = [max(line.height for line in card.own) for card in cards]
     boards: list[tuple[list[int], list[int]]] = []
-    for run in together(starts, lambda run: len(run) >= BOARD):
+    for run in together(starts, lambda run: len(run) >= _BOARD):
         limit = _CAPTION * median(height[n] for n in run)
         entries = [n for n in run if height[n] < limit]
         boards.append((entries, [n for n in run if height[n] >= limit]))

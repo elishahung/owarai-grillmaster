@@ -10,6 +10,7 @@ boxes were tried on 2026-10-27 and withdrawn).
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, replace
 from enum import Enum
 from itertools import pairwise
@@ -24,8 +25,8 @@ if TYPE_CHECKING:
     from grillmaster.telop.ground import Ground
 
 # Character sizes tried, biggest first, from `_LIKE` of the size of the text
-# stood for (at least `_USUAL`), so a big plate does not end up near empty.
-_BIGGEST, _USUAL, _SMALLEST = 72, 42, 22
+# stood for (at least `_USUAL`). No upper cap: it left big rows near empty.
+_USUAL, _SMALLEST = 42, 22
 _LIKE = 0.8
 ROW_HEIGHT = 1.15
 # The box reaches this far past the text it stands for (its outline) and may
@@ -92,12 +93,12 @@ class Entry:
     height: float
     ground: Ground
     cell: Rect
-    most: int = _BIGGEST
+    most: float = math.inf
 
     @property
     def biggest(self) -> int:
         """The size its letters are tried at first."""
-        return min(round(max(_LIKE * self.height, _USUAL)), self.most)
+        return round(min(max(_LIKE * self.height, _USUAL), self.most))
 
 
 @dataclass(frozen=True, slots=True)

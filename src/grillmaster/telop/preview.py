@@ -17,7 +17,7 @@ from grillmaster.telop.errors import TelopError
 from grillmaster.telop.plates import READABLE, OffPlate
 from grillmaster.telop.render import HEADER, draw, place
 from grillmaster.telop.select import TelopSelection, make_validator, to_subtitles
-from grillmaster.telop.settle import BOARD, faded_in
+from grillmaster.telop.settle import faded_in
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -36,10 +36,10 @@ _KANA = re.compile(r"[ぁ-ゖァ-ヺ]")
 _LEAVE = "leave it, no wording changes this"
 # Told once for the whole board, not entry by entry.
 _OF_THE_BOARD = {
+    # Does not say how many make a board: entries could be added to reach it.
     OffPlate.ALONE: (
-        f"Set beside their cards, as anything up with fewer than {BOARD} entries "
-        "is: {entries}. When these cards hold more separate items, give each "
-        f"its own entry; from {BOARD} on they go over their text"
+        "Set beside their cards, as a few entries on their own are, which is "
+        "fine: {entries}. Split one only when it runs separate items together"
     ),
     OffPlate.CAPTION: (
         "Set beside their cards, as captions much bigger than the board's entries "

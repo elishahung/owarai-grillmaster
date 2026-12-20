@@ -112,6 +112,10 @@ def events(ass: str) -> list[str]:
     ]
 
 
+def letter_sizes(drawn: list[str]) -> list[int]:
+    return [int(size) for size in re.findall(r"\\fs(\d+)", "".join(drawn))]
+
+
 # 芸人総選挙2026 part 2, 15:37: a day's schedule, blocks of work with grey
 # 移動 (travel) rows between them, which no one translates.
 RADIO: Box = (0.183, 0.256, 0.329, 0.319)
@@ -743,6 +747,19 @@ def test_a_label_right_above_a_kept_name_does_not_cut_into_it(
     assert sum(event.endswith("宮本琢磨") for event in drawn) == 5
 
 
+def test_big_texts_get_letters_about_as_big(fake_ffmpeg: FakeFfmpeg):
+    # ロンドンハーツ 2026-12-01, 3:54: a top three in rows 190 px high.
+    rows: list[Box] = [(0.2, 0.02 + n * 0.19, 0.8, 0.19 + n * 0.19) for n in range(5)]
+    board = telops(*(("岸高野", [row]) for row in rows))
+
+    drawn = events(render_telop_ass(board, screen=flat_screen(fake_ffmpeg, rows)))
+
+    sizes = letter_sizes(drawn)
+    assert len(sizes) == 5
+    # Capped at 72 px they were drawn at 93.
+    assert min(sizes) > 130
+
+
 def test_a_small_label_beside_a_text_does_not_set_its_size(fake_ffmpeg: FakeFfmpeg):
     # 水曜日のダウンタウン 2025-12-24, 62:20: 死亡原因 in small print and the cause
     # in big letters are one entry, set as small as the label.
@@ -758,7 +775,7 @@ def test_a_small_label_beside_a_text_does_not_set_its_size(fake_ffmpeg: FakeFfmp
         )
     )
 
-    sizes = [int(size) for size in re.findall(r"\\fs(\d+)", "".join(drawn))]
+    sizes = letter_sizes(drawn)
     assert len(sizes) == 5
     assert min(sizes) >= 42
 
@@ -771,7 +788,7 @@ def test_the_letters_of_a_board_are_about_one_size(fake_ffmpeg: FakeFfmpeg):
 
     drawn = events(render_telop_ass(ranking, screen=flat_screen(fake_ffmpeg, rows)))
 
-    sizes = [int(size) for size in re.findall(r"\\fs(\d+)", "".join(drawn))]
+    sizes = letter_sizes(drawn)
     assert max(sizes) <= 1.5 * min(sizes)
     # The long one is set narrower rather than much smaller.
     (long,) = [event for event in drawn if "Arco" in event]

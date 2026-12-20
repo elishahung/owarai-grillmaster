@@ -6,8 +6,8 @@ import time
 from typing import TYPE_CHECKING
 
 import pytest
-from tests.fakes import Recorder, RecordingSink
-from tests.package.conftest import PackageFfmpeg, arg_after, encodes
+from tests.fakes import Recorder, RecordingSink, encodes
+from tests.package.conftest import PackageFfmpeg, arg_after
 
 from grillmaster.core.timecode import TimeRange
 from grillmaster.events.types import ProgressAdvanced, ProgressFinished, ProgressStarted

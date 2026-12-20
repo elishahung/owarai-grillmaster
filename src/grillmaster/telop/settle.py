@@ -3,7 +3,7 @@ the OCR scan read, not only the translated cards `placement.py` sees.
 
 There are two ways, and neither covers the artwork (owner, 2026-12-21):
 
-- beside its card, in yellow (`beside_cards`), for a translation that comes up with
+- beside its card (`beside_cards`), for a translation that comes up with
   few others and finds a place there;
 - as a small note against its text (`margin.py`), as are all of many that come up
   together. One that would hide another text is not drawn.
@@ -32,7 +32,6 @@ from grillmaster.telop.placement import (
     ambiguous,
     beside_cards,
     boxes_up_with,
-    frame_box,
     hidden,
     on_canvas,
     up_with,
@@ -42,9 +41,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Sequence
 
     from grillmaster.subtitles.ass import PictureBox
-    from grillmaster.telop.colours import Look
     from grillmaster.telop.placement import Card, Cue
-    from grillmaster.telop.screen import Screen, ScreenText
+    from grillmaster.telop.screen import ScreenText
 
 # A translation hides an untranslated text (`ScreenText.informs`) when it covers
 # this share of it, or lies on it with `_ON` of itself.
@@ -69,17 +67,17 @@ _LATER_SPOT = 0.1
 
 def settled(
     cards: Sequence[Card],
-    screen: Screen,
+    shown: Sequence[ScreenText],
     frame: PictureBox,
     cues: Sequence[Cue],
     *,
     clear_covered: bool,
 ) -> list[Placed]:
-    """Every translation where it is drawn; `cards` in the order they come
-    up."""
-    texts = [(text, on_canvas(text.box, frame)) for text in screen.texts]
+    """Every translation where it is drawn, off the texts `shown` on the picture;
+    `cards` in the order they come up."""
+    texts = [(text, on_canvas(text.box, frame)) for text in shown]
     arounds = [_surroundings(card, cards, texts) for card in cards]
-    notes = _Notes(cards, arounds, screen, frame)
+    notes = _Notes(cards, arounds, frame)
     placed: dict[int, Placed] = {}
     for crowd in _crowds(cards):
         placed |= notes.of(crowd, placed.values())
@@ -147,12 +145,10 @@ class _Notes:
         self,
         cards: Sequence[Card],
         arounds: Sequence[_Surroundings],
-        screen: Screen,
         frame: PictureBox,
     ) -> None:
         self._cards = cards
         self._arounds = arounds
-        self._screen = screen
         self._frame = frame
 
     def of(self, crowd: Sequence[int], before: Iterable[Placed]) -> dict[int, Placed]:
@@ -166,7 +162,6 @@ class _Notes:
         for n, card in zip(crowd, cards, strict=True):
             small = notes_on(
                 card,
-                self._look(card),
                 size,
                 align,
                 view=_rect(self._frame.visible).grown(-GAP),
@@ -177,9 +172,6 @@ class _Notes:
                 card, card.main, card.layouts[0], small or (), left_out=small is None
             )
         return found
-
-    def _look(self, card: Card) -> Look:
-        return self._screen.look(card.looked_at, frame_box(card.main, self._frame))
 
 
 @dataclass(frozen=True, slots=True)

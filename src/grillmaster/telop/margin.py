@@ -1,6 +1,6 @@
-"""Small notes: a translation set small against its own text, in the card's own
-colours, where there is no room for one beside the card (owner, 2026-12-21). It reads
-as a gloss on the card and leaves the artwork as it is.
+"""Small notes: a translation set small against its own text, where there is no room
+for one beside the card (owner, 2026-12-21). It reads as a gloss on the card and leaves
+the artwork as it is.
 
 There is one way to set them: under the text (right of a column, where Japanese has its
 glosses), else above it, unless it is one of a list, whose notes are all on one side;
@@ -25,7 +25,6 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
 
     from grillmaster.telop.align import Align
-    from grillmaster.telop.colours import Look
     from grillmaster.telop.placement import Card
 
 # The size of a note's letters against those of its text, and the least and the most
@@ -53,7 +52,6 @@ class Note:
     line: str
     size: int
     narrow: float
-    look: Look
     vertical: bool = False
 
 
@@ -79,7 +77,6 @@ def note_align(cards: Sequence[Card], texts: Sequence[Sequence[Rect]]) -> Align:
 
 def notes_on(
     card: Card,
-    look: Look,
     size: int,
     align: Align,
     *,
@@ -121,9 +118,7 @@ def notes_on(
         if rect is None:
             return None
         before.append(rect)
-        notes.append(
-            Note(card.lay(rect), line, size, narrow, look, vertical=card.vertical)
-        )
+        notes.append(Note(card.lay(rect), line, size, narrow, vertical=card.vertical))
     return notes
 
 

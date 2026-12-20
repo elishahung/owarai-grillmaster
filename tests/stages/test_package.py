@@ -6,8 +6,8 @@ from datetime import date
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from tests.fakes import EPISODE, make_briefing, refuse_rename
-from tests.package.conftest import PackageFfmpeg, arg_after, encodes
+from tests.fakes import EPISODE, encodes, make_briefing, refuse_rename
+from tests.package.conftest import PackageFfmpeg, arg_after
 
 from grillmaster.core.fs import SwapError
 from grillmaster.core.json_artifact import write_model

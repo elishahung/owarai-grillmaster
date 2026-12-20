@@ -2,10 +2,10 @@
 
 Packaging burns it as one more `subtitles` layer, on the source timeline like
 the dialogue, so the package trim and tempo apply to it for free, and under
-the dialogue, which always stays on top. A pale yellow keeps the cards apart
-from the white dialogue. Where each translation goes is settled in `settle.py`:
-beside its card (`placement.py`), or where there is no room for that as a small note
-against its text (`margin.py`).
+the dialogue, which always stays on top. Each is in the colours of its card's own
+letters (`colours.py`; owner, 2026-12-21: better than one yellow for all). Where each
+goes is settled in `settle.py`: beside its card (`placement.py`), or where there is no
+room for that as a small note against its text (`margin.py`).
 
 The compose delivery step puts the full-picture layer (`telop_events`) into
 `video.cht.ass` with the dialogue and the notes.
@@ -30,6 +30,7 @@ from grillmaster.subtitles.ass import (
     script,
     script_header,
 )
+from grillmaster.telop.colours import PLAIN
 from grillmaster.telop.placement import (
     FONT_SIZE,
     LINE,
@@ -47,7 +48,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from grillmaster.core.srt import SrtBlock
-    from grillmaster.telop.colours import Colour
+    from grillmaster.telop.colours import Colour, Look
     from grillmaster.telop.geometry import Rect
     from grillmaster.telop.margin import Note
     from grillmaster.telop.placement import Card, Placed
@@ -59,7 +60,6 @@ STYLE_NAME = "Telop"
 # font's vertical form (`@` before its name) turned a quarter, so CJK stands
 # upright and a Latin run lies along the column.
 VERTICAL_STYLE_NAME = "TelopVertical"
-TEXT_COLOR = "FFEC8B"
 # A small note against its text (`margin.py`), in a gothic, whose plain strokes stay
 # clear at its size. The font must be installed (see the README).
 NOTE_STYLE_NAME = "TelopNote"
@@ -71,6 +71,10 @@ _NOTE_FONT_SCALE = 1.448 / 1.12
 _NOTE_FONT_LOW = 0.04
 
 
+def _ass(colour: Colour) -> str:
+    return bgr("".join(f"{value:02X}" for value in colour))
+
+
 def _style(
     name: str,
     font: str,
@@ -79,12 +83,13 @@ def _style(
     *,
     edges: str = "5,2",
 ) -> str:
-    """The margins keep the wrapping inside the picture. Every event carries
-    its own `\\pos` (and a horizontal one its `\\an`), so the alignment of
+    """Coloured as `PLAIN`. The margins keep the wrapping inside the picture. Every
+    event carries its own `\\pos` (and a horizontal one its `\\an`), so the alignment of
     `STYLE_NAME` is a placeholder. `edges` are the outline and the shadow."""
     return (
-        f"Style: {name},{font},{FONT_SIZE},&H00{bgr(TEXT_COLOR)},&H000000FF,"
-        f"&H00000000,&H7D000000,0,0,0,0,100,100,0,{angle},1,{edges},{alignment},"
+        f"Style: {name},{font},{FONT_SIZE},&H00{_ass(PLAIN.letters)},&H000000FF,"
+        f"&H00{_ass(PLAIN.outline)},&H7D000000,0,0,0,0,100,100,0,{angle},1,{edges},"
+        f"{alignment},"
         f"{MARGIN_H},{MARGIN_H},{MARGIN_V},1"
     )
 
@@ -98,24 +103,26 @@ HEADER = script_header(CANVAS_INFO, STYLES)
 
 
 def _prefix(each: Placed, style: str, margins: str) -> str:
-    """An event up as long as the translation is, all but its text."""
+    """An event up as long as the translation is, in its colours, all but its text."""
     start = format_ass_centiseconds(ass_centiseconds(each.card.shown.start))
     end = format_ass_centiseconds(ass_centiseconds(each.card.shown.end))
-    return f"Dialogue: 0,{start},{end},{style},,{margins},,"
+    return f"Dialogue: 0,{start},{end},{style},,{margins},,{_colours(each.look)}"
 
 
 def _anchor(rect: Rect, card: Card) -> str:
     """Override tags drawing a translation in `rect`, anchored on the edge
-    facing its card's lines, so the estimated height never opens a gap
-    there."""
+    facing its card's lines, so the estimated height never opens a gap there."""
     x = (rect.x0 + rect.x1) / 2
     if above_card(rect, card):
         return f"{{\\an2\\pos({x:.0f},{rect.y1:.0f})}}"
     return f"{{\\an8\\pos({x:.0f},{rect.y0:.0f})}}"
 
 
-def _colour(colour: Colour, part: int) -> str:
-    return f"\\{part}c&H{bgr(''.join(f'{value:02X}' for value in colour))}&"
+def _colours(look: Look) -> str:
+    """Override tags for a `look`, none for that of the styles."""
+    if look == PLAIN:
+        return ""
+    return f"{{\\1c&H{_ass(look.letters)}&\\3c&H{_ass(look.outline)}&}}"
 
 
 def _set_note(note: Note) -> str:
@@ -130,8 +137,7 @@ def _set_note(note: Note) -> str:
         x, y = box.x0, (box.y0 + box.y1) / 2 - _NOTE_FONT_LOW * size
         turned = ""
     return (
-        f"{{\\an4\\pos({x:.0f},{y:.0f}){turned}\\fs{size}{narrow}"
-        f"{_colour(note.look.letters, 1)}{_colour(note.look.outline, 3)}}}"
+        f"{{\\an4\\pos({x:.0f},{y:.0f}){turned}\\fs{size}{narrow}}}"
         f"{escape_text(note.line)}"
     )
 
@@ -148,7 +154,7 @@ def place(
     """Where each translation goes inside `frame`, in the order they come up:
     off the `dialogue` set within `margins` where it can be (with
     `clear_covered`, clear of it over a card it covers: `_clear_of_cues`) and
-    off the untranslated text of the `screen` (`settled`)."""
+    off the untranslated text of the `screen` (`settled`), in the colours it shows."""
     cues = dialogue_cues(dialogue, margins)
     cards = [
         card
@@ -158,7 +164,14 @@ def place(
     if screen is None:
         beside = beside_cards(cards, frame.visible, cues, clear_covered=clear_covered)
         return list(beside.values())
-    return settled(cards, screen, frame, cues, clear_covered=clear_covered)
+    placed = settled(cards, screen.texts, frame, cues, clear_covered=clear_covered)
+    drawn = [each for each in placed if not each.left_out]
+    looks = screen.looks(
+        [(each.card.looked_at, each.card.looked_box) for each in drawn]
+    )
+    for each, look in zip(drawn, looks, strict=True):
+        each.look = look
+    return placed
 
 
 def draw(

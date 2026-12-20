@@ -36,7 +36,7 @@ They come before every rule below; when two rules pull apart, these decide.
    patches on anything but a plain table. The owner had it all taken out for the notes
    below; do not bring it back in part.
 3. **Few rules, one look.** Two ways to set a translation, no exceptions for a screen:
-   yellow beside its card, else a small note against its text.
+   beside its card, else a small note against its text; both in the card's colours.
 
 What one OCR model misreads is not fixed by a rule, since the model may change; a rule
 must hold for another one too.
@@ -247,7 +247,7 @@ location show), not settings.
 
 `settle.py` decides, `render.py` draws the events. Many that come up together are
 small notes (below); `placement.py`, which knows the translated cards only, places
-the rest. There every translation sits beside its own card (`\pos`, pale yellow, size 42;
+the rest. There every translation sits beside its own card (`\pos`, size 42;
 owner's call: one place for the eye, where the card is — a top line plus
 some beside cards made the gaze drift): right below it (one side for every
 item of a list), right above only when below does not fit in the picture;
@@ -349,12 +349,18 @@ out of line and read as the last row's. Never loosen the last: a note over a nei
 a crowd are one size, 0.42 of the height of their texts (26-34 px), and level with their
 left, middle or right as the column these stand in is (`align.py`: three texts or more,
 two may be level by chance; a list flush left often ends level too, its long rows
-squeezed to its width). Each line of a translation is by its own row. The letters have
-the colour of the text's own (`colours.py`, one still read at `Card.looked_at`), black
-or white when that is grey, outlined in whichever of the two they read on; in a gothic,
-Noto Sans CJK TC Medium, which must be installed (README): without it libass silently
-takes another font. They leave with their card or after `MAX_SHOWN_S`, as the yellow
-ones do.
+squeezed to its width). Each line of a translation is by its own row. They are in a
+gothic, Noto Sans CJK TC Medium, which must be installed (README): without it libass
+silently takes another font. They leave with their card or after `MAX_SHOWN_S`, as those
+beside their cards do.
+
+**Colours** (`colours.py`, `Placed.look`; owner, 2026-12-21, from stills side by side:
+better than pale yellow for all beside their cards). Letters and outline are the text's
+own, read off one still at `Card.looked_at`; greys become black or white. What a text is
+on is the colour most *around* its box, never the one most inside, which bold letters
+are: that set one of four like name plates in lime. An outline the letters would be dull
+on (red on black) is white instead. Judge a change on a few hundred cards, crop and
+colours side by side: each threshold here has cases on both sides.
 
 Known gap: a card's lines count for its whole span, though one may appear up
 to `CARD_TIMING_S` later (`telop.cht.json` keeps card times only), so a
@@ -476,8 +482,8 @@ still beside it and name the cause before touching a rule:
 |---|---|---|
 | a note far from its text, or over too much of it | the `lines` box against the still | `scan.TrackedLine.box`, `ocr.text_box`, `margin.py` |
 | notes out of line, too small or too big | the texts' own boxes and heights | `align.py`, `margin.note_size` |
-| a note hard to read | its colours against the still | `colours.look_of` |
-| yellow ones crowded, or notes for a few cards | how many come up within 1.5 s | `settle._crowds` |
+| hard to read, or not the card's colours | `placed` prints the look; the still | `colours.look_of` |
+| translations crowded, or notes for a few cards | how many come up within 1.5 s | `settle._crowds` |
 | translation gone | `out`: no room | `margin.py`; too long or rows run together are the selector's |
 | a held or handwritten board, a sign translated | the selector's frames: was the piece edited in? | `select.md` |
 | item missing, two cells in one entry | `cards`: what the selector was given | `select.md`, `preview.py` notes |

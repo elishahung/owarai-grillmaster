@@ -80,8 +80,8 @@ class FakeFfmpeg:
     `fail_with` is raised by every run. Otherwise an ffprobe of stream
     formats returns `streams(path)` (by default one format for every file),
     any other ffprobe `duration` (when set) or `stdout`, and ffmpeg writes
-    `FAKE_JPEG` at its last argument (unless `write_output` is off) and
-    returns `stdout`.
+    `FAKE_JPEG`, or a black frame of raw pixels, at its last argument (unless
+    `write_output` is off) and returns `stdout`.
     """
 
     def __init__(
@@ -123,8 +123,27 @@ class FakeFfmpeg:
                 return self.streams(argv[-1])
             return self.stdout if self.duration is None else f"{self.duration}\n"
         if self.write_output:
-            Path(argv[-1]).write_bytes(FAKE_JPEG)
+            Path(argv[-1]).write_bytes(_frame(argv) or FAKE_JPEG)
         return self.stdout
+
+
+def encodes(ffmpeg: FakeFfmpeg) -> list[list[str]]:
+    """The ffmpeg argvs that write a file (not `read_frame`'s pixels), in call order."""
+    return [
+        argv for argv in ffmpeg.calls if argv[0] == "ffmpeg" and not _reads_pixels(argv)
+    ]
+
+
+def _reads_pixels(argv: Sequence[str]) -> bool:
+    return "rawvideo" in argv
+
+
+def _frame(argv: Sequence[str]) -> bytes | None:
+    """The black frame a run is for that asks for raw pixels (`read_frame`)."""
+    if not _reads_pixels(argv):
+        return None
+    width, height = argv[argv.index("-vf") + 1].removeprefix("scale=").split(":")
+    return bytes(int(width) * int(height) * 3)
 
 
 def make_blocks(count: int) -> list[SrtBlock]:

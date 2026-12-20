@@ -8,12 +8,13 @@ recurring names, labels).
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from grillmaster.core.timecode import TimeRange
 from grillmaster.media.frames import read_frame
-from grillmaster.telop.colours import look_of
+from grillmaster.telop.colours import STILL, look_of
 from grillmaster.telop.scan import has_japanese, readable_lines
 
 if TYPE_CHECKING:
@@ -58,32 +59,33 @@ def screen_texts(scan: TelopScan) -> list[ScreenText]:
     ]
 
 
-# A still is read at this size: enough for the colour of a text.
-_STILL = (960, 540)
-# Stills kept (1.5 MB each): the cards of one moment are gone through one by one.
-_KEPT = 8
+# Stills read at once: ffmpeg's decoding and the reading of colours both take time.
+_READERS = 8
 
 
 @dataclass(slots=True)
 class Screen:
     """The picture a telop layer is drawn over: its `texts`, and the colours of
-    `video`, read a still at a time."""
+    `video`."""
 
     texts: Sequence[ScreenText]
     runner: FfmpegRunner
     video: Path
-    _stills: dict[float, bytes] = field(
-        default_factory=dict[float, bytes], init=False, repr=False
-    )
 
-    def look(self, time: float, box: Box) -> Look:
-        """The look of a note on the text in `box` at `time` (`look_of`)."""
-        at = round(time, 1)
-        if at not in self._stills:
-            if len(self._stills) >= _KEPT:
-                del self._stills[next(iter(self._stills))]
-            self._stills[at] = read_frame(self.runner, self.video, at, _STILL)
-        return look_of(self._stills[at], _STILL, box)
+    def looks(self, texts: Sequence[tuple[float, Box]]) -> list[Look]:
+        """The look of each of the `texts`, named by the time and the box it is in
+        (`look_of`)."""
+        boxes: dict[float, set[Box]] = {}
+        for time, box in texts:
+            boxes.setdefault(round(time, 1), set()).add(box)
+
+        def read(at: float) -> dict[Box, Look]:
+            still = read_frame(self.runner, self.video, at, STILL)
+            return {box: look_of(still, box) for box in boxes[at]}
+
+        with ThreadPoolExecutor(_READERS) as pool:
+            found = dict(zip(boxes, pool.map(read, boxes), strict=True))
+        return [found[round(time, 1)][box] for time, box in texts]
 
 
 @dataclass(frozen=True, slots=True)

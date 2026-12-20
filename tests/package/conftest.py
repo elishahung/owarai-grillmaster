@@ -63,11 +63,6 @@ class PackageFfmpeg(FakeFfmpeg):
         return output
 
 
-def encodes(ffmpeg: FakeFfmpeg) -> list[list[str]]:
-    """ffmpeg (not ffprobe) argvs, in call order."""
-    return [argv for argv in ffmpeg.calls if argv[0] == "ffmpeg"]
-
-
 def arg_after(argv: list[str], flag: str) -> str:
     return argv[argv.index(flag) + 1]
 

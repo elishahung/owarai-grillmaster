@@ -376,9 +376,9 @@ def placed_command(project: str, start: str, end: str | None) -> None:
             f"{item.zh.replace(chr(10), ' | ')}"
         )
         if not each.left_out:
-            look = f" {note.size}px x{note.narrow:.2f} {note.look}" if note else ""
+            size = f" {note.size}px x{note.narrow:.2f}" if note else ""
             print(
-                f"{'':16}({box.x0:.0f},{box.y0:.0f})-({box.x1:.0f},{box.y1:.0f}){look}"
+                f"{'':16}({box.x0:.0f},{box.y0:.0f})-({box.x1:.0f},{box.y1:.0f}){size} {each.look}"
             )
 
 

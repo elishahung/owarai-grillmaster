@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from grillmaster.core.timecode import TimeRange
-from grillmaster.telop import screen as screen_module
 from grillmaster.telop.align import Align, alignment
+from grillmaster.telop.colours import STILL, look_of
 from grillmaster.telop.geometry import Rect
 from grillmaster.telop.placement import MAX_SHOWN_S
 from grillmaster.telop.render import NOTE_STYLE_NAME, place, render_telop_ass
@@ -30,30 +30,24 @@ if TYPE_CHECKING:
     from grillmaster.telop.scan import Box
 
 WHITE: Colour = (255, 255, 255)
-BLACK: Colour = (16, 16, 16)
+BLACK: Colour = (0, 0, 0)
 PINK: Colour = (243, 117, 211)
 PURPLE: Colour = (115, 0, 207)
+BLUE: Colour = (40, 70, 190)
+LIME: Colour = (222, 240, 0)
+RED: Colour = (200, 20, 40)
 START, END = 10.0, 16.0
 
 
-def still(*painted: tuple[Box, Colour], ground: Colour = WHITE) -> bytes:
+def still(*painted: tuple[Box, Colour], ground: Colour) -> bytes:
     """A frame of one colour with boxes painted over it."""
-    width, height = screen_module._STILL  # pyright: ignore[reportPrivateUsage]
+    width, height = STILL
     pixels = [ground] * (width * height)
     for (x0, y0, x1, y1), colour in painted:
         for y in range(round(y0 * height), round(y1 * height)):
             for x in range(round(x0 * width), round(x1 * width)):
                 pixels[y * width + x] = colour
     return bytes(value for pixel in pixels for value in pixel)
-
-
-BLANK = still()
-
-
-@pytest.fixture(autouse=True)
-def blank(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Stills of the video are white, unless a test shows something else."""
-    monkeypatch.setattr(screen_module, "read_frame", lambda *_, **__: BLANK)
 
 
 def screen_of(fake_ffmpeg: FakeFfmpeg, boxes: Sequence[Box]) -> Screen:
@@ -339,16 +333,16 @@ def test_a_text_that_stays_is_explained_once_out_of_everybody_s_way(
 @pytest.mark.parametrize(
     ("letters", "ground", "look"),
     [
-        (PURPLE, PINK, (PURPLE, WHITE)),
+        (PURPLE, PINK, (PURPLE, PINK)),
         ((250, 240, 60), BLACK, ((250, 240, 60), BLACK)),
-        (WHITE, PURPLE, (WHITE, BLACK)),
+        (WHITE, PURPLE, (WHITE, PURPLE)),
+        (RED, BLACK, (RED, WHITE)),
+        ((90, 90, 90), BLACK, (WHITE, BLACK)),
         ((40, 40, 44), WHITE, (BLACK, WHITE)),
     ],
-    ids=["a dark colour", "a light colour", "white", "dark grey"],
+    ids=["dark", "light", "white", "red on black", "grey on black", "grey on white"],
 )
-def test_a_note_is_in_the_colour_of_its_text(
-    monkeypatch: pytest.MonkeyPatch,
-    fake_ffmpeg: FakeFfmpeg,
+def test_a_translation_is_in_the_colours_of_its_text(
     letters: Colour,
     ground: Colour,
     look: tuple[Colour, Colour],
@@ -357,11 +351,33 @@ def test_a_note_is_in_the_colour_of_its_text(
         ((0.2 + n * 0.02, 0.2, 0.208 + n * 0.02, 0.3), letters) for n in range(15)
     ]
     frame = still(*strokes, ground=ground)
-    monkeypatch.setattr(screen_module, "read_frame", lambda *_, **__: frame)
-
-    found = screen_of(fake_ffmpeg, []).look(1.0, (0.2, 0.2, 0.5, 0.3))
+    found = look_of(frame, (0.2, 0.2, 0.5, 0.3))
 
     assert (found.letters, found.outline) == look
+
+
+def test_bold_letters_are_not_taken_for_what_they_are_on():
+    # 深夜のダイアン 2026-12, 1:08: of four name plates alike the one with the boldest
+    # name was read as lime on black, the others as black.
+    plate: Box = (0.18, 0.17, 0.52, 0.33)
+    strokes = [((0.2 + n * 0.02, 0.2, 0.213 + n * 0.02, 0.3), BLACK) for n in range(15)]
+    frame = still((plate, LIME), *strokes, ground=BLACK)
+    found = look_of(frame, (0.2, 0.2, 0.493, 0.3))
+
+    assert (found.letters, found.outline) == (BLACK, LIME)
+
+
+def test_the_outline_is_the_text_s_own():
+    # 相席食堂 2026-12, 26:24: white letters in blue over a dark gym.
+    strokes = [0.2 + n * 0.02 for n in range(15)]
+    frame = still(
+        *(((x - 0.004, 0.19, x + 0.012, 0.31), BLUE) for x in strokes),
+        *(((x, 0.2, x + 0.008, 0.3), WHITE) for x in strokes),
+        ground=(40, 36, 30),
+    )
+    found = look_of(frame, (0.2, 0.2, 0.488, 0.3))
+
+    assert (found.letters, found.outline) == (WHITE, BLUE)
 
 
 def test_the_screen_s_texts_keep_their_own_times():

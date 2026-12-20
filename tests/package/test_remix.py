@@ -6,8 +6,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, override
 
 import pytest
-from tests.fakes import RecordingSink
-from tests.package.conftest import PackageFfmpeg, arg_after, encodes
+from tests.fakes import RecordingSink, encodes
+from tests.package.conftest import PackageFfmpeg, arg_after
 
 from grillmaster.core.timecode import TimeRange
 from grillmaster.events.types import ProgressAdvanced, ProgressStarted

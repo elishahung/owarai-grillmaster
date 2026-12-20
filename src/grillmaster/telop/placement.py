@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING
 
 from grillmaster.core.timecode import TimeRange
 from grillmaster.subtitles.ass import LineBreaks, dialogue_rows, text_width
+from grillmaster.telop.colours import PLAIN
 from grillmaster.telop.geometry import Rect, span
 from grillmaster.telop.ocr import text_box
 from grillmaster.telop.scan import set_vertically
@@ -35,6 +36,7 @@ if TYPE_CHECKING:
 
     from grillmaster.core.srt import SrtBlock
     from grillmaster.subtitles.ass import DialogueMargins, PictureBox
+    from grillmaster.telop.colours import Look
     from grillmaster.telop.margin import Note
     from grillmaster.telop.scan import Box
     from grillmaster.telop.select import TelopSubtitle
@@ -229,6 +231,13 @@ class Card:
         return rect.transposed if self.vertical else rect
 
     @property
+    def looked_box(self) -> Box:
+        """Its biggest line in fractions of the frame, where its colours are read."""
+        return max(
+            map(text_box, self.item.boxes), key=lambda b: (b[2] - b[0]) * (b[3] - b[1])
+        )
+
+    @property
     def up(self) -> TimeRange:
         """When the card itself is."""
         return TimeRange(self.item.start, self.item.end)
@@ -299,16 +308,6 @@ def _vertical_layouts(lines: Sequence[str], frame: PictureBox) -> list[Layout]:
 def faded_in(start: float, end: float) -> float:
     """When to look at what is up from `start` to `end`."""
     return start + min(_SETTLED_S, (end - start) / 2)
-
-
-def frame_box(rect: Rect, frame: PictureBox) -> Box:
-    """A `rect` of the canvas in fractions of the frame."""
-    return (
-        (rect.x0 - frame.x) / frame.width,
-        (rect.y0 - frame.y) / frame.height,
-        (rect.x1 - frame.x) / frame.width,
-        (rect.y1 - frame.y) / frame.height,
-    )
 
 
 def on_canvas(box: Box, frame: PictureBox) -> Rect:
@@ -679,13 +678,14 @@ def up_with(card: Card, cards: Iterable[Card]) -> list[Card]:
 @dataclass(slots=True)
 class Placed:
     """A translation where it is drawn: `layout` in `rect`, or as small `notes`
-    (`margin.py`), or not at all (`left_out`)."""
+    (`margin.py`), or not at all (`left_out`); in the colours of its text (`look`)."""
 
     card: Card
     rect: Rect
     layout: Layout
     notes: Sequence[Note] = ()
     left_out: bool = False
+    look: Look = PLAIN
 
     @property
     def boxes(self) -> list[Rect]:

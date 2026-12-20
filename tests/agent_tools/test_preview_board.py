@@ -6,13 +6,13 @@ import anyio
 import pytest
 from mcp.server.fastmcp.exceptions import ToolError
 from mcp.types import ImageContent, TextContent
+from tests.fakes import encodes
 
 from grillmaster.agent_tools.preview_board import MAX_PREVIEWS, BoardPreviewer
 from grillmaster.agent_tools.server import build_server
 from grillmaster.core.json_artifact import write_model
 from grillmaster.core.srt import write_srt_file
 from grillmaster.core.tool_session import PreviewBoardTool, take_pending_frames
-from grillmaster.telop import screen as screen_module
 from grillmaster.telop.scan import (
     CardKind,
     CardLine,
@@ -50,7 +50,6 @@ ZH = ("Kaname Stone", "Hiccorohee", "七曲", "Evers", "Takuro", "Yahhoi")
 def config(
     tmp_path: Path,
     reference_blocks: list[SrtBlock],
-    monkeypatch: pytest.MonkeyPatch,
 ) -> PreviewBoardTool:
     """A ranking of six names up from 10 to 18 s, on a white picture, and a
     caption on its own at 40 s."""
@@ -88,9 +87,6 @@ def config(
     write_model(tmp_path / "cards.json", TelopCards(cards=[*ranking, big, alone]))
     write_model(tmp_path / "scan.json", TelopScan(fps=2, frames=frames))
     write_srt_file(tmp_path / "video.cht.srt", reference_blocks)
-    width, height = screen_module._STILL  # pyright: ignore[reportPrivateUsage]
-    white = bytes([255]) * (width * height * 3)
-    monkeypatch.setattr(screen_module, "read_frame", lambda *_, **__: white)
     return PreviewBoardTool(
         video=tmp_path / "video.mp4",
         cards=tmp_path / "cards.json",
@@ -118,7 +114,7 @@ def test_a_draft_comes_back_as_a_still_drawn_like_the_final_layer(
     assert all(name in drawn for name in ZH)
     assert drawn.count(",TelopNote,") == len(ZH)
     # The still is cut where the events say, as an input seek starts at zero.
-    (call,) = [call for call in fake_ffmpeg.calls if call[0] == "ffmpeg"]
+    (call,) = encodes(fake_ffmpeg)
     assert call[call.index("-ss") + 1] == "11.500"
     assert f"+11.500/TB,subtitles={script.name}" in call[call.index("-vf") + 1]
 

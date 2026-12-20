@@ -66,25 +66,6 @@ def test_run_telop_flags_force_either_way(
 
 
 @pytest.mark.parametrize(
-    ("flags", "plates"),
-    [([], None), (["--telop-plates"], True), (["--no-telop-plates"], False)],
-)
-def test_run_telop_plates_flags_force_either_way(
-    cli: CliRunner,
-    *,
-    projects_root: Path,
-    pipeline: Pipeline,
-    seen: Seen,
-    flags: list[str],
-    plates: bool | None,
-):
-    result = cli.invoke(app, ["epnew1", *flags], obj=pipeline)
-
-    assert result.exit_code == 0, result.output
-    assert [options.telop_plates for options in seen.options] == [plates]
-
-
-@pytest.mark.parametrize(
     ("flags", "notes"), [([], None), (["--notes"], True), (["--no-notes"], False)]
 )
 def test_run_notes_flags_force_either_way(

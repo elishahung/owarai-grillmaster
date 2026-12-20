@@ -17,7 +17,6 @@ from grillmaster.core.srt import SrtBlock
 from grillmaster.core.timecode import format_timecode_line
 from grillmaster.live_chat.layout import ChatLayout
 from grillmaster.live_chat.schema import TranslatedChatLog, TranslatedChatMessage
-from grillmaster.package import assemble
 from grillmaster.package.assemble import (
     FIXED_ENTRY_NAMES,
     PACKAGE_INNER_PATH_RESERVE,
@@ -35,10 +34,8 @@ from grillmaster.package.inserts import (
     INSERT_SUFFIX_ALLOWANCE,
 )
 from grillmaster.package.render import (
-    PACKAGE_LOOK,
     BurnPlan,
     FrameCrop,
-    package_video_chain,
 )
 from grillmaster.subtitles.ass import PictureBox
 from grillmaster.telop.screen import Screen, TelopLayer
@@ -340,23 +337,6 @@ def test_telops_burn_under_the_dialogue_on_the_full_frame(project: Path):
     ass = (project / "work" / "package" / "telop.ass").read_text(encoding="utf-8")
     assert "Dialogue: 0,0:00:02.00,0:00:03.50,Telop,,60,60,28,," in ass
     assert ass.rstrip().endswith("突然的鏈條")
-
-
-def test_plates_are_read_from_the_picture_as_the_look_leaves_it(
-    project: Path, monkeypatch: pytest.MonkeyPatch
-):
-    looks: list[object] = []
-    monkeypatch.setattr(
-        assemble, "write_telop_ass", lambda *_, screen, **__: looks.append(screen.look)
-    )
-
-    telop_plan_for(project, ChatLayout.SIDE)
-
-    assert looks == [PACKAGE_LOOK]
-    # The whole look but the grain.
-    assert package_video_chain(
-        BurnPlan.dialogue(project / "video.cht.ass"), "trim=start=0", project
-    ).startswith(PACKAGE_LOOK.filters + ",noise=")
 
 
 def test_telops_stay_over_a_shrunk_picture_under_chat_and_dialogue(project: Path):

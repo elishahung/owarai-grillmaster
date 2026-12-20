@@ -1,9 +1,10 @@
 """Texts that stay or come back: a score table's names, the label of a picture
 kept in a corner, a banner; but also logos, corner titles and name boards on the
-set. A card of them is `recurring` and was never offered but on a board: beside
-its text a translation would have been in the way for minutes, or there now and
-then. Over it, it is up whenever the text is (`follow.py`), so each is offered
-once for each place it is in, and the selector tells them apart.
+set. A card of them is `recurring` and was never offered but on a board: for as
+long as its text a translation would have been in the way for minutes. It is
+explained once, beside the text, when that first comes up (owner, 2026-12-21: over
+the text, for all of its time, it took the show's design away), so each text is
+offered once, and the selector tells those worth it from the logos.
 """
 
 from __future__ import annotations
@@ -29,8 +30,8 @@ _LONG_S = 5.0
 
 @dataclass(frozen=True, slots=True)
 class Returning:
-    """The longest showing of a text that stays or comes back: `showings` in
-    all, `seconds` long together."""
+    """The first showing of a text that stays or comes back long enough to read a
+    translation: `showings` in all, `seconds` long together."""
 
     card: TelopCard
     showings: int
@@ -39,7 +40,8 @@ class Returning:
 
 @dataclass(slots=True)
 class _Place:
-    """A text in one place, by the box and the reading of its longest showing."""
+    """A text in one place, by the box and the reading of its longest showing, and
+    the `card` it is offered as."""
 
     rect: Rect
     key: str
@@ -50,8 +52,8 @@ class _Place:
 
 
 def returning(cards: TelopCards, shown: Iterable[TelopCard]) -> list[Returning]:
-    """One card for each text that stays or comes back in one place, in time
-    order, but those the `shown` cards have there."""
+    """One card for each text that stays or comes back, in time order, but those the
+    `shown` cards have."""
     places: list[_Place] = []
     bands = Bands[_Place]()
 
@@ -72,15 +74,19 @@ def returning(cards: TelopCards, shown: Iterable[TelopCard]) -> list[Returning]:
                 place = place_of(card, line)
                 place.showings += 1
                 place.seconds += card.end - card.start
+                if card.end - card.start >= _LONG_S and card.start < place.card.start:
+                    place.card = card
     for card in shown:
         for line in card.lines:
             if has_japanese(line.text):
                 place_of(card, line).shown = True
     found: dict[int, Returning] = {}
-    for place in places:
-        if place.shown or place.seconds < _LONG_S:
+    offered = {place.key for place in places if place.shown}
+    for place in sorted(places, key=lambda place: place.card.start):
+        if place.key in offered or place.seconds < _LONG_S:
             continue
+        offered.add(place.key)
         known = found.get(place.card.id)
         if known is None or place.seconds > known.seconds:
             found[place.card.id] = Returning(place.card, place.showings, place.seconds)
-    return sorted(found.values(), key=lambda each: each.card.start)
+    return list(found.values())

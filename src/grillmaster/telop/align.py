@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from grillmaster.telop.geometry import Rect
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
 
 # Sides within this share of the character height are level.
@@ -51,41 +51,54 @@ def alignment(rows: Sequence[Rect], texts: Sequence[Rect]) -> Align:
     return side if enough and len(column) > len(middle) else Align.MIDDLE
 
 
-def is_list(texts: Sequence[Rect]) -> bool:
-    """Whether enough of the `texts` are set alike, in one column or one row."""
+def in_list(text: Rect, texts: Sequence[Rect]) -> bool:
+    """Whether a `text` is one of several set alike and next to each other, in one
+    column or one row of the `texts`."""
     return any(
-        max(
-            sum(_in_row(text, other) for other in texts),
-            *(len(_column(text, texts, side)) for side in Align),
-        )
-        >= _ENOUGH
-        for text in texts
+        len(run) >= _ENOUGH
+        for run in (*(_column(text, texts, side) for side in Align), _row(text, texts))
     )
-
-
-def _in_row(text: Rect, other: Rect) -> bool:
-    low, high = sorted((text.height, other.height))
-    off = abs(text.y0 + text.y1 - other.y0 - other.y1) / 2
-    return low >= _ALIKE * high and off <= _LEVEL * low
 
 
 def _column(row: Rect, texts: Sequence[Rect], side: Align) -> set[Rect]:
     """The `row` and the texts level with it on this `side`, one next to the
     other."""
+    level = {text for text in texts if _level(side.of(text), side.of(row), text, row)}
+    return _run(
+        row, level, lambda last, text: max(text.y0 - last.y1, last.y0 - text.y1)
+    )
+
+
+def _row(text: Rect, texts: Sequence[Rect]) -> set[Rect]:
+    """The `text` and those on one line with it, one next to the other."""
+    middle = text.y0 + text.height / 2
     level = {
-        text
-        for text in texts
-        if abs(side.of(text) - side.of(row)) <= _LEVEL * min(row.height, text.height)
+        other
+        for other in texts
+        if _level(other.y0 + other.height / 2, middle, other, text)
     }
-    column, ends = set[Rect](), {row}
+    return _run(
+        text, level, lambda last, other: max(other.x0 - last.x1, last.x0 - other.x1)
+    )
+
+
+def _level(one: float, other: float, *texts: Rect) -> bool:
+    return abs(one - other) <= _LEVEL * min(text.height for text in texts)
+
+
+def _run(
+    first: Rect, texts: set[Rect], apart: Callable[[Rect, Rect], float]
+) -> set[Rect]:
+    """The `first` and those of the `texts` reached from it, each about as high as the
+    last one and no further `apart` from it than the rows of a list are."""
+
+    def follows(last: Rect, text: Rect) -> bool:
+        low, high = sorted((last.height, text.height))
+        return low >= _ALIKE * high and -0.5 * low <= apart(last, text) <= _NEXT * high
+
+    run, ends = set[Rect](), {first}
     while ends:
-        column |= ends
-        level -= ends
-        ends = {text for text in level if any(_next(last, text) for last in ends)}
-    return column
-
-
-def _next(row: Rect, text: Rect) -> bool:
-    low, high = sorted((row.height, text.height))
-    apart = max(text.y0 - row.y1, row.y0 - text.y1)
-    return low >= _ALIKE * high and -0.5 * low <= apart <= _NEXT * high
+        run |= ends
+        texts = texts - ends
+        ends = {text for text in texts if any(follows(last, text) for last in ends)}
+    return run

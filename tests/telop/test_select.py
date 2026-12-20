@@ -265,7 +265,7 @@ def test_a_translation_reading_like_its_card_is_dropped():
     assert [item.id for item in subtitles.items] == [4]
 
 
-def test_a_text_that_comes_back_is_offered_once_for_each_place():
+def test_a_text_that_comes_back_is_offered_once_when_it_is_first_up_long_enough():
     # M-1グランプリ2025: a judge's name in two places of the picture, misread once;
     # one seen a moment; and one a board offers.
     def card(n: int, start: float, end: float, text: str, box: Box) -> TelopCard:
@@ -291,9 +291,8 @@ def test_a_text_that_comes_back_is_offered_once_for_each_place():
 
     assert [(e.card.id, e.showings, e.seconds) for e in offer.staying] == [
         (2, 3, 17.0),
-        (4, 1, 10.0),
     ]
-    assert {2, 4, 30} <= {each.id for each in offer.answerable}
+    assert {2, 30} <= {each.id for each in offer.answerable}
     kept = TelopSelection(kept=[KeptTelop(id=2, lines=[1], zh="Foot 後藤")])
-    (item,) = to_subtitles(cards, kept, staying={2, 4}).items
+    (item,) = to_subtitles(cards, kept, staying={2}).items
     assert item.returning

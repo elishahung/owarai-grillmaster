@@ -81,12 +81,6 @@ def test_a_line_is_where_it_stood_before_it_flew_off():
     (line,) = track_lines(scan)
 
     assert (line.box, line.last) == (row, 2)
-    assert track_lines(
-        scan_of(
-            *[[read(row, "3ゲーム目")]] * 5,
-            [read((0.0, 0.521, 0.335, 0.661), "3ゲーム目")],
-        )
-    )[0].steady
 
 
 def test_a_track_bridges_a_short_gap_but_not_a_long_one():
@@ -143,7 +137,7 @@ def test_a_memo_label_and_its_text_form_one_candidate_card():
     assert card.kind is CardKind.CANDIDATE
     assert card.text == "有吉MEMO / ゴミ焼いてるみたいだ"
     # From its first frame's moment to its last one's (frame `i` is up at
-    # `(i + 0.5) / fps`), widened by `CARD_EDGE_S` each side.
+    # `(i + 0.5) / fps`), widened by `_CARD_EDGE_S` each side.
     assert (card.start, card.end) == (0.15, 1.85)
 
 

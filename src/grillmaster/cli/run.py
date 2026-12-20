@@ -59,19 +59,6 @@ TelopOption = Annotated[
         show_default=False,
     ),
 ]
-TelopPlatesOption = Annotated[
-    bool | None,
-    typer.Option(
-        "--telop-plates/--no-telop-plates",
-        help=(
-            "Set telop translations over their own text where the picture "
-            "allows it, or always beside their cards; nothing is selected "
-            "again. Either overrides [telop] plates and the program's "
-            "telop_plates."
-        ),
-        show_default=False,
-    ),
-]
 NotesOption = Annotated[
     bool | None,
     typer.Option(
@@ -191,7 +178,6 @@ def run_command(
     date_research: DateResearchOption = False,
     proofread: ProofreadOption = False,
     telop: TelopOption = None,
-    telop_plates: TelopPlatesOption = None,
     notes: NotesOption = None,
     chat: ChatOption = False,
     chat_layout: ChatLayoutOption = DEFAULT_CHAT_LAYOUT,
@@ -287,7 +273,6 @@ def run_command(
         date_research=date_research,
         proofread=proofread,
         telop=telop,
-        telop_plates=telop_plates,
         notes=notes,
         chat=chat,
         chat_layout=chat_layout,

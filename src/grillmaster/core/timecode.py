@@ -30,13 +30,6 @@ class TimeRange:
         """The seconds the two spans share."""
         return max(0.0, min(self.end, other.end) - max(self.start, other.start))
 
-    def holds(self, other: TimeRange) -> bool:
-        return self.start <= other.start and other.end <= self.end
-
-    def joined(self, other: TimeRange) -> TimeRange:
-        """The span from the first start to the last end of the two."""
-        return TimeRange(min(self.start, other.start), max(self.end, other.end))
-
     def padded(self, seconds: float) -> TimeRange:
         return TimeRange(self.start - seconds, self.end + seconds)
 

@@ -103,21 +103,13 @@ def switch_applies(name: Literal["telop", "notes"]) -> Callable[[StageContext], 
     (series over channel), then `[features] <name>`."""
 
     def applies(ctx: StageContext) -> bool:
-        return switched(ctx, name, default=bool(getattr(ctx.config.features, name)))
+        flag: bool | None = getattr(ctx.options, name)
+        if flag is not None:
+            return flag
+        rule: bool | None = getattr(program_rules(ctx.config, ctx.state.source), name)
+        return bool(getattr(ctx.config.features, name)) if rule is None else rule
 
     return applies
-
-
-def switched(
-    ctx: StageContext, name: Literal["telop", "telop_plates", "notes"], *, default: bool
-) -> bool:
-    """The most specific explicit choice for this project: the run flag `name`,
-    then its program's (series over channel), then the `default`."""
-    flag: bool | None = getattr(ctx.options, name)
-    if flag is not None:
-        return flag
-    rule: bool | None = getattr(program_rules(ctx.config, ctx.state.source), name)
-    return default if rule is None else rule
 
 
 def chat_enabled(options: RunOptions, _config: AppConfig) -> bool:

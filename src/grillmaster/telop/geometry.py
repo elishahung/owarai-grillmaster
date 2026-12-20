@@ -33,17 +33,6 @@ class Rect:
     def transposed(self) -> Rect:
         return Rect(self.y0, self.x0, self.y1, self.x1)
 
-    @property
-    def laid_down(self) -> Rect:
-        """A column as the row it reads like: top to bottom as left to right, the
-        next column (on its left) under it."""
-        return Rect(self.y0, -self.x1, self.y1, -self.x0)
-
-    @property
-    def stood_up(self) -> Rect:
-        """`laid_down` undone."""
-        return Rect(-self.y1, self.x0, -self.y0, self.x1)
-
     def grown(self, by: float) -> Rect:
         return Rect(self.x0 - by, self.y0 - by, self.x1 + by, self.y1 + by)
 

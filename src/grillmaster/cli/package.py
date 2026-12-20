@@ -18,7 +18,6 @@ from grillmaster.cli.run import (
     NoRemixOption,
     NoTrimOption,
     RemixOption,
-    TelopPlatesOption,
     resolve_remix,
 )
 from grillmaster.live_chat.layout import DEFAULT_CHAT_LAYOUT, ChatLayout
@@ -61,7 +60,6 @@ def package_command(
             ),
         ),
     ] = False,
-    telop_plates: TelopPlatesOption = None,
     no_notes: Annotated[
         bool,
         typer.Option(
@@ -104,7 +102,6 @@ def package_command(
         source=state.source_id,
         chat_layout=chat_layout,
         telop=False if no_telop else None,
-        telop_plates=telop_plates,
         notes=False if no_notes else None,
         remix=resolve_remix(remix, no_remix=no_remix),
         trim=not no_trim,

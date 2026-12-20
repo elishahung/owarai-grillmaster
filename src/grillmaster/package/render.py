@@ -41,7 +41,6 @@ from grillmaster.subtitles.ass import (
     PLAY_RES_Y,
     PictureBox,
 )
-from grillmaster.telop.screen import PictureLook
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
@@ -109,7 +108,7 @@ PACKAGE_VIDEO_BUFSIZE = "12000k"  # required for -maxrate
 # The centre crop takes the output size: the package frame, or a
 # `FrameCrop` (the same pixels as cropping the frame, without grading and
 # graining the part a crop drops).
-def _graded(width: int, height: int) -> str:
+def _package_look(width: int, height: int) -> str:
     enlarged_width, enlarged_height = _ENLARGED
     return (
         f"scale={enlarged_width}:{enlarged_height}:flags=bicubic,"
@@ -118,24 +117,9 @@ def _graded(width: int, height: int) -> str:
         f"oh=roth({PACKAGE_ROTATE_RADIANS}):c=black:bilinear=0,"
         f"crop={width}:{height},"
         "eq=brightness=0.02:contrast=1.03:saturation=1.05,"
-        "hue=h=4"
+        "hue=h=4,"
+        "noise=c0s=4:c0f=t+u"
     )
-
-
-def _package_look(width: int, height: int) -> str:
-    return f"{_graded(width, height)},noise=c0s=4:c0f=t+u"
-
-
-# The look of the whole package frame as the telop layer needs it, whose
-# plates cover text of the picture (a crop only shows less of the frame).
-PACKAGE_LOOK = PictureLook(
-    filters=_graded(PACKAGE_FRAME_WIDTH, PACKAGE_FRAME_HEIGHT),
-    scale=(
-        _ENLARGED[0] / PACKAGE_FRAME_WIDTH,
-        _ENLARGED[1] / PACKAGE_FRAME_HEIGHT,
-    ),
-    radians=PACKAGE_ROTATE_RADIANS,
-)
 
 
 _PACKAGE_VIDEO_OUTPUT = (

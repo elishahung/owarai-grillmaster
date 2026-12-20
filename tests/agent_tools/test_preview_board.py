@@ -9,10 +9,9 @@ from mcp.types import ImageContent, TextContent
 
 from grillmaster.agent_tools.preview_board import MAX_PREVIEWS, BoardPreviewer
 from grillmaster.agent_tools.server import build_server
-from grillmaster.core.json_artifact import read_model, write_model
+from grillmaster.core.json_artifact import write_model
 from grillmaster.core.srt import write_srt_file
 from grillmaster.core.tool_session import PreviewBoardTool, take_pending_frames
-from grillmaster.media.frames import Keyframes
 from grillmaster.telop import screen as screen_module
 from grillmaster.telop.scan import (
     CardKind,
@@ -92,8 +91,6 @@ def config(
     width, height = screen_module._STILL  # pyright: ignore[reportPrivateUsage]
     white = bytes([255]) * (width * height * 3)
     monkeypatch.setattr(screen_module, "read_frame", lambda *_, **__: white)
-    keys = Keyframes([], 0.0, (320, 180), b"")
-    monkeypatch.setattr(screen_module, "read_keyframes", lambda *_, **__: keys)
     return PreviewBoardTool(
         video=tmp_path / "video.mp4",
         cards=tmp_path / "cards.json",
@@ -115,11 +112,11 @@ def test_a_draft_comes_back_as_a_still_drawn_like_the_final_layer(
 
     assert isinstance(text, TextContent)
     assert isinstance(image, ImageContent)
-    assert "every entry is drawn over its text" in text.text
+    assert "every entry is drawn" in text.text
     (script,) = config.previews_dir.glob("*.ass")
     drawn = script.read_text(encoding="utf-8")
     assert all(name in drawn for name in ZH)
-    assert drawn.count("\\p1}") == len(ZH)
+    assert drawn.count(",TelopNote,") == len(ZH)
     # The still is cut where the events say, as an input seek starts at zero.
     (call,) = [call for call in fake_ffmpeg.calls if call[0] == "ffmpeg"]
     assert call[call.index("-ss") + 1] == "11.500"
@@ -138,65 +135,7 @@ def test_it_says_what_is_still_in_japanese_and_what_is_squeezed(
     assert isinstance(text, TextContent)
     assert "Still in Japanese: [6.1] ヤッホイ" in text.text
     assert 'id 1 "カナメストーン"' in text.text
-    assert "a shorter translation would be bigger" in text.text
-
-
-@pytest.mark.parametrize(
-    ("zh", "note"),
-    [
-        ("翻" * 200, "too long for its text: say it shorter"),
-        ("卡那梅\n石頭", "do not pair with the rows of the text"),
-    ],
-)
-def test_it_says_what_the_wording_can_change(
-    config: PreviewBoardTool, fake_ffmpeg: FakeFfmpeg, zh: str, note: str
-):
-    text, _ = BoardPreviewer(config, fake_ffmpeg, None).preview_board(
-        entries([zh, *ZH[1:]])
-    )
-
-    assert isinstance(text, TextContent)
-    assert note in text.text
-
-
-def test_it_names_a_rank_the_translation_covers(
-    config: PreviewBoardTool, fake_ffmpeg: FakeFfmpeg
-):
-    cards = read_model(config.cards, TelopCards)
-    cards.cards[0].lines[0].text = "14" + NAMES[0]
-    write_model(config.cards, cards)
-
-    missing, _ = BoardPreviewer(config, fake_ffmpeg, None).preview_board(entries())
-    kept, _ = BoardPreviewer(config, fake_ffmpeg, None).preview_board(
-        entries([f"14 {ZH[0]}", *ZH[1:]])
-    )
-
-    assert isinstance(missing, TextContent)
-    assert isinstance(kept, TextContent)
-    assert "covers the 14 its text begins with" in missing.text
-    assert "covers the" not in kept.text
-
-
-def test_too_few_entries_to_be_a_board_are_fine_beside_their_cards(
-    config: PreviewBoardTool, fake_ffmpeg: FakeFfmpeg
-):
-    text, _ = BoardPreviewer(config, fake_ffmpeg, None).preview_board(entries(ZH[:2]))
-
-    assert isinstance(text, TextContent)
-    assert "a few entries on their own are, which is fine" in text.text
-    assert "no wording changes" not in text.text
-
-
-def test_a_big_caption_up_with_a_board_is_fine_beside_its_card(
-    config: PreviewBoardTool, fake_ffmpeg: FakeFfmpeg
-):
-    text, _ = BoardPreviewer(config, fake_ffmpeg, None).preview_board(
-        [*entries(), KeptTelop(id=8, lines=[1], zh="冠軍爭奪戰")]
-    )
-
-    assert isinstance(text, TextContent)
-    assert "captions much bigger" in text.text
-    assert "on their own" not in text.text
+    assert "say it shorter" in text.text
 
 
 @pytest.mark.parametrize(

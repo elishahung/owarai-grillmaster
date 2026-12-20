@@ -11,11 +11,9 @@ once, without OCR or an agent run.
 - `lines <project> <regex>`: tracked OCR lines whose raw text matches, with
   their box in pixels (a line's height, or a vertical line's width, is its
   character size).
-- `plates <project> <from> [<to>]`: the last selection's translations around a
-  time as they are placed now: over their text (`plate`: its box in pixels,
-  the colours of the plate and the letters, the share of the box its letters
-  take up, size, side, weight), beside it or left out, with the reason
-  (`OffPlate`) when they are not over it.
+- `placed <project> <from> [<to>]`: the last selection's translations around a
+  time as they are placed now: beside their cards, as a small note against their
+  text (its box in pixels, the size of its letters, its colours), or left out.
 - `frames <project> <time>...`: stills at those times, saved to a temp
   folder; their paths are printed.
 - `diff <baseline scan.py> [<project>...]`: the offered cards a baseline
@@ -333,7 +331,7 @@ _TELOP_STYLES = frozenset(
     {
         render.STYLE_NAME,
         render.VERTICAL_STYLE_NAME,
-        *render.PLATE_STYLE_NAMES.values(),
+        render.NOTE_STYLE_NAME,
     }
 )
 
@@ -358,7 +356,7 @@ def _screen(layout: ProjectLayout) -> Screen:
     return Screen(screen_texts(found), SubprocessFfmpegRunner(), layout.video)
 
 
-def plates_command(project: str, start: str, end: str | None) -> None:
+def placed_command(project: str, start: str, end: str | None) -> None:
     layout = _layout(project)
     lo, hi = _window(start, end)
     placed = render.place(
@@ -368,22 +366,19 @@ def plates_command(project: str, start: str, end: str | None) -> None:
     )
     for each in placed:
         item = each.card.item
+        note = each.notes[0] if each.notes else None
+        box = note.box if note else each.rect
         if item.end < lo or item.start > hi:
             continue
-        how = "out" if each.left_out else "plate" if each.plates else "beside"
-        why = f" ({each.off.value})" if each.off else ""
+        how = "out" if each.left_out else "note" if note else "beside"
         print(
-            f"{item.start:7.1f}-{item.end:7.1f} {how}{why} {item.ja} => "
+            f"{item.start:7.1f}-{item.end:7.1f} {how} {item.ja} => "
             f"{item.zh.replace(chr(10), ' | ')}"
         )
-        for plate in each.plates or ():
-            box, ground = plate.box, plate.ground
+        if not each.left_out:
+            look = f" {note.size}px x{note.narrow:.2f} {note.look}" if note else ""
             print(
-                f"{'':16}({box.x0:.0f},{box.y0:.0f})-({box.x1:.0f},{box.y1:.0f}) "
-                f"plate {ground.plate} letters {ground.ink} "
-                f"strokes {ground.strokes:.2f} {plate.font_size}px "
-                f"x{plate.narrow:.2f} {plate.align.name.lower()}"
-                f"{' bold' if each.bold else ''}"
+                f"{'':16}({box.x0:.0f},{box.y0:.0f})-({box.x1:.0f},{box.y1:.0f}){look}"
             )
 
 
@@ -504,10 +499,10 @@ def main() -> None:
     cards.add_argument("project")
     cards.add_argument("start")
     cards.add_argument("end", nargs="?")
-    plates = commands.add_parser("plates")
-    plates.add_argument("project")
-    plates.add_argument("start")
-    plates.add_argument("end", nargs="?")
+    placed = commands.add_parser("placed")
+    placed.add_argument("project")
+    placed.add_argument("start")
+    placed.add_argument("end", nargs="?")
     lines = commands.add_parser("lines")
     lines.add_argument("project")
     lines.add_argument("pattern")
@@ -540,8 +535,8 @@ def main() -> None:
     match args.command:
         case "cards":
             cards_command(args.project, args.start, args.end)
-        case "plates":
-            plates_command(args.project, args.start, args.end)
+        case "placed":
+            placed_command(args.project, args.start, args.end)
         case "lines":
             lines_command(args.project, args.pattern)
         case "frames":

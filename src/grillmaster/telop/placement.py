@@ -28,14 +28,14 @@ from grillmaster.core.timecode import TimeRange
 from grillmaster.subtitles.ass import LineBreaks, dialogue_rows, text_width
 from grillmaster.telop.geometry import Rect, span
 from grillmaster.telop.ocr import text_box
-from grillmaster.telop.scan import CARD_EDGE_S, set_vertically
+from grillmaster.telop.scan import set_vertically
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Sequence
 
     from grillmaster.core.srt import SrtBlock
     from grillmaster.subtitles.ass import DialogueMargins, PictureBox
-    from grillmaster.telop.plates import OffPlate, Plate
+    from grillmaster.telop.margin import Note
     from grillmaster.telop.scan import Box
     from grillmaster.telop.select import TelopSubtitle
 
@@ -78,6 +78,11 @@ COVER_DIALOGUE = 5.0
 CROWDED = 0.5
 # A spot nearer another card than its own reads as that card's translation.
 _AMBIGUOUS = 1.0
+# What a translation may cover of another text (or of itself, over a longer line:
+# `Rect.collides`) and still be clear of it.
+CLEAR = 0.1
+# Letters are at most this much higher than wide.
+_TALLEST = 1.6
 # A rendered line's height, outline included (a vertical column's width).
 LINE = FONT_SIZE * 1.2
 # A card up longer than `MAX_SHOWN_S + SHOWN_TOLERANCE_S` has its
@@ -85,12 +90,9 @@ LINE = FONT_SIZE * 1.2
 # (owner's call; most cards are up 4-8 s). A shorter card keeps it to the end.
 MAX_SHOWN_S = 10.0
 SHOWN_TOLERANCE_S = 5.0
-# A plate's colour is read this long after the card came up (or halfway, when
-# it leaves sooner): by then it has faded in.
+# The picture is looked at this long after a card came up (or halfway, when it
+# leaves sooner): by then it has faded in.
 _SETTLED_S = 1.5
-# Share of the smaller of two cards' lines that makes them one text of the
-# picture, in whatever boxes or words it was read.
-ONE_TEXT = 0.5
 # libass keeps the font's horizontal glyphs for the brackets and marks below
 # beside CJK in `VERTICAL_STYLE_NAME`, so they take their vertical forms
 # (measured 2026-10-28); commas, stops, colons and semicolons keep theirs.
@@ -214,14 +216,17 @@ class Card:
         """Its biggest line."""
         return max(self.own, key=lambda line: line.area)
 
-    def lay(self, rect: Rect) -> Rect:
-        """A `rect` as a horizontal card has it: a vertical one is set on plates
-        like one, laid down."""
-        return rect.laid_down if self.vertical else rect
+    @property
+    def letters(self) -> float:
+        """How high its letters are: `character`, but no more than its main text is
+        long for its characters, as the box of a slanted one is."""
+        ems = text_width(max(self.texts, key=len, default=""), 1) or 1.0
+        return min(self.character, _TALLEST * self.lay(self.main).width / ems)
 
-    def stand(self, rect: Rect) -> Rect:
-        """`lay` undone."""
-        return rect.stood_up if self.vertical else rect
+    def lay(self, rect: Rect) -> Rect:
+        """A `rect` as a horizontal card has it: what is right of a column is under
+        it; and back."""
+        return rect.transposed if self.vertical else rect
 
     @property
     def up(self) -> TimeRange:
@@ -230,7 +235,7 @@ class Card:
 
     @property
     def looked_at(self) -> float:
-        """When to look at the picture for what it is set on."""
+        """When to look at the picture for the colours of its text."""
         return faded_in(self.shown.start, self.shown.end)
 
     @property
@@ -245,9 +250,6 @@ class Card:
     def card_up_with(self, other: Card) -> bool:
         """Whether `other`'s card is on screen while this translation is."""
         return self.shown.overlaps(other.up)
-
-    def shown_with(self, other: Card) -> bool:
-        return self.shown.overlaps(other.shown)
 
     def dialogue(self, cues: Iterable[Cue]) -> list[tuple[tuple[Rect, ...], float]]:
         """The rows of each of the `cues` up with this translation, and the
@@ -294,23 +296,13 @@ def _vertical_layouts(lines: Sequence[str], frame: PictureBox) -> list[Layout]:
     return list(layouts.values())
 
 
-def canvas_rect(box: Box, frame: PictureBox) -> Rect:
-    x0, y0, x1, y1 = box
-    return Rect(
-        frame.x + x0 * frame.width,
-        frame.y + y0 * frame.height,
-        frame.x + x1 * frame.width,
-        frame.y + y1 * frame.height,
-    )
-
-
 def faded_in(start: float, end: float) -> float:
     """When to look at what is up from `start` to `end`."""
     return start + min(_SETTLED_S, (end - start) / 2)
 
 
 def frame_box(rect: Rect, frame: PictureBox) -> Box:
-    """`canvas_rect` the other way: fractions of the frame."""
+    """A `rect` of the canvas in fractions of the frame."""
     return (
         (rect.x0 - frame.x) / frame.width,
         (rect.y0 - frame.y) / frame.height,
@@ -321,7 +313,13 @@ def frame_box(rect: Rect, frame: PictureBox) -> Box:
 
 def on_canvas(box: Box, frame: PictureBox) -> Rect:
     """A text's own extent on the canvas, without the OCR margin."""
-    return canvas_rect(text_box(box), frame)
+    x0, y0, x1, y1 = text_box(box)
+    return Rect(
+        frame.x + x0 * frame.width,
+        frame.y + y0 * frame.height,
+        frame.x + x1 * frame.width,
+        frame.y + y1 * frame.height,
+    )
 
 
 def card_of(item: TelopSubtitle, frame: PictureBox) -> Card | None:
@@ -680,41 +678,21 @@ def up_with(card: Card, cards: Iterable[Card]) -> list[Card]:
 
 @dataclass(slots=True)
 class Placed:
-    """A translation where it is drawn: `layout` in `rect`, or on its card's
-    own lines when it has `plates` (in `bold` or not), or not at all
-    (`left_out`); `off` is why it has none, when that was tried
-    (`settle.py`)."""
+    """A translation where it is drawn: `layout` in `rect`, or as small `notes`
+    (`margin.py`), or not at all (`left_out`)."""
 
     card: Card
     rect: Rect
     layout: Layout
-    plates: list[Plate] | None = None
-    bold: bool = False
+    notes: Sequence[Note] = ()
     left_out: bool = False
-    off: OffPlate | None = None
-
-    @classmethod
-    def on_plates(cls, card: Card, plates: list[Plate]) -> Placed:
-        box = span([plate.box for plate in plates])
-        return cls(card, box, card.layouts[0], plates)
-
-    @property
-    def shown(self) -> TimeRange:
-        """When it is drawn. Plates stay as long as their card: taken off a
-        board still up, they would turn it back into Japanese half way. They
-        also keep inside the card's own time (`CARD_EDGE_S`), an opaque box
-        over the shot before or after would show."""
-        if not self.plates:
-            return self.card.shown
-        return self.card.up.padded(-CARD_EDGE_S)
 
     @property
     def boxes(self) -> list[Rect]:
-        """What it covers. A `returning` one goes over its text or nowhere, so
-        the place it has beside its card until then is free."""
-        if self.left_out or (self.card.item.returning and not self.plates):
+        """What it covers."""
+        if self.left_out:
             return []
-        return [plate.box for plate in self.plates] if self.plates else [self.rect]
+        return [note.box for note in self.notes] if self.notes else [self.rect]
 
 
 def beside_cards(
@@ -723,28 +701,31 @@ def beside_cards(
     cues: Sequence[Cue],
     *,
     clear_covered: bool,
-    settled: Mapping[int, Placed] | None = None,
-) -> list[Placed]:
-    """Every translation beside its card, one after the other in the order of
-    `cards`, off those `settled` before (by index), which stay as they are."""
-    placed = dict(settled or {})
-    for n, card in enumerate(cards):
-        if n in placed:
-            continue
+    which: Iterable[int] | None = None,
+    settled: Iterable[Placed] = (),
+) -> dict[int, Placed]:
+    """The translations of `which` (by index; all) beside their cards, one after the
+    other, off each other and those `settled` before."""
+    before, found = list(settled), dict[int, Placed]()
+    for n in range(len(cards)) if which is None else which:
+        card = cards[n]
         rect, layout = _place(
             card,
             view,
             others=up_with(card, cards),
-            translations=boxes_up_with(card, placed.values()),
+            translations=boxes_up_with(card, [*before, *found.values()]),
             cues=cues,
             clear_covered=clear_covered,
         )
-        placed[n] = Placed(card, rect, layout)
-    return [placed[n] for n in range(len(cards))]
+        found[n] = Placed(card, rect, layout)
+    return found
 
 
 def boxes_up_with(card: Card, placed: Iterable[Placed]) -> list[Rect]:
     """What the translations `placed` that are up with `card`'s cover."""
     return [
-        box for each in placed if each.shown.overlaps(card.shown) for box in each.boxes
+        box
+        for each in placed
+        if each.card.shown.overlaps(card.shown)
+        for box in each.boxes
     ]

@@ -43,7 +43,7 @@ uv sync
 uv tool install --editable .   # 把 grill 裝到 PATH
 ```
 
-要用字卡翻譯的話改用 `uv sync --extra telop`（多裝 GPU 文字辨識套件），並安裝 [Noto Sans CJK TC](https://github.com/notofonts/noto-cjk/tree/main/Sans/OTF/TraditionalChinese) 的 `NotoSansCJKtc-Medium.otf` 與 `NotoSansCJKtc-Bold.otf`（蓋在原文上的譯文用這套黑體；沒裝不會報錯，但字會變成別的細體）
+要用字卡翻譯的話改用 `uv sync --extra telop`（多裝 GPU 文字辨識套件），並安裝 [Noto Sans CJK TC](https://github.com/notofonts/noto-cjk/tree/main/Sans/OTF/TraditionalChinese) 的 `NotoSansCJKtc-Medium.otf`（小字註解用這套黑體；沒裝不會報錯，但字會變成別的字體）
 
 或者把 `bin/` 加到 PATH，用 `bin/grill.bat` 執行 repo 內 `.venv` 的 `grill`（`bin/` 只放這個啟動器；`scripts/` 是開發工具，不要加進 PATH）。啟動器留在你下指令的目錄執行，並把 `GRILL_HOME` 設成 repo 根目錄，所以 manifest、`--out` 這類相對路徑以你所在的目錄為準
 
@@ -139,7 +139,7 @@ notes = false                       # 譯者註：在畫面頂部補充台灣觀
 
 其他可調參數（切塊大小、併發數、抽圖頻率、remix 素材池等）請見 `grill.example.toml`。併發數 `[agents] max_concurrent` 預設 10，是每個 `grill` 行程各自的上限。字卡掃描 `[telop] max_concurrent_scans` 預設 4，則是所有 `grill` 行程合計的上限，超過的會排隊；每個掃描約用 6 GB VRAM，顯卡較小時請調低
 
-字卡譯文遇到表格、排行榜或反覆出現的字時，預設會用原本的底色蓋在原字上；不想要這種融入效果時，把 `[telop] plates` 設為 `false`，或在指令加 `--no-telop-plates`，譯文就一律放在字卡旁邊。切換後重新 `grill package` 即可，不用重選字卡
+字卡譯文放在字卡旁邊；同時出現太多、旁邊放不下時，改成貼著原字的小字註解，顏色跟著原字卡
 
 ### 節目設定
 
@@ -148,7 +148,6 @@ notes = false                       # 譯者註：在畫面頂部補充台灣觀
 - `remix`：`true` 打包一律用 remix（素材池是 `package.remix_pool`）、`false` 一律不用；不寫就不用。系列優先於頻道，`--remix` / `--no-remix` 又優先於兩者
 - `inserts`：打包時要附上的素材（對應 `[[package.inserts]]`）
 - `telop`：`true` 一律做字卡翻譯、`false` 一律不做，不管 `[features] telop`；不寫就照 `[features]`。系列優先於頻道，`--telop` / `--no-telop` 又優先於兩者
-- `telop_plates`：`true` 讓字卡譯文蓋在原字上（融入原版面）、`false` 一律放在字卡旁邊，不管 `[telop] plates`；`--telop-plates` / `--no-telop-plates` 又優先
 - `notes`：同 `telop`，對這個節目一律開或關譯者註
 - `instruction`：給各步驟模型的額外指示，鍵為 `prepass`、`chunks`、`refine`、`glossary`、`proofread`、`telop`、`notes`；`common` 會加到上述每個步驟。頻道與系列都有設定時兩者都會帶入。`telop` 可以寫節目專屬的字卡慣例，例如「MEMO 字卡要標出是誰的筆記」
 

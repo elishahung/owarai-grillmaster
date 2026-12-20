@@ -34,7 +34,7 @@ from grillmaster.package.inserts import (
     INSERT_OUTPUT_MAX_LENGTH,
     INSERT_SUFFIX_ALLOWANCE,
 )
-from grillmaster.package.render import PACKAGE_LOOK, BurnPlan, SubtitleLayer
+from grillmaster.package.render import BurnPlan, SubtitleLayer
 from grillmaster.telop.render import write_telop_ass
 
 if TYPE_CHECKING:
@@ -201,15 +201,14 @@ def with_telops(
 ) -> BurnPlan:
     """`plan` with the translated telops: rendered to `telop_ass` inside the
     (possibly shrunk) picture, kept off the `dialogue` where it is set, and
-    burned under it, which stays the top layer. Their plates follow the
-    look, which comes before the layers."""
+    burned under it, which stays the top layer."""
     write_telop_ass(
         telops.subtitles,
         telop_ass,
         plan.picture_on_canvas,
         dialogue=dialogue,
         margins=plan.dialogue_margins,
-        screen=replace(telops.screen, look=PACKAGE_LOOK),
+        screen=telops.screen,
         clear_covered=plan.crop is not None,
     )
     logger.info(f"Rendered telops: {telop_ass}")

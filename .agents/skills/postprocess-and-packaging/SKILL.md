@@ -209,8 +209,7 @@ skill). Remix noise is fitted to `frame_size`.
 up"): scale, 0.2° rotate `bilinear=0`, crop to the output size (1920x1080,
 or `--crop`'s), eq/hue,
 `noise=c0s=4:c0f=t+u`, canvas (side box), ASS (after rotate, source timestamps), trim,
-`setpts=PTS/1.03`, yuv420p @ 29.94. `PACKAGE_LOOK` describes everything up to the grain
-for the telop layer's plates, which must match the graded picture (telop skill). Audio: band-limit, rubberband tempo 1.03 / pitch 1.01, 44.1 kHz
+`setpts=PTS/1.03`, yuv420p @ 29.94. Audio: band-limit, rubberband tempo 1.03 / pitch 1.01, 44.1 kHz
 stereo, -54 dB pink bed (`amix=normalize=0`). `h264_nvenc` p4/hq/VBR `-cq 21`,
 maxrate 24M, no `-b:v`. The source's first 3 s are dropped (`package_lead_trim`
 over `ProjectState.section.start`: a later `--parts` part or a `--start` cut

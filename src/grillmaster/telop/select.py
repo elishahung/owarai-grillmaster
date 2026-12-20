@@ -55,7 +55,8 @@ TASK_NAME = "telop"
 
 class KeptTelop(StrictModel):
     """`lines`: the card's lines (numbered from 1) the translation covers;
-    it is placed beside or on them. A card of separate entries is kept once
+    it is placed beside them, or
+    as a small note against them. A card of separate entries is kept once
     per entry, each with its own lines."""
 
     id: int
@@ -74,7 +75,8 @@ class TelopSubtitle(StrictModel):
     fractions of the frame, one per line: `boxes` the translated lines it
     sits beside, `beside` the card's lines nothing translates, which it only
     avoids. Entries of one card share its `id`. A `returning` one stands for a
-    text that stays or comes back: it is drawn over it or not at all."""
+    text that stays or comes back: it is drawn where it is in nobody's way, or not
+    at all."""
 
     id: int
     start: float
@@ -157,14 +159,14 @@ def render_cards(cards: Sequence[TelopCard]) -> str:
 
 
 def render_returning(texts: Sequence[Returning]) -> str:
-    """The texts that stay or come back, each with its longest showing."""
+    """The texts that stay or come back, each with its first showing."""
     rows = [
         f"{each.card.id}\t{each.showings}\t{each.seconds:.0f}\t"
         f"{each.card.start:.1f}-{each.card.end:.1f}\t{_position(each.card)}\t"
         f"{_numbered(each.card)}"
         for each in texts
     ]
-    return "id\tshowings\ttotal\tlongest\tposition\ttext\n" + "\n".join(rows)
+    return "id\tshowings\ttotal\tfirst\tposition\ttext\n" + "\n".join(rows)
 
 
 def _numbered(card: TelopCard) -> str:

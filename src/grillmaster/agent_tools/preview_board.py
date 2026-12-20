@@ -93,7 +93,7 @@ class BoardPreviewer:
             )
         except (TelopError, MediaError, ValidationFailure) as error:
             raise ToolError(str(error)) from error
-        notes = preview.notes or ["every entry is drawn over its text"]
+        notes = preview.notes or ["every entry is drawn"]
         listed = "\n".join(f"- {note}" for note in notes)
         text = f"The board at {preview.at:.1f}s with your draft: {still}\n{listed}"
         return with_stills(text, [still], self._pending)

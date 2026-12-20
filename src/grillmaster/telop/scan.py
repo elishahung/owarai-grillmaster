@@ -65,7 +65,7 @@ CARD_TIMING_S = 1.0
 # `TelopScan`), widened by this much on each side: it came up somewhere in
 # the half sample before and left in the half after, and the bare moments
 # cut it short on screen (owner's call, 2026-10-28).
-CARD_EDGE_S = 0.1
+_CARD_EDGE_S = 0.1
 # A box continues a track at (box overlap, reading match) of at least one
 # of these pairs. The match counts a fading-in fragment as a full match,
 # and a box in the same place with a different text starts a new line.
@@ -162,10 +162,6 @@ class TelopCards(StrictModel):
         ]
 
 
-# A line keeps its place when at least `_STEADY` of its boxes lie within
-# `_STEADY_SIZE` of a character of its last one; a list scrolling by does not.
-_STEADY = 0.8
-_STEADY_SIZE = 0.5
 # A reading with less than this share of a line's characters has a part missing;
 # misreadings differ by less.
 _WHOLE = 0.9
@@ -222,36 +218,10 @@ class TrackedLine:
     def confidence(self) -> float:
         return sum(self.reads.values()) / len(self.boxes)
 
-    @property
-    def steady(self) -> bool:
-        """Whether the line keeps its place while it is up (`_STEADY`)."""
-        place = self.box
-        reach = _STEADY_SIZE * char_size(place)
-        kept = sum(1 for box in self.boxes if _shift(box, place) <= reach)
-        return kept >= _STEADY * len(self.boxes)
-
-
-def card_inset(fps: float) -> float:
-    """From the time a line was first read to its card's start, and from its
-    card's end to the time it was last read."""
-    return 0.5 / fps - CARD_EDGE_S
-
 
 def has_japanese(text: str) -> bool:
     """Whether `text` has a kana or kanji letter."""
     return _JAPANESE.search(text) is not None
-
-
-def _shift(a: Box, b: Box) -> float:
-    """How far a box moved, in frame heights: along each axis as far as both
-    its edges went the same way (a reading that grows as it fades in moves
-    one edge only)."""
-
-    def moved(low: float, high: float) -> float:
-        return min(abs(low), abs(high)) if low * high > 0 else 0.0
-
-    sideways = moved(b[0] - a[0], b[2] - a[2]) / _ASPECT
-    return max(sideways, moved(b[1] - a[1], b[3] - a[3]))
 
 
 def normalize(text: str) -> str:
@@ -361,14 +331,16 @@ def _by_number(line: TrackedLine) -> list[TrackedLine]:
     return parts
 
 
-def readable_lines(scan: TelopScan) -> Iterator[tuple[float, float, TrackedLine]]:
-    """The tracked lines that are not OCR noise (too short, one character,
-    read with little confidence), each with its start and end in seconds."""
+def readable_lines(
+    scan: TelopScan, *, characters: int = 2
+) -> Iterator[tuple[float, float, TrackedLine]]:
+    """The tracked lines that are not OCR noise (too short, fewer `characters`, read
+    with little confidence), each with its start and end in seconds."""
     for line in track_lines(scan):
         start, end = line.first / scan.fps, (line.last + 1) / scan.fps
         if (
             end - start >= MIN_LINE_S
-            and len(normalize(line.text)) > 1
+            and len(normalize(line.text)) >= characters
             and line.confidence >= MIN_CONFIDENCE
         ):
             yield start, end, line
@@ -564,19 +536,19 @@ _SIZE_RATIO = 3.5
 # Share of the shorter line two boxes must share vertically to be on one row
 # (horizontally to be in one column of a vertical card).
 _ROW_OVERLAP = 0.5
-# A line `VERTICAL_RATIO` times taller than wide, in pixels, is set vertically. A
+# A line `_VERTICAL` times taller than wide, in pixels, is set vertically. A
 # vertical and a horizontal line share a card only when one labels the
 # other: at most `_LABEL_CHARS` characters, each at most `_LABEL_SIZE` of the
 # other line's (このあと or 私の好きは beside a caption); otherwise they are
 # two cards (a speech bubble beside a vertical caption, a corner title over
 # one).
-VERTICAL_RATIO = 1.2
+_VERTICAL = 1.2
 _LABEL_CHARS = 6
 _LABEL_SIZE = 0.75
 
 
 def _is_vertical(box: Box) -> bool:
-    return box[3] - box[1] > VERTICAL_RATIO * (box[2] - box[0]) / _ASPECT
+    return box[3] - box[1] > _VERTICAL * (box[2] - box[0]) / _ASPECT
 
 
 def char_size(box: Box) -> float:
@@ -971,7 +943,9 @@ def build_cards(
         ],
         key=lambda tagged: tagged[0][0].start,
     )
-    inset = card_inset(scan.fps)
+    # From the time a line was first read to its card's start, and from its card's
+    # end to the time it was last read.
+    inset = 0.5 / scan.fps - _CARD_EDGE_S
     cards: list[TelopCard] = []
     for group, copied in groups:
         start, end = _span(group)

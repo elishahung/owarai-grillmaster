@@ -82,6 +82,9 @@ _SAMPLES = 48
 _LINE = 0.9
 _GAP = 0.5
 _BESIDE = 3
+# A row or column of pixels with at most this share off the plate has no letters
+# on it.
+_CLEAR = 0.01
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,16 +95,19 @@ class _Still:
     width: int
     height: int
 
-    def along(self, at: int, start: int, stop: int, *, down: bool) -> list[Colour]:
-        """Up to `_SAMPLES` pixels of column `at` (`down`), or of row `at`,
-        from `start` to `stop`."""
+    def along(
+        self, at: int, start: int, stop: int, *, down: bool, whole: bool = False
+    ) -> list[Colour]:
+        """Up to `_SAMPLES` pixels, or the `whole`, of column `at` (`down`), or
+        of row `at`, from `start` to `stop`."""
         across, length = (
             (self.width, self.height) if down else (self.height, self.width)
         )
         if not 0 <= at < across:
             return []
         start, stop = max(start, 0), min(stop, length)
-        steps = range(start, stop, max(1, (stop - start) // _SAMPLES))
+        every = 1 if whole else max(1, (stop - start) // _SAMPLES)
+        steps = range(start, stop, every)
         return [self.pixel(at, n) if down else self.pixel(n, at) for n in steps]
 
     def pixel(self, x: int, y: int) -> Colour:
@@ -164,6 +170,38 @@ def cell_around(
         outer[1] if y0 is None else (y0 + 1) / height,
         outer[2] if x1 is None else x1 / width,
         outer[3] if y1 is None else y1 / height,
+    )
+
+
+def letters_around(
+    still: bytes, size: tuple[int, int], text: Box, outer: Box, plate: Colour
+) -> Box:
+    """The box of all the letters of a `text` set on `plate`, which may stick
+    out of it, as far as the `outer` box: on each side up to the first row or
+    column of pixels without any; as it is where there is none (something else
+    starts there)."""
+    picture = _Still(still, *size)
+    left, top, right, bottom = picture.bounds(text)
+    far_left, far_top, far_right, far_bottom = picture.bounds(outer)
+
+    def lettered(steps: range, start: int, stop: int, *, down: bool) -> int:
+        """How many of the `steps` away from the text have letters on them."""
+        for count, at in enumerate(steps):
+            pixels = picture.along(at, start, stop, down=down, whole=True)
+            if pixels and _near(plate, pixels) >= (1 - _CLEAR) * len(pixels):
+                return count
+        return 0
+
+    x0 = lettered(range(left - 1, far_left - 1, -1), top, bottom, down=True)
+    x1 = lettered(range(right, far_right), top, bottom, down=True)
+    y0 = lettered(range(top - 1, far_top - 1, -1), left, right, down=False)
+    y1 = lettered(range(bottom, far_bottom), left, right, down=False)
+    width, height = size
+    return (
+        text[0] - x0 / width,
+        text[1] - y0 / height,
+        text[2] + x1 / width,
+        text[3] + y1 / height,
     )
 
 

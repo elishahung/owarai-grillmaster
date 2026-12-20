@@ -295,9 +295,4 @@ def _over(entry: Entry, width: float, height: float, view: Rect) -> Rect:
     x0 = entry.align.of(covered) - entry.align.value * wide
     middle = (covered.y0 + covered.y1) / 2
     half = max(covered.height, height) / 2
-    return Rect(
-        max(x0, view.x0),
-        max(middle - half, view.y0),
-        min(x0 + wide, view.x1),
-        min(middle + half, view.y1),
-    )
+    return Rect(x0, middle - half, x0 + wide, middle + half).within(view)

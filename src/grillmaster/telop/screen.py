@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 from grillmaster.core.timecode import TimeRange
 from grillmaster.media.frames import read_frame
-from grillmaster.telop.ground import cell_around, read_ground
+from grillmaster.telop.ground import cell_around, letters_around, read_ground
 from grillmaster.telop.ocr import SAMPLE_SIZE
 from grillmaster.telop.scan import has_japanese, readable_lines
 
@@ -89,6 +89,14 @@ class PictureLook:
         return (min(xs), min(ys), max(xs), max(ys))
 
 
+def _moved(box: Box, start: Box, end: Box) -> Box:
+    """`box` with its edges moved as they are from `start` to `end`."""
+    x0, y0, x1, y1 = (
+        edge + new - old for edge, old, new in zip(box, start, end, strict=True)
+    )
+    return (x0, y0, x1, y1)
+
+
 @dataclass(slots=True)
 class Screen:
     """The picture a telop layer is drawn over: its `texts`, and the plates
@@ -116,10 +124,16 @@ class Screen:
         """`ground.cell_around` at `time`, in fractions of the source picture."""
         seen = self.seen(outer)
         cell = cell_around(self._still(time), _STILL, self.seen(text), seen, plate)
-        x0, y0, x1, y1 = (
-            edge + new - old for edge, new, old in zip(outer, cell, seen, strict=True)
+        return _moved(outer, seen, cell)
+
+    def letters_around(self, time: float, text: Box, outer: Box, plate: Colour) -> Box:
+        """`ground.letters_around` at `time`, in fractions of the source
+        picture."""
+        seen = self.seen(text)
+        letters = letters_around(
+            self._still(time), _STILL, seen, self.seen(outer), plate
         )
-        return (x0, y0, x1, y1)
+        return _moved(text, seen, letters)
 
     def _still(self, time: float) -> bytes:
         time = round(time, 1)

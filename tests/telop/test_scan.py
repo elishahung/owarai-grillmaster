@@ -54,6 +54,20 @@ def test_a_track_keeps_its_most_trusted_reading_across_a_fade_in():
     assert (line.first, line.last) == (0, 2)
 
 
+def test_a_line_is_where_its_whole_text_was_last_read():
+    # 漫才Lovers 2026-11-01, 21:52: the last frame has the card half wiped off.
+    whole = (0.435, 0.169, 0.624, 0.245)
+    scan = scan_of(
+        [read(whole, "サウナの受付")],
+        [read(whole, "サウナの受付")],
+        [read((0.435, 0.170, 0.574, 0.245), "サウナの")],
+    )
+
+    (line,) = track_lines(scan)
+
+    assert (line.box, line.last) == (whole, 2)
+
+
 def test_a_track_bridges_a_short_gap_but_not_a_long_one():
     present = [read(MEMO, "ゴミ焼いてる")]
     bridged = scan_of(present, [], [], present)

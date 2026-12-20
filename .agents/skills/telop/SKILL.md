@@ -127,6 +127,8 @@ Rules only shape the selector's input; the agent decides what a viewer
 sees. Thresholds are tuned constants (on a memo show and a caption-heavy
 location show), not settings.
 
+- **Place**: a line's box is the last one it was read whole in (`TrackedLine.box`): a
+  card wiped off is still read in part, and the plate over it was short.
 - **Tracking**: a box continues a line at (overlap, reading match) ≥ (0.5,
   0.75) or (0.3, 0.9); the match is over the shorter reading, so a fade-in
   fragment matches fully, but a new name in a label's place (熊元MEMO →
@@ -330,7 +332,11 @@ rather than one cutting into the other. The box over a text fills at most its **
 its letters are sized (`ground.cell_around`): up to the lines around it, known by
 some plate between them and the text or by going on past the text (a table's
 grid, a strip's frame); cut afterwards, the letters no longer fitted and the
-grid was lost. In the cell letters are set narrower (down to `_NARROWEST`, as
+grid was lost. Inside its cell the box covers the letters that stick
+out of `ocr.text_box` (it takes too much off big texts) up to the first row or
+column of pixels without any, at most 8 px past the detector's box
+(`ground.letters_around`).
+In the cell letters are set narrower (down to `_NARROWEST`, as
 broadcast captions are) before smaller, and on a board no bigger than most of
 those over texts of about the same height (`settle._level`; owner, 2026-12-20).
 They are flush left or right as the column their texts stand in is

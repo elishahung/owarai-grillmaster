@@ -166,6 +166,9 @@ class TelopCards(StrictModel):
 # `_STEADY_SIZE` of a character of its last one; a list scrolling by does not.
 _STEADY = 0.8
 _STEADY_SIZE = 0.5
+# A reading with less than this share of a line's characters has a part missing;
+# misreadings differ by less.
+_WHOLE = 0.9
 
 
 @dataclass(slots=True)
@@ -174,15 +177,24 @@ class TrackedLine:
 
     first: int
     last: int
-    reading: str
     # Summed OCR confidence per raw reading.
     reads: dict[str, float] = field(default_factory=dict[str, float])
-    # Its box in each frame it was read in.
+    # Its box and normalized reading in each frame it was read in.
     boxes: list[Box] = field(default_factory=list["Box"])
+    readings: list[str] = field(default_factory=list[str])
 
     @property
     def box(self) -> Box:
-        return self.boxes[-1]
+        """The last one it was read in without a part missing: a card wiped off
+        is still read in part."""
+        enough = _WHOLE * len(normalize(self.text))
+        return next(
+            box
+            for box, reading in zip(
+                reversed(self.boxes), reversed(self.readings), strict=True
+            )
+            if len(reading) >= enough
+        )
 
     @property
     def text(self) -> str:
@@ -196,8 +208,9 @@ class TrackedLine:
     @property
     def steady(self) -> bool:
         """Whether the line keeps its place while it is up (`_STEADY`)."""
-        reach = _STEADY_SIZE * char_size(self.box)
-        kept = sum(1 for box in self.boxes if _shift(box, self.box) <= reach)
+        last = self.boxes[-1]
+        reach = _STEADY_SIZE * char_size(last)
+        kept = sum(1 for box in self.boxes if _shift(box, last) <= reach)
         return kept >= _STEADY * len(self.boxes)
 
 
@@ -244,10 +257,11 @@ def _matched(a: str, b: str) -> int:
 
 def _same_track(line: TrackedLine, box: Box, reading: str) -> float:
     """How well a box continues `line` (0 = not at all)."""
-    overlap = _iou(line.box, box)
+    overlap = _iou(line.boxes[-1], box)
     if overlap < _MIN_OVERLAP:
         return 0.0
-    match = _matched(line.reading, reading) / min(len(line.reading), len(reading))
+    last = line.readings[-1]
+    match = _matched(last, reading) / min(len(last), len(reading))
     if any(overlap >= least and match >= most for least, most in _CONTINUES):
         return overlap + match
     return 0.0
@@ -270,12 +284,12 @@ def track_lines(scan: TelopScan) -> list[TrackedLine]:
                     if score > best_score:
                         best, best_score = line, score
             if best is None:
-                best = TrackedLine(first=index, last=index, reading="")
+                best = TrackedLine(first=index, last=index)
                 open_lines.append(best)
             best.last = index
-            best.reading = reading
             best.reads[read.text] = best.reads.get(read.text, 0.0) + read.score
             best.boxes.append(read.box)
+            best.readings.append(reading)
             taken.add(id(best))
         closed.extend(line for line in open_lines if index - line.last > MAX_GAP_FRAMES)
         open_lines = [

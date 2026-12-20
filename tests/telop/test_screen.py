@@ -67,6 +67,9 @@ class FlatScreen(Screen):
     def cell_around(self, time: float, text: Box, outer: Box, plate: Colour) -> Box:
         return outer
 
+    def letters_around(self, time: float, text: Box, outer: Box, plate: Colour) -> Box:
+        return text
+
 
 def colours(ground: Ground | None) -> tuple[Colour, Colour] | None:
     return None if ground is None else (ground.plate, ground.ink)
@@ -683,6 +686,30 @@ def test_a_plate_covers_the_outline_of_the_text_it_stands_for(
     outer = (0.19, 0.19, 0.51, 0.31)
 
     assert screen.cell_around(1.0, (0.2, 0.2, 0.5, 0.3), outer, (16, 16, 2)) == outer
+
+
+def test_a_plate_covers_the_letters_that_stick_out_of_their_text(
+    monkeypatch: pytest.MonkeyPatch, fake_ffmpeg: FakeFfmpeg
+):
+    # ロンドンハーツ 2026-12-01, 7:20: the top and the last stroke of 田渕 stuck
+    # out of the plate.
+    ink, row = (210, 170, 20), (160, 169, 235)
+    frame = still(
+        ((0.0, 0.1, 1.0, 0.4), row),
+        ((0.2, 0.19, 0.5, 0.3), ink),
+        ((0.48, 0.2, 0.515, 0.3), ink),
+        # Below, the text reaches the end of its row: nothing to go up to.
+        ((0.2, 0.3, 0.5, 0.4), ink),
+        ground=[(0, 120, 0)],
+    )
+    monkeypatch.setattr(screen_module, "read_frame", lambda *_, **__: frame)
+    screen = Screen([], fake_ffmpeg, Path("video.mp4"))
+
+    letters = screen.letters_around(
+        1.0, (0.2, 0.21, 0.5, 0.39), (0.17, 0.17, 0.53, 0.42), row
+    )
+
+    assert letters == pytest.approx((0.2, 0.19, 0.515, 0.39), abs=0.002)
 
 
 def test_a_line_that_touches_the_text_is_known_by_going_on(

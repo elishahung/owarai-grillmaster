@@ -93,6 +93,8 @@ _ALIKE = 0.8
 # The letters of a text left as it is reach about this share of its height past
 # the box read for it.
 _PAST = 0.1
+# Letters may stick out this far (pixels) past the box OCR read them in.
+_PAST_READ = 8
 # Off a board, only text up to this high (in frame heights) goes under a plate:
 # a strip's title, a row of a list. A big caption is part of the picture and
 # keeps its look.
@@ -293,21 +295,29 @@ class _Settling:
         self._colours[n] = {ground.plate for ground in grounds}
         own_rows = [[span(row) for row in rows] for rows in paired]
         up = [*self.around[n].texts, *chain(*own_rows)]
-        every = [
-            Entry(
-                line,
-                text,
-                rows=len(rows),
-                # That of its main text, not of a small label read beside it.
-                height=max(own, key=lambda rect: rect.area).height,
-                ground=ground,
-                cell=self._cell(card, text, ground.plate),
-                align=alignment(rows, up),
+        read_in = {
+            rect: canvas_rect(box, self._frame)
+            for rect, box in zip(card.own, card.item.boxes, strict=True)
+        }
+        every: list[Entry] = []
+        for line, rows, own, text, ground in zip(
+            card.lines, own_rows, stood_for, spans, grounds, strict=True
+        ):
+            letters, cell = self._room(
+                card, text, span([read_in[rect] for rect in own]), ground.plate
             )
-            for line, rows, own, text, ground in zip(
-                card.lines, own_rows, stood_for, spans, grounds, strict=True
+            every.append(
+                Entry(
+                    line,
+                    letters,
+                    rows=len(rows),
+                    # That of its main text, not of a small label read beside it.
+                    height=max(own, key=lambda rect: rect.area).height,
+                    ground=ground,
+                    cell=cell,
+                    align=alignment(rows, up),
+                )
             )
-        ]
         # A line that reads like its text (a score, a name in kanji) is left to
         # the original, when the others have room beside that; a label right above
         # a name has not, and cutting into the name looks worse than setting both.
@@ -335,23 +345,22 @@ class _Settling:
             kept=self._kept[n],
         )
 
-    def _cell(self, card: Card, text: Rect, plate: Colour) -> Rect:
-        """The room inside the lines around a `text`."""
-        view = _rect(self._frame.visible)
-        outer = widest_box(text)
-        outer = Rect(
-            max(outer.x0, view.x0),
-            max(outer.y0, view.y0),
-            min(outer.x1, view.x1),
-            min(outer.y1, view.y1),
+    def _room(
+        self, card: Card, text: Rect, read_in: Rect, plate: Colour
+    ) -> tuple[Rect, Rect]:
+        """A `text` with all of its letters in it, which may stick out a little
+        past the box it was `read_in`, and the room inside the lines around it."""
+        time = faded_in(card.shown.start, card.shown.end)
+        reach = read_in.grown(_PAST_READ)
+        outer = span([widest_box(text), reach]).within(_rect(self._frame.visible))
+        text_box, outer_box = (frame_box(box, self._frame) for box in (text, outer))
+        cell = canvas_rect(
+            self._screen.cell_around(time, text_box, outer_box, plate), self._frame
         )
-        cell = self._screen.cell_around(
-            faded_in(card.shown.start, card.shown.end),
-            frame_box(text, self._frame),
-            frame_box(outer, self._frame),
-            plate,
+        letters = self._screen.letters_around(
+            time, text_box, frame_box(reach.within(cell), self._frame), plate
         )
-        return canvas_rect(cell, self._frame)
+        return canvas_rect(letters, self._frame), cell
 
     def _grounds(
         self, card: Card, entries: Sequence[Rect], among: Collection[Colour]

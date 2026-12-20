@@ -405,7 +405,10 @@ still there (no `MAX_SHOWN_S`: the picture is what changed), and
 again each other time it is there, with no agent: a card's lines need not leave
 together, so one table's headings were Chinese, Japanese and half of each by turns.
 The times in `telop.cht.json` are therefore the least a plate is up; a hand-edited
-end does not shorten it. Known gap: translations beside their cards are placed before
+end does not shorten it. Unread, a text counts as still there only while its plate's
+colour shows as much as before and in the same places (`Surface.there`;
+[report](../../../docs/reports/2026-12-21_telop-plates-after-their-text.md)).
+Known gap: translations beside their cards are placed before
 plates come back, so one may lie on such a plate (5 moments on 227 episodes). It must cover its text to the pixel in the colour
 the viewer sees, so packaging draws it through `render.PACKAGE_LOOK` (its
 enlarging, rotation and grade, which come before the layers): change the look
@@ -522,8 +525,10 @@ Per item:
    change in any module shows): the kept translations of every selection
    placed by both, burned in with the dialogue, before/after per moment.
    Show those, not boxes, whenever the question is where a translation
-   lands. `diff` and `placement` read every project; one they cannot read is
-   migrated to the current format, never skipped.
+   lands. `diff` reads every project; one it cannot read is
+   migrated to the current format, never skipped. `placement` reads each
+   video twice: name a dozen or two projects of different kinds, not the archive
+   (owner, 2026-12-21).
 5. When no general fix exists, report the cause and the options instead
    of forcing one. Mind intro cards: name, group, age and profile lines
    group into one card; a rule on single lines (length, digits) splits or
@@ -538,6 +543,7 @@ beside it and name the cause before touching a rule:
 | original sticks out of the box | `lines` box against the still: a wiped-off or short reading, or trimmed letters | `scan.TrackedLine.box`, `ground.letters_around` |
 | box covers a frame, a line or another text | the cell; does the plate's colour end there? | `ground.cell_around` |
 | wrong box or letter colour | `plate` and `letters` against the still: borrowed from a neighbour, or the chip missed | `ground.read_ground`, `settle._read_grounds` |
+| box stays after its text left, or comes before it | `lines`: when was it last read? the picture after that | `surface.Surface.there` |
 | box changes colour, comes and goes | the picture behind the text at several times | `surface.py`, `follow.TextTimes.showings` |
 | box shows as a patch | shading above and below the box | `fill.py` |
 | letters too small, big or ragged | size, `x` (narrowed), side; the text's own height | `plates.py`, `settle._level`, `align.py` |
@@ -549,7 +555,7 @@ beside it and name the cause before touching a rule:
 Say which of these it is and whether it is the program or the selection: a
 selection is only as good as its run, and old ones are not cared for (owner,
 2026-12-20). Then shape the rule on the reported moment and a few others,
-run `placement HEAD` on the archive, and look at every moment whose colour,
+run `placement HEAD` on a sample of projects, and look at every moment whose colour,
 place or presence changed, and a sample where only the size did: a rule that
 fixes the report and breaks a moment elsewhere is made a fallback or gets the
 condition that tells the two apart, never a constant for one screen. Lock both

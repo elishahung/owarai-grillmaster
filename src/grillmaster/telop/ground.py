@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass
-from statistics import median
+from statistics import correlation, median
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -219,9 +219,26 @@ def patch(
     ]
 
 
-def share(colour: Colour, pixels: Sequence[Colour]) -> float:
-    """How much of the `pixels` have a `colour`."""
-    return _near(colour, pixels) / len(pixels) if pixels else 0.0
+def where(colour: Colour, pixels: Sequence[Colour]) -> list[bool]:
+    """Which of the `pixels` have a `colour`."""
+    r, g, b = colour
+    return [
+        abs(x - r) <= _NEAR and abs(y - g) <= _NEAR and abs(z - b) <= _NEAR
+        for x, y, z in pixels
+    ]
+
+
+def share(shown: Sequence[bool]) -> float:
+    """How much of a box has a colour, by `where` it is `shown`."""
+    return sum(shown) / len(shown) if shown else 0.0
+
+
+def in_place(shown: Sequence[bool], other: Sequence[bool]) -> float:
+    """The correlation of `where` a colour is in a box at two times; 0 when it is
+    all over the box or nowhere at one of them, which tells nothing of places."""
+    if any(all(look) or not any(look) for look in (shown, other)):
+        return 0.0
+    return correlation(shown, other)
 
 
 def main_colour(pixels: Sequence[Colour]) -> Colour | None:
@@ -457,12 +474,7 @@ def _flat(colour: Colour, inside: Sequence[Colour], ring: Sequence[Colour]) -> b
 
 def _near(colour: Colour, pixels: Sequence[Colour]) -> int:
     """How many of the `pixels` are within `_NEAR` of `colour`."""
-    r, g, b = colour
-    return sum(
-        1
-        for x, y, z in pixels
-        if abs(x - r) <= _NEAR and abs(y - g) <= _NEAR and abs(z - b) <= _NEAR
-    )
+    return sum(where(colour, pixels))
 
 
 def _ink(inside: Sequence[Colour], plate: Colour) -> Colour:

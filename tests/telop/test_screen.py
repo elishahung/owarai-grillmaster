@@ -83,13 +83,13 @@ class FlatScreen(Screen):
     def keyframes(self) -> Keyframes:
         return Keyframes([n * 2.0 for n in range(30)], 60.0, (1, 1), b"")
 
-    def share(self, time: float, box: Box, colour: Colour) -> float:
+    def where(self, time: float, box: Box, colour: Colour) -> list[bool]:
         there = any(
             text.span.start <= time < text.span.end
             and Rect(*text.box).overlap(Rect(*box)) > 0
             for text in self.texts
         )
-        return 0.5 if there else 1.0
+        return [True, not there]
 
     def on_strip(
         self, time: float, text: Box, outer: Box, plate: Colour, *, vertical: bool

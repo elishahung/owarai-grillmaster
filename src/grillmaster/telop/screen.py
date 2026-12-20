@@ -24,7 +24,7 @@ from grillmaster.telop.ground import (
     on_strip,
     patch,
     read_ground,
-    share,
+    where,
 )
 from grillmaster.telop.ocr import SAMPLE_SIZE
 from grillmaster.telop.scan import has_japanese, readable_lines
@@ -151,9 +151,10 @@ class Screen:
             )
         return self._grounds[asked]
 
-    def share(self, time: float, box: Box, colour: Colour) -> float:
-        """How much of a `box` has a `colour` at `time`, at the keyframes' size."""
-        return share(colour, self._patch(time, box))
+    def where(self, time: float, box: Box, colour: Colour) -> list[bool]:
+        """Which pixels of a `box` have a `colour` at `time`, at the keyframes'
+        size."""
+        return where(colour, self._patch(time, box))
 
     def main_colour(self, time: float, box: Box) -> Colour | None:
         """The colour there is most of in a `box` at `time`, at that size."""

@@ -13,7 +13,7 @@ from itertools import takewhile
 from typing import TYPE_CHECKING
 
 from grillmaster.core.timecode import TimeRange
-from grillmaster.telop.ground import same_colour
+from grillmaster.telop.ground import in_place, same_colour, share
 from grillmaster.telop.placement import faded_in, frame_box
 
 if TYPE_CHECKING:
@@ -32,6 +32,10 @@ _EDGE_S = 0.5
 # shows, and the letters too while it is this much like it.
 _STILL_THERE = 0.6
 _AS_MUCH = 0.2
+# And while where it shows correlates this much with where it did: a white shirt can
+# show as much white as a table's row
+# (docs/reports/2026-12-21_telop-plates-after-their-text.md).
+_IN_PLACE = 0.3
 # Looks that may find neither (a hand, a flash).
 _MISSED = 0.2
 # A change of colour is timed to this, and one shorter than this is none.
@@ -60,28 +64,44 @@ class Look:
     grounds: tuple[Ground, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class _Seen:
+    """A `ground` a spot was seen on, and which of its pixels showed the plate."""
+
+    ground: Ground
+    shown: list[bool]
+
+    def still(self, now: list[bool]) -> bool:
+        """Whether the plate shows `now` as it did around the letters."""
+        before = share(self.shown)
+        return (
+            abs(share(now) - before) <= _AS_MUCH * before
+            and in_place(self.shown, now) >= _IN_PLACE
+        )
+
+
 class Surface:
     """What the `spots` of one card are set on, first seen at `time`."""
 
     def __init__(self, screen: Screen, spots: Sequence[Spot], time: float) -> None:
         self._screen = screen
         self._spots = spots
-        # The grounds each spot has been seen on, with how much of it shows.
-        self._known = [
-            [(spot.ground, screen.share(time, spot.box, spot.ground.plate))]
-            for spot in spots
-        ]
+        # The grounds each spot has been seen on.
+        self._known = [[self._seen(spot, spot.ground, time)] for spot in spots]
         # The colours seen there that were the picture's.
         self._pictures: list[list[Colour]] = [[] for _ in spots]
 
+    def _seen(self, spot: Spot, ground: Ground, time: float) -> _Seen:
+        return _Seen(ground, self._screen.where(time, spot.box, ground.plate))
+
     def there(self, time: float) -> bool:
         """Whether the texts look to be there at `time`, read or not: their
-        surfaces show, and no more of them than with letters on."""
+        surfaces show, no more of them than with letters on, and around the same
+        letters."""
         return all(
             any(
-                abs(self._screen.share(time, spot.box, ground.plate) - share)
-                <= _AS_MUCH * share
-                for ground, share in known
+                seen.still(self._screen.where(time, spot.box, seen.ground.plate))
+                for seen in known
             )
             for spot, known in zip(self._spots, self._known, strict=True)
         )
@@ -131,7 +151,7 @@ class Surface:
             missed -= seen[-1].count(None)
             if missed < 0:
                 return None
-        first = tuple(known[0][0] for known in self._known)
+        first = tuple(known[0].ground for known in self._known)
         found: list[Look] = []
         for showing, at, looks in zip(showings, times, seen, strict=True):
             found += self._spans(showing, at, looks, first)
@@ -169,10 +189,11 @@ class Surface:
     def _ground(self, n: int, time: float) -> Ground | None:
         """What the `n`th spot is set on at `time`; `None` for the picture."""
         screen, spot, known = self._screen, self._spots[n], self._known[n]
-        for ground, share in known:
+        for seen in known:
+            shows = share(screen.where(time, spot.box, seen.ground.plate))
             # One that did not show then cannot still be there.
-            if screen.share(time, spot.box, ground.plate) >= _STILL_THERE * share > 0:
-                return ground
+            if shows >= _STILL_THERE * share(seen.shown) > 0:
+                return seen.ground
         if not spot.ground.sure:
             return None
         # A new colour is looked at closely once.
@@ -185,7 +206,7 @@ class Surface:
         if (
             ground is None
             or not (ground.sure or lit)
-            or any(same_colour(ground.plate, other.plate) for other, _ in known)
+            or any(same_colour(ground.plate, seen.ground.plate) for seen in known)
             or not screen.on_strip(
                 time, spot.box, spot.around, ground.plate, vertical=spot.vertical
             )
@@ -194,7 +215,7 @@ class Surface:
             return None
         if ground.sure:
             screen.lit.add(ground.plate)
-        known.append((ground, screen.share(time, spot.box, ground.plate)))
+        known.append(self._seen(spot, ground, time))
         return ground
 
 

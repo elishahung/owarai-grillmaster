@@ -564,19 +564,19 @@ _SIZE_RATIO = 3.5
 # Share of the shorter line two boxes must share vertically to be on one row
 # (horizontally to be in one column of a vertical card).
 _ROW_OVERLAP = 0.5
-# A line `_VERTICAL` times taller than wide, in pixels, is set vertically. A
+# A line `VERTICAL_RATIO` times taller than wide, in pixels, is set vertically. A
 # vertical and a horizontal line share a card only when one labels the
 # other: at most `_LABEL_CHARS` characters, each at most `_LABEL_SIZE` of the
 # other line's (このあと or 私の好きは beside a caption); otherwise they are
 # two cards (a speech bubble beside a vertical caption, a corner title over
 # one).
-_VERTICAL = 1.2
+VERTICAL_RATIO = 1.2
 _LABEL_CHARS = 6
 _LABEL_SIZE = 0.75
 
 
 def _is_vertical(box: Box) -> bool:
-    return box[3] - box[1] > _VERTICAL * (box[2] - box[0]) / _ASPECT
+    return box[3] - box[1] > VERTICAL_RATIO * (box[2] - box[0]) / _ASPECT
 
 
 def char_size(box: Box) -> float:

@@ -75,6 +75,11 @@ _TINT = 50
 _CONTRAST = 80
 _INK = 0.06
 _LIGHT = 127
+# Thin letters are mostly blurred into their plate: a colour within `_MIXED` of
+# a mix of the plate with black or white is theirs only when nothing in the box
+# goes on further that way, on `_PURE` of it.
+_MIXED = 24
+_PURE = 0.01
 _BLACK: Colour = (16, 16, 16)
 _WHITE: Colour = (255, 255, 255)
 
@@ -485,9 +490,24 @@ def _ink(inside: Sequence[Colour], plate: Colour) -> Colour:
     readable = [pixel for pixel in inside if abs(luma(pixel) - light) >= _CONTRAST]
     if len(readable) >= _INK * len(inside):
         ink = _most_common(readable)
-        if max(ink) - min(ink) >= _TINT:
+        if max(ink) - min(ink) >= _TINT and not _blurred(ink, plate, inside):
             return ink
     return _BLACK if light > _LIGHT else _WHITE
+
+
+def _blurred(ink: Colour, plate: Colour, inside: Sequence[Colour]) -> bool:
+    """Whether an `ink` is black or white letters blurred into their `plate`."""
+    pure = _WHITE if luma(ink) > luma(plate) else _BLACK
+    part = median(
+        (seen - on) / (full - on)
+        for seen, on, full in zip(ink, plate, pure, strict=True)
+        if full != on
+    )
+    if apart(ink, mixed(plate, pure, part)) > _MIXED:
+        return False
+    nearer = apart(ink, pure) - _MIXED
+    further = sum(apart(pixel, pure) < nearer for pixel in inside)
+    return further >= _PURE * len(inside)
 
 
 def apart(a: Colour, b: Colour) -> int:
@@ -512,6 +532,14 @@ def _most_common(pixels: Sequence[Colour]) -> Colour:
     ((common, _),) = Counter(map(binned, pixels)).most_common(1)
     shades = [pixel for pixel in pixels if binned(pixel) == common]
     return middle(shades)
+
+
+def mixed(start: Colour, end: Colour, share: float) -> Colour:
+    """The colour a `share` of the way from `start` to `end`."""
+    red, green, blue = (
+        round(low + (high - low) * share) for low, high in zip(start, end, strict=True)
+    )
+    return (red, green, blue)
 
 
 def middle(colours: Sequence[Colour]) -> Colour:

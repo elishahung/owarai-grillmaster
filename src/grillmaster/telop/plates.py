@@ -58,6 +58,9 @@ _ROWS = 3
 _APART = 1.5
 
 
+ANYWHERE = Rect(-math.inf, -math.inf, math.inf, math.inf)
+
+
 class OffPlate(Enum):
     """Why a translation is not set on its card's own lines."""
 
@@ -99,6 +102,8 @@ class Entry:
     cell: Rect
     most: float = math.inf
     align: Align = Align.MIDDLE
+    # What the box never goes past: the texts beside it left as they are.
+    limit: Rect = ANYWHERE
 
     @property
     def biggest(self) -> int:
@@ -232,7 +237,7 @@ def _fitted(
     `biggest` that fits: inside its cell, else over the lines around it."""
     if not view.hides(entry.text, 0.98):  # off the picture (a package crop)
         return None
-    for within in (entry.cell, view):
+    for within in (entry.cell, view.within(entry.limit)):
         best: Plate | None = None
         for wider in _WIDER:
             room = min(wider * entry.text.width + 2 * PAD, _around(entry, within))

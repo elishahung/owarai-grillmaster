@@ -13,8 +13,9 @@ from itertools import takewhile
 from typing import TYPE_CHECKING
 
 from grillmaster.core.timecode import TimeRange
+from grillmaster.telop.geometry import span
 from grillmaster.telop.ground import in_place, same_colour, share
-from grillmaster.telop.placement import faded_in, frame_box
+from grillmaster.telop.placement import faded_in, frame_box, on_canvas
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
@@ -43,12 +44,18 @@ _TIMED_S = 0.2
 _FLASH_S = 0.6
 # What a strip about as high as its text ends within, in the text's height.
 STRIP = 1.0
+# Rows this close, in the height of the lower of the two, are on one plate (a group
+# name over a name) when neither is higher than this many times the other (a caption
+# by a small label).
+_NEXT_ROW = 0.5
+_LIKE_ROW = 2.0
 
 
 @dataclass(frozen=True, slots=True)
 class Spot:
     """One text by its box on the frame, what it is set on, and the box just
-    around it, which a strip about as big as the text does not fill."""
+    around it and the rows next to it, which a plate about as big as them does not
+    fill."""
 
     box: Box
     around: Box
@@ -86,6 +93,7 @@ class Surface:
     def __init__(self, screen: Screen, spots: Sequence[Spot], time: float) -> None:
         self._screen = screen
         self._spots = spots
+        self._time = time
         # The grounds each spot has been seen on.
         self._known = [[self._seen(spot, spot.ground, time)] for spot in spots]
         # The colours seen there that were the picture's.
@@ -142,29 +150,31 @@ class Surface:
 
     def over(self, showings: Sequence[TimeRange]) -> list[Look] | None:
         """What the texts are set on over the `showings`, in spans of one colour
-        each; `None` when it is the picture, or changes like one."""
-        times = [self._looks(showing) for showing in showings]
-        missed = _MISSED * sum(map(len, times))
-        seen: list[list[tuple[Ground, ...] | None]] = []
-        for each in times:
-            seen.append([self._at(time) for time in each])
-            missed -= seen[-1].count(None)
+        each; `None` when it is the picture, or changes like one. A showing most
+        looks do not find the surface in is none of it, not moments missed: the
+        colour of the others would be a patch there."""
+        every = [(showing, self._looks(showing)) for showing in showings]
+        missed = _MISSED * sum(len(times) for _, times in every)
+        kept: list[tuple[TimeRange, list[float], list[tuple[Ground, ...] | None]]] = []
+        for showing, times in every:
+            seen = [self._at(time) for time in times]
+            lost = seen.count(None)
+            missed -= lost
             if missed < 0:
                 return None
-        first = tuple(known[0].ground for known in self._known)
-        found: list[Look] = []
-        for showing, at, looks in zip(showings, times, seen, strict=True):
-            found += self._spans(showing, at, looks, first)
-        return found
+            if 2 * lost <= len(seen):
+                kept.append((showing, times, seen))
+            elif showing.start <= self._time < showing.end:
+                return None
+        return [look for each in kept for look in self._spans(*each)]
 
     def _spans(
         self,
         showing: TimeRange,
         times: Sequence[float],
         looks: Sequence[tuple[Ground, ...] | None],
-        first: tuple[Ground, ...],
     ) -> list[Look]:
-        now = next((look for look in looks if look is not None), first)
+        now = next(look for look in looks if look is not None)
         start, before = showing.start, showing.start
         spans: list[Look] = []
         for time, look in zip(times, looks, strict=True):
@@ -226,19 +236,44 @@ def surface_of(
     frame: PictureBox,
 ) -> Surface:
     """What the `texts` of a `card` are set on."""
+    at = card.looked_at
+    up = [
+        on_canvas(text.box, frame)
+        for text in screen.texts
+        if text.span.start <= at < text.span.end
+    ]
     return Surface(
         screen,
         [
             Spot(
                 frame_box(text, frame),
-                frame_box(text.grown(STRIP * card.character), frame),
+                frame_box(
+                    _with_rows(card, text, up).grown(STRIP * card.character), frame
+                ),
                 ground,
                 card.vertical,
             )
             for text, ground in texts
         ],
-        card.looked_at,
+        at,
     )
+
+
+def _with_rows(card: Card, text: Rect, up: Iterable[Rect]) -> Rect:
+    """A `text` of a `card` with those of the texts `up` that are the rows right
+    above and below it."""
+    laid = card.lay(text)
+    rows = [laid]
+    for other in map(card.lay, up):
+        shared = min(laid.x1, other.x1) - max(laid.x0, other.x0)
+        low, high = sorted((laid.height, other.height))
+        if (
+            shared > 0
+            and high <= _LIKE_ROW * low
+            and laid.distance(other) <= _NEXT_ROW * low
+        ):
+            rows.append(other)
+    return card.stand(span(rows))
 
 
 def _turn(

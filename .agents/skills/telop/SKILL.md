@@ -277,7 +277,9 @@ libass's own vertical mode (style `TelopVertical`: font `@<font>`, angle
 270; one event per column), right of the card or left when right does not fit, centred on it
 top to bottom. That mode turns Latin runs but keeps horizontal glyphs for
 brackets, ellipses, dashes and waves beside CJK, so `placement._VERTICAL_FORMS`
-swaps in the vertical presentation forms (measured; commas and stops stay).
+swaps in the vertical presentation forms (measured; commas and stops stay), and
+`set_upright` the full-width forms of letters and digits where all in the column are
+single ones (`第1輪`; with a `12` or `M-1` among them they all lie: one column, one way).
 Lines split into evenly filled columns, and 2-3× shorter column layouts are
 tried at `_MORE_COLUMNS` per extra column, so it fits beside a card with
 another card above or below it.
@@ -362,7 +364,9 @@ the box read for its text); cut afterwards, the letters no longer fitted and the
 grid was lost. Inside its cell the box covers the letters that stick
 out of `ocr.text_box` (it takes too much off big texts) up to the first row or
 column of pixels without any, at most 8 px past the detector's box
-(`ground.letters_around`).
+(`ground.letters_around`). It stops halfway into an untranslated row or column right
+beside it (`settle._limit`): the two detector boxes run into each other, and the plate
+of a group name cut the name in half. Never along the text: its ends are its letters.
 In the cell letters are set narrower (down to `_NARROWEST`, as
 broadcast captions are) before smaller, and on a board no bigger than most of
 those over texts of about the same height (`settle._level`; owner, 2026-12-20).
@@ -392,9 +396,12 @@ to cut apart by rule (14 of 2,183 lines, half of them misread), so
 small corner text changed colour and came and went with the picture behind it, "if it
 cannot be steady, take it out"). Before anything goes over a text, what it is set on is
 looked at through all of its showings: the same colour throughout, or a strip that
-ends around the text and changes as a whole (a row lit up: the box changes with it, at
-that moment). Else it is the picture (`OffPlate.CHANGES`), and nothing goes over it at
-any time; one that also comes back is left out. The looks are the video's keyframes,
+ends around the text and the rows right next to it (a name plate's two) and changes as a
+whole (a row lit up: the box changes with it, at that moment). Else it is the picture
+(`OffPlate.CHANGES`), and nothing goes over it at any time; one that also comes back is
+left out. A few looks may miss the surface (a
+hand, a flash), but a showing where most do has no plate: it got the colour of the
+others. The looks are the video's keyframes,
 all read in one pass (`media.frames.read_keyframes`, seconds an episode, the other
 frames dropped unread); stills are
 read only for the colours themselves and to time a change. Do not read a colour anew

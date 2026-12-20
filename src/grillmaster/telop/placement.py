@@ -20,6 +20,7 @@ translations off the rest of the text on the picture.
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -126,6 +127,9 @@ _VERTICAL_FORMS = str.maketrans(
         "?": "？",
     }
 )
+# Letters and digits, with the marks that hold a number or a name together.
+_RUN = re.compile(r"[.,%+&'/-]*[A-Za-z0-9](?:[A-Za-z0-9.,:%+&'/-]*[A-Za-z0-9%+])?")
+_FULL_WIDTH = ord("\N{FULLWIDTH DIGIT ZERO}") - ord("0")
 # A broken line's part may be 20 % longer or shorter than an even one to end
 # after a pause rather than inside a phrase (owner's call, 2026-10-29).
 _BREAKS = LineBreaks(FONT_SIZE, uneven=0.2)
@@ -264,7 +268,12 @@ def _layout(lines: tuple[str, ...], *, vertical: bool) -> Layout:
 
 
 def set_upright(line: str) -> str:
-    """A `line` with the marks libass would leave lying in a column."""
+    """A `line` with what libass would leave lying in a column stood up: its
+    marks, and letters and digits that are all by themselves (the 1 of a first
+    round) in their full-width form, as in print. With a longer run among them
+    (`M-1`, 12), which can only lie, they all lie: one column, one way."""
+    if all(len(run) == 1 for run in _RUN.findall(line)):
+        line = _RUN.sub(lambda run: chr(ord(run[0]) + _FULL_WIDTH), line)
     return line.translate(_VERTICAL_FORMS)
 
 

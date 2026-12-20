@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from grillmaster.telop.ground import Still, apart, luma, middle
+from grillmaster.telop.ground import Still, apart, luma, middle, mixed
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -159,7 +159,7 @@ def _pieces(picture: Still, box: Box, ground: Ground) -> list[tuple[Box, Colour]
             y0 = box[1] + n * high
             y1 = y0 + high + _UNDER / picture.height
             piece = (x0, y0, min(x1, box[2]), min(y1, box[3]))
-            pieces.append((piece, _between(*ends, (n + 0.5) / bands)))
+            pieces.append((piece, mixed(*ends, (n + 0.5) / bands)))
     return pieces
 
 
@@ -178,7 +178,7 @@ def _ends(picture: Still, strip: _Pixels, ground: Ground) -> _Ends | None:
     if not rims:
         return None
     ends = (rims[0], rims[-1])
-    shades = (*ends, _between(*ends, 0.5))
+    shades = (*ends, mixed(*ends, 0.5))
     if abs(luma(shades[-1]) - luma(ground.ink)) < _READS:
         return None
     inside = picture.within(x0, y0, x1, y1)
@@ -198,10 +198,3 @@ def _evened(strips: Sequence[_Ends]) -> list[_Ends]:
         (middle([ends[0] for ends in some]), middle([ends[1] for ends in some]))
         for some in around
     ]
-
-
-def _between(start: Colour, end: Colour, share: float) -> Colour:
-    red, green, blue = (
-        round(low + (high - low) * share) for low, high in zip(start, end, strict=True)
-    )
-    return (red, green, blue)

@@ -20,7 +20,7 @@ from grillmaster.telop.follow import following
 from grillmaster.telop.geometry import Rect, span
 from grillmaster.telop.ground import Ground
 from grillmaster.telop.placement import Card, Placed, card_of
-from grillmaster.telop.plates import Entry, rows_for, set_on_plates
+from grillmaster.telop.plates import ANYWHERE, Entry, rows_for, set_on_plates
 from grillmaster.telop.preview import (
     _placement_notes,  # pyright: ignore[reportPrivateUsage]
 )
@@ -35,6 +35,7 @@ from grillmaster.telop.screen import (
 from grillmaster.telop.select import TelopSubtitle, TelopSubtitles
 from grillmaster.telop.settle import (
     _boards,  # pyright: ignore[reportPrivateUsage]
+    _limit,  # pyright: ignore[reportPrivateUsage]
 )
 from grillmaster.telop.surface import Surface
 
@@ -453,6 +454,63 @@ def test_a_column_is_set_on_its_strip(fake_ffmpeg: FakeFfmpeg):
         assert span([plate.box, text]) == plate.box
     assert "\\fn@Noto Sans CJK TC\\frz270" in drawn[-1]
     assert drawn[-1].endswith("第5組﹁Evers﹂")
+
+
+def test_a_plate_does_not_cut_into_a_name_left_as_it_is(fake_ffmpeg: FakeFfmpeg):
+    # チャンスの時間 #390, 37:55: the group's column is translated, the name's, read
+    # in a box that runs into it, reads right as it is.
+    columns: list[tuple[Box, Box]] = [
+        (
+            (x0 / 1920, 57 / 1080, (x0 + 29) / 1920, 146 / 1080),
+            ((x0 - 23) / 1920, 77 / 1080, (x0 + 8) / 1920, 177 / 1080),
+        )
+        for x0 in range(276, 1800, 300)
+    ]
+    board = telops(*(("前大仰天", [group]) for group, _ in columns), ja="元大仰天")
+    for item, (_, name) in zip(board.items, columns, strict=True):
+        item.beside = [name]
+    screen = flat_screen(fake_ffmpeg, [box for pair in columns for box in pair])
+
+    placed = place(board, screen=screen)
+
+    for each, (group, _) in zip(placed, columns, strict=True):
+        (plate,) = each.plates or []
+        # Halfway between the two boxes; the name's letters end there.
+        assert plate.box.x0 == pytest.approx(group[0] * 1920 + 4)
+
+
+def test_a_text_is_covered_to_its_ends_whatever_runs_into_them():
+    # The same, 54:50: the box around a slanted label runs into the end of a column.
+    name = Rect(100, 50, 300, 90)
+
+    assert _limit(name, [Rect(290, 0, 400, 140)]) == ANYWHERE
+    assert _limit(name, [Rect(310, 40, 400, 100)]).x1 == 310
+    assert _limit(name, [Rect(310, 100, 400, 140)]) == ANYWHERE
+    assert _limit(name, [Rect(90, 84, 310, 130)]).y1 == 87
+
+
+def test_a_small_text_between_two_rows_keeps_room_for_its_letters():
+    row = Rect(100, 500, 400, 528)
+    above, below = Rect(100, 476, 400, 504), Rect(100, 524, 400, 552)
+
+    assert _limit(row, [above]).y0 == 502
+    assert _limit(row, [above, below]) == ANYWHERE
+
+
+def test_one_translation_over_a_row_and_a_column_is_told_to_the_selector(
+    fake_ffmpeg: FakeFfmpeg,
+):
+    # The same, 39:07: a stamp with a round (a row) over its result (a column).
+    stamps: list[list[Box]] = [
+        [(x0, 0.08, x0 + 0.075, 0.14), (x0 + 0.01, 0.15, x0 + 0.065, 0.32)]
+        for x0 in (0.01, 0.2, 0.4, 0.6, 0.8)
+    ]
+    board = telops(*(("第1輪晉級", boxes) for boxes in stamps), ja="1回戦 / 通過")
+    screen = flat_screen(fake_ffmpeg, [box for boxes in stamps for box in boxes])
+
+    notes = _placement_notes(place(board, screen=screen, follow=False))
+
+    assert sum("a row and a column" in note for note in notes) == len(stamps)
 
 
 def test_a_column_s_letters_are_not_held_against_its_length(
@@ -985,6 +1043,29 @@ def test_a_text_as_high_as_its_strip_shows_the_strip_beside_it(
 
     # Black text is no colour of its own: it takes the black that reads here.
     assert colours(screen.ground(1.0, (0.2, 0.2, 0.5, 0.3))) == (strip, (16, 16, 16))
+
+
+@pytest.mark.parametrize(
+    ("core", "ink"),
+    [((250, 250, 250), WHITE), ((215, 154, 198), (215, 154, 198))],
+    ids=["white letters blurred into their plate", "pale pink letters"],
+)
+def test_thin_letters_have_the_colour_they_are_not_blurred_to(
+    monkeypatch: pytest.MonkeyPatch, fake_ffmpeg: FakeFfmpeg, core: Colour, ink: Colour
+):
+    # チャンスの時間 #390, 37:55: a small serif name, pale pink on purple.
+    plate = (143, 52, 120)
+    frame = still(
+        *(
+            ((0.2 + n * 0.02, 0.2, 0.208 + n * 0.02, 0.3), (215, 154, 198))
+            for n in range(15)
+        ),
+        *(((0.203 + n * 0.02, 0.2, 0.205 + n * 0.02, 0.3), core) for n in range(15)),
+        ground=[plate],
+    )
+    screen = screen_over(monkeypatch, fake_ffmpeg, frame)
+
+    assert colours(screen.ground(1.0, (0.2, 0.2, 0.5, 0.3))) == (plate, ink)
 
 
 def test_a_table_s_cell_is_not_the_colour_of_its_lines(

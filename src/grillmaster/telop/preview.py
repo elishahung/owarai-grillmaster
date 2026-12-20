@@ -17,6 +17,7 @@ from grillmaster.telop.errors import TelopError
 from grillmaster.telop.placement import faded_in
 from grillmaster.telop.plates import READABLE, OffPlate
 from grillmaster.telop.render import HEADER, draw, place
+from grillmaster.telop.scan import VERTICAL_RATIO
 from grillmaster.telop.select import TelopSelection, make_validator, to_subtitles
 
 if TYPE_CHECKING:
@@ -130,6 +131,14 @@ def _placement_notes(placed: Sequence[Placed]) -> list[str]:
             how = "not drawn" if each.left_out else "beside its text, not over it"
             notes.append(f"{_named(each)}: {how}; {_OF_AN_ENTRY[each.off]}")
         elif each.plates:
+            own = each.card.own
+            if any(line.height >= VERTICAL_RATIO * line.width for line in own) and any(
+                line.width >= VERTICAL_RATIO * line.height for line in own
+            ):
+                notes.append(
+                    f"{_named(each)}: one translation over a row and a column: give "
+                    "each its own entry, on its own lines"
+                )
             if lost := _lost_ranks(each.card.item):
                 notes.append(
                     f"{_named(each)}: covers the {', '.join(lost)} its text begins "

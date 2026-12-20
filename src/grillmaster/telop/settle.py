@@ -49,6 +49,9 @@ from grillmaster.telop.placement import (
     up_with,
 )
 from grillmaster.telop.plates import (
+    ANYWHERE,
+    READABLE,
+    ROW_HEIGHT,
     Entry,
     OffPlate,
     rows_for,
@@ -118,6 +121,9 @@ _LONE_HEIGHT = 60 / 1080
 # Share of the time a translation is up that its card's lines must keep their
 # place for it to be set on them.
 _IN_PLACE = 0.7
+# A box stops halfway into an untranslated row beside its text, when that cuts no
+# more than this share off the text: else the two are not rows side by side.
+_CUT = 0.2
 # With no clean spot a translation moves to one that hides at most this share of
 # the text it hides now.
 _MUCH_LESS = 0.5
@@ -401,6 +407,7 @@ class _Settling:
             rect: canvas_rect(box, self._frame)
             for rect, box in zip(card.own, card.item.boxes, strict=True)
         }
+        beside = [lay(text) for text in self.around[n].untranslated]
         every: list[Entry] = []
         for line, rows, own, text, ground in zip(
             card.lines, own_rows, stood_for, spans, grounds, strict=True
@@ -408,16 +415,18 @@ class _Settling:
             letters, cell = self._room(
                 card, text, span([read_in[rect] for rect in own]), ground.plate
             )
+            limit = _limit(lay(text), beside)
             every.append(
                 Entry(
                     set_upright(line) if card.vertical else line,
-                    lay(letters),
+                    lay(letters).within(limit),
                     rows=len(rows),
                     # That of its main text, not of a small label read beside it.
                     height=lay(max(own, key=lambda rect: rect.area)).height,
                     ground=ground,
-                    cell=lay(cell),
+                    cell=lay(cell).within(limit),
                     align=alignment(rows, up),
+                    limit=limit,
                 )
             )
         # A line that reads like its text (a score, a name in kanji) is left to
@@ -564,6 +573,39 @@ def _keeps_text(entry: Entry, cut: Entry) -> bool:
         for each in (entry, cut)
     )
     return before - after <= _PAST * entry.text.height
+
+
+def _limit(text: Rect, beside: Iterable[Rect]) -> Rect:
+    """How far a box over a `text`, laid down, may go for the texts `beside` it:
+    halfway into a row above or below it, whose box runs into its own, and up to
+    what is past its ends. One that runs into those is no limit: there are letters
+    of its own. There is none either between two rows that leave no room for letters
+    one can read: a translation is worth more than their edges."""
+    limit = ANYWHERE
+    for other in beside:
+        # How far the other is from each side of the text; less than none where
+        # the boxes overlap.
+        left, right = text.x0 - other.x1, other.x0 - text.x1
+        above, below = text.y0 - other.y1, other.y0 - text.y1
+        aside, apart = max(left, right), max(above, below)
+        if aside > 0 and apart > 0:
+            continue  # off a corner: the box may go on past it
+        if aside > apart:
+            if aside < 0:
+                continue
+            edge = (
+                replace(ANYWHERE, x0=other.x1)
+                if aside == left
+                else replace(ANYWHERE, x1=other.x0)
+            )
+        elif -apart / 2 > _CUT * text.height:
+            continue
+        elif apart == above:
+            edge = replace(ANYWHERE, y0=min(other.y1, (other.y1 + text.y0) / 2))
+        else:
+            edge = replace(ANYWHERE, y1=max(other.y0, (other.y0 + text.y1) / 2))
+        limit = limit.within(edge)
+    return limit if limit.height >= READABLE * ROW_HEIGHT else ANYWHERE
 
 
 def _off_rows(entry: Entry, kept: Sequence[Rect]) -> Rect:

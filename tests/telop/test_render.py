@@ -15,7 +15,7 @@ from grillmaster.subtitles.ass import (
     text_width,
 )
 from grillmaster.telop.ocr import text_box
-from grillmaster.telop.placement import FONT_SIZE
+from grillmaster.telop.placement import FONT_SIZE, set_upright
 from grillmaster.telop.render import (
     STYLE_NAME,
     VERTICAL_STYLE_NAME,
@@ -705,3 +705,24 @@ def test_a_vertical_translation_takes_shorter_columns_to_stay_beside_its_card():
     tops = {y for _, y, _ in placed}
     assert len(tops) == 1
     assert min(box[1] for box in PROFILE) * 1080 <= tops.pop()
+
+
+@pytest.mark.parametrize(
+    ("line", "stood"),
+    [
+        ("第1輪", "第１輪"),
+        ("橋本N。", "橋本Ｎ。"),
+        ("M-1邀約", "M-1邀約"),
+        ("2勝1敗", "２勝１敗"),
+        ("10款中3款", "10款中3款"),
+        ("3/8", "3/8"),
+        ("Q&A時間", "Q&A時間"),
+        ("B'z", "B'z"),
+        ("打率.3", "打率.3"),
+        ("屁股-1大獎賽", "屁股-1大獎賽"),
+        ("Roger沖繩", "Roger沖繩"),
+    ],
+)
+def test_a_letter_or_digit_by_itself_stands_in_a_column(line: str, stood: str):
+    # チャンスの時間 #390, 39:07: the 1 of 第1輪 lay on its side.
+    assert set_upright(line) == stood

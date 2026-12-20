@@ -127,9 +127,11 @@ def following(
         looks = surface.over(showings)
         if looks is None:
             # `settle.py` found it steady, on its texts' boxes and not its plates':
-            # that stands, its place beside the card is given up.
+            # that stands with its card, its place beside which is given up.
             own = tuple(ground for _, ground in _spots(each))
-            looks = [Look(time, own) for time in showings]
+            looks = [
+                Look(time, own) for time in showings if time.overlaps(each.card.up)
+            ]
         followed += [_at(each, look) for look in looks]
     # Where the same texts have a plate for most of its time now, nothing is left
     # to say beside them.

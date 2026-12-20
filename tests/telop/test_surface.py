@@ -105,6 +105,31 @@ def test_nothing_goes_over_a_picture_that_changes(showings: int):
     assert surface(shown, picture=True).over(times) is None
 
 
+def test_a_showing_on_another_surface_does_not_take_the_colour_of_the_rest():
+    # チャンスの時間 #390, 38:51: a name plate, pink there and grey in its other five
+    # showings, with a keyframe in each; the pink one passed for a moment missed.
+    shown = {0.0: (WHITE, LETTERS), 10.0: (VIOLET, LETTERS), 12.0: (WHITE, LETTERS)}
+    others = [TimeRange(n, n + 2) for n in (0, 4, 14, 18, 22)]
+    showings = sorted([*others, TimeRange(10, 12)], key=lambda time: time.start)
+
+    looks = surface(shown, picture=True).over(showings)
+
+    assert looks is not None
+    assert [look.time for look in looks] == others
+    # The translation's own showing is not left out: nothing goes over it at all.
+    assert surface(shown, picture=True, seen_at=11.0).over(showings) is None
+
+
+def test_a_showing_mostly_on_another_surface_is_left_out():
+    shown = {0.0: (WHITE, LETTERS), 31.0: (VIOLET, LETTERS)}
+    first, other = TimeRange(0, 26), TimeRange(29, 37)
+
+    looks = surface(shown, picture=True).over([first, other])
+
+    assert looks is not None
+    assert [look.time for look in looks] == [first]
+
+
 def test_a_text_the_scan_missed_is_there_while_its_letters_are():
     # The same, 43:50: one year's result read four seconds after the others.
     shown = {0.0: (WHITE, BARE), 5.2: (WHITE, LETTERS), 15.0: (WHITE, BARE)}

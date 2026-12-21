@@ -13,7 +13,7 @@ once, without OCR or an agent run.
   character size).
 - `placed <project> <from> [<to>]`: the last selection's translations around a
   time as they are placed now: beside their cards, as a small note against their
-  text (its box in pixels, the size of its letters, its colours), or left out.
+  text, with its box in pixels, the size of its letters and its colours.
 - `frames <project> <time>...`: stills at those times, saved to a temp
   folder; their paths are printed.
 - `diff <baseline scan.py> [<project>...]`: the offered cards a baseline
@@ -370,16 +370,15 @@ def placed_command(project: str, start: str, end: str | None) -> None:
         box = note.box if note else each.rect
         if item.end < lo or item.start > hi:
             continue
-        how = "out" if each.left_out else "note" if note else "beside"
+        how = "note" if note else "beside"
         print(
             f"{item.start:7.1f}-{item.end:7.1f} {how} {item.ja} => "
             f"{item.zh.replace(chr(10), ' | ')}"
         )
-        if not each.left_out:
-            size = f" {note.size}px x{note.narrow:.2f}" if note else ""
-            print(
-                f"{'':16}({box.x0:.0f},{box.y0:.0f})-({box.x1:.0f},{box.y1:.0f}){size} {each.look}"
-            )
+        size = f" {note.size}px x{note.narrow:.2f}" if note else ""
+        print(
+            f"{'':16}({box.x0:.0f},{box.y0:.0f})-({box.x1:.0f},{box.y1:.0f}){size} {each.look}"
+        )
 
 
 def _place(layout: ProjectLayout) -> str:

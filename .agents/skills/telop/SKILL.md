@@ -247,7 +247,8 @@ location show), not settings.
 
 `settle.py` decides, `render.py` draws the events. Many that come up together are
 small notes (below); `placement.py`, which knows the translated cards only, places
-the rest. There every translation sits beside its own card (`\pos`, size 42;
+the rest. There every translation sits beside its own card (`\pos`, 0.8 of its
+letters, 28-42 px: beside a small corner caption 42 outshouted it, owner 2026-12-21;
 owner's call: one place for the eye, where the card is — a top line plus
 some beside cards made the gaze drift): right below it (one side for every
 item of a list), right above only when below does not fit in the picture;
@@ -328,26 +329,38 @@ package draw a `TelopLayer` (translations with their screen, `_telop.layer`;
 telops without their scan fail). Two ways, decided in this order:
 
 - **A crowd** (`settle._crowds`: >= 5 translations up within 1.5 s, less a caption twice
-  as high as the usual one) is set as notes: beside their cards that many covered the
-  faces over name plates and pushed each other out of place.
+  as high as the usual one), and texts set alike in a row or a column while up at the
+  same time (`align.in_list`; a row of plates is often read one plate at a time), are
+  set as notes: beside their cards that many covered the faces over name plates and
+  pushed each other out of place, and a few among them looked out of line. So is a
+  translation of lines far apart (`_scattered`: well under each other, or also off to one
+  side): beside its card as one block it was by none of them (owner, 2026-12-21).
 - Every other one is beside its card, and stays there unless that spot hides >= 30 % of
   an untranslated Japanese text (not small print: under half the card's character size)
-  or lies on one with half of itself; every other spot is kept exactly (as plain
+  or lies on one with half of itself, or has another text across the gap to its own
+  card (`_apart`, small print aside: under the row of plates below its banner a
+  translation read as theirs, owner 2026-12-21); every other spot is kept exactly (as plain
   obstacles for every translation such texts made as many spots worse as better,
   2026-10-28). A date, a price, a score or one letter by itself (a group's C, an
   answer's A, which no card has) counts as such a text (`ScreenText.informs`).
-  It then moves to a spot by its card where it hides nothing (`_free_spot`, sides
-  included), else it becomes a note. The `returning` ones come last, and keep a spot
-  only right by their text and hiding nothing.
+  It then moves to a spot facing its card that hides nothing (`_free_spot`: below or
+  above a row, right or left of a column, never at its ends, where a translation read
+  on as the rest of the text; owner 2026-12-21), else becomes a note. The `returning`
+  ones come last, and keep a spot only right by their text and hiding nothing.
 
 **Notes** (`margin.py`; owner, 2026-12-21: like a gloss, small, in the card's colours,
 tidy). Their letters, not their rows, lie against the box of their text, and they are
 columns when that text is one (`margin._turned`), whatever was read with it. One way to
-set them: under the text (right of a column), else on its other side;
-else over its own edge, by as little as hides no other text; not drawn when that is not
-enough. Only the texts of a list (three or more alike, next to each other in a column or
-a row, `align.in_list`) never take the other side: there one note above its row stood
-out of line and read as the last row's. Never loosen the last: a note over a neighbour is worse than none. All of
+set them: under the text (right of a column), else on its other side; else over its own
+edge, by as little as hides no other text. At each height it is level with the others
+first, then (not in a column of rows) anywhere along its text. Texts in a column of rows
+(`align.in_column`) take the other side only after every spot under them: there one note
+above its row stood out of line and read as the last row's. They keep off the rows of any
+cue up with them where there is room, else go under it (owner, 2026-12-21: its backing
+box hides no more than leaving them out); where none fits, they are set at `SMALLEST`
+(20 px), and last over the middle of their own text (the inset the owner first asked
+for): a note is the last resort, never left out (owner, 2026-12-21). A reading mostly
+over its own text (`_SAME`) is that text read again, not another. All of
 a crowd are one size, 0.42 of the height of their texts (26-34 px), and level with their
 left, middle or right as the column these stand in is (`align.py`: three texts or more,
 two may be level by chance; a list flush left often ends level too, its long rows

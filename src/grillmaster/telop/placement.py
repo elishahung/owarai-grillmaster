@@ -41,8 +41,12 @@ if TYPE_CHECKING:
     from grillmaster.telop.scan import Box
     from grillmaster.telop.select import TelopSubtitle
 
-# Smaller than the dialogue: it sits in the picture, often between cards.
+# Smaller than the dialogue: it sits in the picture, often between cards. A translation
+# is also smaller than its text, this share of its letters (owner, 2026-12-21: beside a
+# small corner caption 42 outshouted it), but no smaller than `_SMALLEST`.
 FONT_SIZE = 42
+_SHARE = 0.8
+_SMALLEST = 28
 # Keeps a translation inside the picture.
 MARGIN_H = 60
 MARGIN_V = 28
@@ -85,8 +89,8 @@ _AMBIGUOUS = 1.0
 CLEAR = 0.1
 # Letters are at most this much higher than wide.
 _TALLEST = 1.6
-# A rendered line's height, outline included (a vertical column's width).
-LINE = FONT_SIZE * 1.2
+# A rendered line's height in its font size, outline included (a column's width).
+LINE = 1.2
 # A card up longer than `MAX_SHOWN_S + SHOWN_TOLERANCE_S` has its
 # translation leave `MAX_SHOWN_S` after it appears: by then it is read
 # (owner's call; most cards are up 4-8 s). A shorter card keeps it to the end.
@@ -99,7 +103,7 @@ _SETTLED_S = 1.5
 # beside CJK in `VERTICAL_STYLE_NAME`, so they take their vertical forms
 # (measured 2026-10-28); commas, stops, colons and semicolons keep theirs.
 # Each line is a column, right to left; a column too long for the room goes
-# on in the next one (`_BREAKS`).
+# on in the next one (`_breaks`).
 _VERTICAL_FORMS = str.maketrans(
     {
         "「": "\N{PRESENTATION FORM FOR VERTICAL LEFT CORNER BRACKET}",
@@ -136,7 +140,7 @@ _RUN = re.compile(r"[.,%+&'/-]*[A-Za-z0-9](?:[A-Za-z0-9.,:%+&'/-]*[A-Za-z0-9%+])
 _FULL_WIDTH = ord("\N{FULLWIDTH DIGIT ZERO}") - ord("0")
 # A broken line's part may be 20 % longer or shorter than an even one to end
 # after a pause rather than inside a phrase (owner's call, 2026-10-29).
-_BREAKS = LineBreaks(FONT_SIZE, uneven=0.2)
+_UNEVEN = 0.2
 # Setting a vertical translation in more, shorter columns to fit beside its
 # card costs this much per extra column (against `_AWAY` per picture height
 # it moves).
@@ -171,6 +175,12 @@ class Layout:
     lines: tuple[str, ...]
     lengths: tuple[float, ...]
     vertical: bool
+    size: int
+
+    @property
+    def line(self) -> float:
+        """A line's height (a column's width)."""
+        return self.size * LINE
 
 
 @dataclass(frozen=True, slots=True)
@@ -260,6 +270,10 @@ class Card:
         """Whether `other`'s card is on screen while this translation is."""
         return self.shown.overlaps(other.up)
 
+    def shown_with(self, other: Card) -> bool:
+        """Whether `other`'s translation is on screen while this one is."""
+        return self.shown.overlaps(other.shown)
+
     def dialogue(self, cues: Iterable[Cue]) -> list[tuple[tuple[Rect, ...], float]]:
         """The rows of each of the `cues` up with this translation, and the
         share of its time they are."""
@@ -271,11 +285,15 @@ class Card:
         ]
 
 
-def _layout(lines: tuple[str, ...], *, vertical: bool) -> Layout:
-    lengths = tuple(text_width(line, FONT_SIZE) for line in lines)
-    size, longest = len(lines) * LINE, max(lengths)
-    width, height = (size, longest) if vertical else (longest, size)
-    return Layout(width, height, lines, lengths, vertical)
+def _layout(lines: tuple[str, ...], size: int, *, vertical: bool) -> Layout:
+    lengths = tuple(text_width(line, size) for line in lines)
+    across, longest = len(lines) * size * LINE, max(lengths)
+    width, height = (across, longest) if vertical else (longest, across)
+    return Layout(width, height, lines, lengths, vertical, size)
+
+
+def _breaks(size: int) -> LineBreaks:
+    return LineBreaks(size, uneven=_UNEVEN)
 
 
 def set_upright(line: str) -> str:
@@ -288,20 +306,22 @@ def set_upright(line: str) -> str:
     return line.translate(_VERTICAL_FORMS)
 
 
-def _vertical_layouts(lines: Sequence[str], frame: PictureBox) -> list[Layout]:
+def _vertical_layouts(
+    lines: Sequence[str], size: int, frame: PictureBox
+) -> list[Layout]:
     """Columns as long as the picture allows, then two or three times
     shorter ones, to fit beside a card with something above or below it."""
     full = frame.height - 2 * MARGIN_V
     lines = [set_upright(line) for line in lines]
-    longest = max(text_width(line, FONT_SIZE) for line in lines)
+    longest = max(text_width(line, size) for line in lines)
     layouts: dict[tuple[str, ...], Layout] = {}
     for parts in (1, 2, 3):
         room = min(longest / parts, full)
-        if parts > 1 and room < 2 * FONT_SIZE:
+        if parts > 1 and room < 2 * size:
             break
-        columns = _BREAKS.broken(lines, room, picture=full)
+        columns = _breaks(size).broken(lines, room, picture=full)
         if columns not in layouts:
-            layouts[columns] = _layout(columns, vertical=True)
+            layouts[columns] = _layout(columns, size, vertical=True)
     return list(layouts.values())
 
 
@@ -330,11 +350,14 @@ def card_of(item: TelopSubtitle, frame: PictureBox) -> Card | None:
     beside = [on_canvas(box, frame) for box in item.beside]
     view = frame.visible
     # The card's way, as the selector was told it, from all its lines.
-    if set_vertically([*item.boxes, *item.beside]):
-        return Card(item, lines, own, beside, _vertical_layouts(lines, view))
+    vertical = set_vertically([*item.boxes, *item.beside])
+    letters = max(line.width if vertical else line.height for line in own)
+    size = round(min(max(_SHARE * letters, _SMALLEST), FONT_SIZE))
+    if vertical:
+        return Card(item, lines, own, beside, _vertical_layouts(lines, size, view))
     room = view.width - 2 * MARGIN_H
-    rows = _BREAKS.broken(lines, room)
-    return Card(item, lines, own, beside, [_layout(rows, vertical=False)])
+    rows = _breaks(size).broken(lines, room)
+    return Card(item, lines, own, beside, [_layout(rows, size, vertical=False)])
 
 
 def _place(
@@ -446,9 +469,9 @@ def _hidden_by(
         lines = [
             Rect(
                 rect.x0,
-                rect.y1 - (n + 1) * LINE,
+                rect.y1 - (n + 1) * layout.line,
                 rect.x0 + length,
-                rect.y1 - n * LINE,
+                rect.y1 - n * layout.line,
             )
             for n, length in enumerate(layout.lengths)
         ]
@@ -457,9 +480,9 @@ def _hidden_by(
         lines = [
             Rect(
                 centre - length / 2,
-                rect.y0 + n * LINE,
+                rect.y0 + n * layout.line,
                 centre + length / 2,
-                rect.y0 + (n + 1) * LINE,
+                rect.y0 + (n + 1) * layout.line,
             )
             for n, length in enumerate(layout.lengths)
         ]
@@ -473,7 +496,7 @@ def _hidden_by(
 
         over = [row for row in cue if line.overlap(row) > 0]
         across = sum(min(line.y1, row.y1) - max(line.y0, row.y0) for row in over)
-        if across >= LINE / 2:
+        if across >= layout.line / 2:
             hidden += along(over)
         elif near := [row for row in cue if line.distance(row) <= GAP]:
             hidden += touched * along(near)
@@ -678,20 +701,17 @@ def up_with(card: Card, cards: Iterable[Card]) -> list[Card]:
 @dataclass(slots=True)
 class Placed:
     """A translation where it is drawn: `layout` in `rect`, or as small `notes`
-    (`margin.py`), or not at all (`left_out`); in the colours of its text (`look`)."""
+    (`margin.py`); in the colours of its text (`look`)."""
 
     card: Card
     rect: Rect
     layout: Layout
     notes: Sequence[Note] = ()
-    left_out: bool = False
     look: Look = PLAIN
 
     @property
     def boxes(self) -> list[Rect]:
         """What it covers."""
-        if self.left_out:
-            return []
         return [note.box for note in self.notes] if self.notes else [self.rect]
 
 
@@ -723,9 +743,4 @@ def beside_cards(
 
 def boxes_up_with(card: Card, placed: Iterable[Placed]) -> list[Rect]:
     """What the translations `placed` that are up with `card`'s cover."""
-    return [
-        box
-        for each in placed
-        if each.card.shown.overlaps(card.shown)
-        for box in each.boxes
-    ]
+    return [box for each in placed if each.card.shown_with(card) for box in each.boxes]

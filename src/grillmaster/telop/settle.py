@@ -16,12 +16,15 @@ worse as better, 2026-10-28: docs/reports/2026-12-20_telop-hiding-untranslated-t
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
+from itertools import pairwise
 from statistics import median
 from typing import TYPE_CHECKING
 
+from grillmaster.telop.align import in_list
 from grillmaster.telop.boards import together
 from grillmaster.telop.geometry import Rect, span
-from grillmaster.telop.margin import note_align, note_size, notes_on
+from grillmaster.telop.margin import SMALLEST, note_align, note_size, notes_on
 from grillmaster.telop.placement import (
     CLEAR,
     COVER_DIALOGUE,
@@ -54,13 +57,17 @@ _SMALL_TEXT = 0.5
 # Share of the smaller of a text the scan read and a card's line that makes
 # them the same one, read in part or with more around it.
 _SAME_TEXT = 0.6
-# This many translations coming up `together` are a crowd: beside their cards they
-# cover what is between the texts (the faces over name plates) or push each other out
-# of place.
+# This many translations coming up `together` are a crowd, and so are fewer set alike
+# in a row or a column (`align.in_list`): beside their cards they cover what is between
+# the texts (the faces over name plates) or push each other out of place, and a few
+# set apart from the rest looked out of line (owner, 2026-12-21).
 _CROWD = 5
 # One whose text is this many times as high as the crowd's usual one is a caption up
 # at the same time, and settled by itself.
 _CAPTION = 2.0
+# A text is between a translation and its card when it fills this much of the gap
+# between the two, or of itself.
+_BETWEEN = 0.25
 # What trying the next spot of `_free_spot` costs, against `COVER_DIALOGUE`.
 _LATER_SPOT = 0.1
 
@@ -77,7 +84,7 @@ def settled(
     `cards` in the order they come up."""
     texts = [(text, on_canvas(text.box, frame)) for text in shown]
     arounds = [_surroundings(card, cards, texts) for card in cards]
-    notes = _Notes(cards, arounds, frame)
+    notes = _Notes(cards, arounds, frame, cues)
     placed: dict[int, Placed] = {}
     for crowd in _crowds(cards):
         placed |= notes.of(crowd, placed.values())
@@ -97,12 +104,15 @@ def settled(
         for n in which:
             rest = [each for other, each in placed.items() if other != n]
             up = boxes_up_with(cards[n], rest)
-            if _stays(placed[n], arounds[n], up):
+            each, around = placed[n], arounds[n]
+            clear = _stays(each, around, up)
+            if clear and not _apart(each.rect, each.card, around.nearby):
                 continue
-            if spot := _free_spot(placed[n], arounds[n], up, frame.visible, cues):
-                placed[n].rect = spot
-            else:
-                placed |= notes.of([n], rest)
+            if spot := _free_spot(each, around, up, frame.visible, cues):
+                each.rect = spot
+                continue
+            # Else a note: always, over its own text when nothing else fits.
+            placed |= notes.of([n], rest)
     return [placed[n] for n in range(len(cards))]
 
 
@@ -122,19 +132,67 @@ def _stays(placed: Placed, around: _Surroundings, translations: Sequence[Rect]) 
     )
 
 
+def _apart(rect: Rect, card: Card, texts: Sequence[Rect]) -> bool:
+    """Whether one of the `texts` lies between `rect` and the line of its `card` it is
+    nearest: across the gap between the two, not only nearer. A translation with one
+    there read as that one's (owner, 2026-12-21), and moves if it can."""
+    own = min(card.own, key=rect.distance)
+    xs = sorted((max(own.x0, rect.x0), min(own.x1, rect.x1)))
+    ys = sorted((max(own.y0, rect.y0), min(own.y1, rect.y1)))
+    gap = Rect(xs[0], ys[0], xs[1], ys[1])
+    return gap.area > 0 and any(gap.collides(text, _BETWEEN) for text in texts)
+
+
 def _right_by(rect: Rect, card: Card) -> bool:
     return card.distance(rect) <= GAP + 1
 
 
 def _crowds(cards: Sequence[Card]) -> list[list[int]]:
-    """The `cards` that come up together and are many, by index."""
+    """The `cards` that come up together and are many, those set alike in a row or a
+    column while they are up at the same time (read one after the other, as a row of
+    plates often is), and each translation of lines far apart, by index, in the order
+    they come up."""
     starts = [card.item.start for card in cards]
     height = [card.letters for card in cards]
     crowds: list[list[int]] = []
     for run in together(starts, lambda run: len(run) >= _CROWD):
         limit = _CAPTION * median(height[n] for n in run)
         crowds.append([n for n in run if height[n] < limit])
-    return crowds
+    crowded = {n for crowd in crowds for n in crowd}
+    rest = [n for n in range(len(cards)) if n not in crowded]
+    up = {
+        n: [m for m in rest if m != n and cards[n].shown_with(cards[m])] for n in rest
+    }
+    listed = {n for n in rest if in_list(cards[n].main, [cards[m].main for m in up[n]])}
+    for n in sorted(listed):
+        if n not in crowded:
+            crowds.append(_connected(n, listed, up))
+            crowded.update(crowds[-1])
+    crowds += [[n] for n in rest if n not in crowded and _scattered(cards[n])]
+    return sorted(crowds, key=lambda crowd: starts[crowd[0]])
+
+
+def _scattered(card: Card) -> bool:
+    """Whether a translation of several lines stands for texts far apart, one well under
+    the other or off to one side of it as well: beside the card as one block it was by
+    none of them (owner, 2026-12-21); as notes each line is by its own."""
+    if len(card.lines) == 1:
+        return False
+    rows = sorted((card.lay(own) for own in card.own), key=lambda row: row.y0)
+    return any(
+        low.y0 - high.y1 > max(high.height, low.height)
+        or (low.y0 >= high.y1 and (low.x0 >= high.x1 or high.x0 >= low.x1))
+        for high, low in pairwise(rows)
+    )
+
+
+def _connected(first: int, listed: set[int], up: dict[int, list[int]]) -> list[int]:
+    """The `listed` cards reached from `first` through those up with each."""
+    found, ends = {first}, [first]
+    while ends:
+        ends = [m for n in ends for m in up[n] if m in listed and m not in found]
+        found.update(ends)
+    return sorted(found)
 
 
 class _Notes:
@@ -146,42 +204,65 @@ class _Notes:
         cards: Sequence[Card],
         arounds: Sequence[_Surroundings],
         frame: PictureBox,
+        cues: Sequence[Cue],
     ) -> None:
         self._cards = cards
         self._arounds = arounds
         self._frame = frame
+        self._cues = cues
 
-    def of(self, crowd: Sequence[int], before: Iterable[Placed]) -> dict[int, Placed]:
-        """Those of a `crowd`, next to what was placed `before`; left out when there
-        is no room."""
+    def of(
+        self,
+        crowd: Sequence[int],
+        before: Iterable[Placed],
+    ) -> dict[int, Placed]:
+        """Those of a `crowd`, next to what was placed `before`, off the dialogue where
+        there is room, else under it, and where nothing fits over
+        their own text (owner, 2026-12-21: a note is always the last resort, never
+        leaving it out)."""
         before = list(before)
         found: dict[int, Placed] = {}
         cards = [self._cards[n] for n in crowd]
         size = note_size(cards)
+        view = _rect(self._frame.visible).grown(-GAP)
         align = note_align(cards, [self._arounds[n].texts for n in crowd])
         for n, card in zip(crowd, cards, strict=True):
-            small = notes_on(
+            tried = partial(
+                notes_on,
                 card,
-                size,
-                align,
-                view=_rect(self._frame.visible).grown(-GAP),
+                align=align,
+                view=view,
                 texts=self._arounds[n].texts,
                 taken=boxes_up_with(card, (*before, *found.values())),
             )
-            found[n] = Placed(
-                card, card.main, card.layouts[0], small or (), left_out=small is None
+            # Off the dialogue where there is room; else under it, as its backing box
+            # hides it no more than not drawing it would (owner, 2026-12-21); else
+            # smaller; else over its own text.
+            small = (
+                tried(size, dialogue=self._dialogue(card))
+                or tried(size)
+                or tried(min(size, SMALLEST))
+                or tried(size, inset=True)
             )
+            found[n] = Placed(card, card.main, card.layouts[0], small)
         return found
+
+    def _dialogue(self, card: Card) -> list[Rect]:
+        """The rows of the dialogue up while a note of `card` is: drawn over it, they
+        hide it for that time."""
+        return [row for rows, _ in card.dialogue(self._cues) for row in rows]
 
 
 @dataclass(frozen=True, slots=True)
 class _Surroundings:
-    """The text up with a translation: `untranslated` text it may hide, and `texts`,
+    """The text up with a translation: `untranslated` text it may hide, `texts`,
     everything that is not its card's own (untranslated text of any size or
-    script, the other cards' translated lines)."""
+    script, the other cards' translated lines), and `nearby`, those of them it may be
+    taken for the translation of (not small print)."""
 
     untranslated: list[Rect]
     texts: list[Rect]
+    nearby: list[Rect]
 
 
 def _rect(box: PictureBox) -> Rect:
@@ -204,16 +285,19 @@ def _surroundings(
     theirs = [line for other in up_with(card, cards) for line in other.own]
     size = median(min(line.width, line.height) for line in card.own)
     untranslated: list[Rect] = []
-    others = list(theirs)
+    others, nearby = list(theirs), list(theirs)
     for text, rect in texts:
         if shown.overlap(text.span) < enough or any(
             _same_text(rect, line) for line in (*card.own, *theirs)
         ):
             continue
         others.append(rect)
-        if text.informs and min(rect.width, rect.height) >= _SMALL_TEXT * size:
+        if min(rect.width, rect.height) < _SMALL_TEXT * size:
+            continue
+        nearby.append(rect)
+        if text.informs:
             untranslated.append(rect)
-    return _Surroundings(untranslated, others)
+    return _Surroundings(untranslated, others, nearby)
 
 
 def _free_spot(
@@ -224,8 +308,8 @@ def _free_spot(
     cues: Sequence[Cue],
 ) -> Rect | None:
     """A spot right by the card that hides no text and no translation, least
-    hidden by the dialogue, the nearest to the usual one (below, above, then
-    beside) first; `None` when there is none."""
+    hidden by the dialogue, the nearest to the usual one first; `None` when there is
+    none."""
     cost = _dialogue_cost(placed, cues)
     free = [
         (n, rect)
@@ -240,8 +324,9 @@ def _spots(
     placed: Placed, translations: Sequence[Rect], view: PictureBox
 ) -> Iterator[tuple[int, Rect]]:
     """The spots right by the card inside the picture and off every translation,
-    each with its place in the order they are tried: those facing the card, then
-    those at its ends."""
+    each with its place in the order they are tried: those facing the card, below and
+    above a row (right and left of a column), never at its ends, where a translation
+    read on as the rest of its text (owner, 2026-12-21)."""
     card, layout = placed.card, placed.layout
     extent = span(card.own)
     width, height = layout.width, layout.height
@@ -249,17 +334,19 @@ def _spots(
     middle_y = (extent.y0 + extent.y1 - height) / 2
     xs = (middle_x, extent.x0, extent.x1 - width)
     ys = (middle_y, extent.y0, extent.y1 - height)
-    rows = [
-        (x0, top) for top in (extent.y1 + GAP, extent.y0 - GAP - height) for x0 in xs
-    ]
-    columns = [
-        (x0, top) for x0 in (extent.x1 + GAP, extent.x0 - GAP - width) for top in ys
-    ]
-    facing, ends = (columns, rows) if layout.vertical else (rows, columns)
+    facing = (
+        [(x0, top) for x0 in (extent.x1 + GAP, extent.x0 - GAP - width) for top in ys]
+        if layout.vertical
+        else [
+            (x0, top)
+            for top in (extent.y1 + GAP, extent.y0 - GAP - height)
+            for x0 in xs
+        ]
+    )
     # Nearer the side edges than the first round goes (`MARGIN_H`): what is
     # free beside a full board is often the strip along the edge.
     inside = _rect(view).grown(-MARGIN_V)
-    for n, (wanted, top) in enumerate([*facing, *ends]):
+    for n, (wanted, top) in enumerate(facing):
         x0 = min(max(wanted, inside.x0), inside.x1 - width)
         rect = Rect(x0, top, x0 + width, top + height)
         if (

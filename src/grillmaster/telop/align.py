@@ -51,13 +51,16 @@ def alignment(rows: Sequence[Rect], texts: Sequence[Rect]) -> Align:
     return side if enough and len(column) > len(middle) else Align.MIDDLE
 
 
+def in_column(text: Rect, texts: Sequence[Rect]) -> bool:
+    """Whether a `text` is one of several set alike, one under the other, in a column
+    of the `texts`."""
+    return any(len(_column(text, texts, side)) >= _ENOUGH for side in Align)
+
+
 def in_list(text: Rect, texts: Sequence[Rect]) -> bool:
     """Whether a `text` is one of several set alike and next to each other, in one
     column or one row of the `texts`."""
-    return any(
-        len(run) >= _ENOUGH
-        for run in (*(_column(text, texts, side) for side in Align), _row(text, texts))
-    )
+    return in_column(text, texts) or len(_row(text, texts)) >= _ENOUGH
 
 
 def _column(row: Rect, texts: Sequence[Rect], side: Align) -> set[Rect]:

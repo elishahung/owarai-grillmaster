@@ -81,18 +81,12 @@ def _named(each: Placed) -> str:
 
 
 def _placement_notes(placed: Sequence[Placed]) -> list[str]:
-    notes: list[str] = []
-    for each in placed:
-        if each.left_out:
-            notes.append(
-                f"{_named(each)}: not drawn, there is no room for it: say it shorter, "
-                "or give each separate item its own entry"
-            )
-        elif any(note.narrow < 1 for note in each.notes):
-            notes.append(
-                f"{_named(each)}: squeezed, longer than its text: say it shorter"
-            )
-    return notes
+    return [
+        f"{_named(each)}: squeezed, longer than its text: say it shorter, "
+        "or give each separate item its own entry"
+        for each in placed
+        if any(note.narrow < 1 for note in each.notes)
+    ]
 
 
 def _left_in_japanese(subtitles: TelopSubtitles, board: Board) -> list[str]:

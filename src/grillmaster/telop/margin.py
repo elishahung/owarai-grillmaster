@@ -17,7 +17,7 @@ from statistics import median
 from typing import TYPE_CHECKING
 
 from grillmaster.subtitles.ass import text_width
-from grillmaster.telop.align import alignment, in_list
+from grillmaster.telop.align import alignment, in_column
 from grillmaster.telop.geometry import Rect, span
 from grillmaster.telop.placement import CLEAR, set_upright
 from grillmaster.telop.scan import set_vertically
@@ -37,11 +37,16 @@ _NARROWEST = 0.75
 # From one row of a note to the next, in the size of its letters.
 _ROW_HEIGHT = 1.15
 # How much of its height a note may be over its text: so little is the margin of the
-# box read for it, and as good as off it; then, with no room above either, step by step.
-# Its letters, not its row, are against the box: off the margin a text has in it they
-# looked apart from their text (owner, 2026-12-21).
-_OFF = (0.0, 0.25)
+# box read for it, and as good as off it, or a little further off, where the box of a
+# neighbour read in parts reaches past it; then, with no room above either, step by
+# step. Its letters, not its row, are against the box: off the margin a text has in it
+# they looked apart from their text (owner, 2026-12-21).
+_OFF = (0.0, -0.25, 0.25)
 _OVER = (0.5, 0.75, 1.0, 1.25)
+# Share of the smaller of a reading and its own text that makes it its own text again.
+_SAME = 0.5
+# Where none fits, a note is set this small before it goes over its own text.
+SMALLEST = 20
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,10 +89,13 @@ def notes_on(
     view: Rect,
     texts: Sequence[Rect],
     taken: Sequence[Rect],
-) -> list[Note] | None:
-    """The notes for the lines of a `card`, each by the text it stands for; `None` when
-    one would be out of the `view`, or hide one of the other `texts` or of what is
-    `taken`."""
+    dialogue: Sequence[Rect] = (),
+    inset: bool = False,
+) -> list[Note]:
+    """The notes for the lines of a `card`, each by the text it stands for; none when
+    one would be out of the `view`, or hide one of the other `texts`, what is `taken` or
+    the `dialogue`. With `inset` there are always notes: where nothing else fits, over
+    the middle of its own text, whatever else is there."""
     own = [_lay(card, text) for text in card.own]
     lines = [set_upright(line) if _turned(card) else line for line in card.lines]
     if len(lines) > len(own):
@@ -95,8 +103,14 @@ def notes_on(
     # The last line stands for all the rows that are left.
     own = [*own[: len(lines) - 1], span(own[len(lines) - 1 :])]
     inside = _lay(card, view)
-    blocked = [_lay(card, text) for text in texts]
+    # A reading mostly over its own text is that text read again, not another one.
+    blocked = [
+        rect
+        for rect in (_lay(card, text) for text in texts)
+        if not any(rect.collides(line, _SAME) for line in own)
+    ]
     before = [_lay(card, box) for box in taken]
+    cues = [_lay(card, row) for row in dialogue]
     notes: list[Note] = []
     for line, text in zip(lines, own, strict=True):
         width, height = text_width(line, size), size * _ROW_HEIGHT
@@ -105,37 +119,58 @@ def notes_on(
         level = align.of(text) - align.value * width
         x0 = max(min(level, inside.x1 - width), inside.x0)
         others = [*blocked, *(each for each in own if each is not text)]
+        column = in_column(text, others)
+        # Level with the others first; where that is taken, anywhere along its text, but
+        # in a column of rows, which it would put out of line.
+        middle, left, right = (text.x0 + text.x1 - width) / 2, text.x0, text.x1 - width
+        xs = (
+            [x0]
+            if column
+            else dict.fromkeys(
+                max(min(x, inside.x1 - width), inside.x0)
+                for x in (x0, middle, left, right)
+            )
+        )
         rect = next(
             (
                 spot
-                for y0 in _tops(text, height, others)
-                if (spot := Rect(x0, y0, x0 + width, y0 + height)).within(inside)
-                == spot
+                for y0 in _tops(text, height, column=column)
+                for x in xs
+                if (spot := Rect(x, y0, x + width, y0 + height)).within(inside) == spot
                 and not any(spot.collides(each, CLEAR) for each in others)
                 and not any(spot.overlap(box) for box in before)
+                and not any(spot.collides(row, CLEAR) for row in cues)
             ),
             None,
         )
+        if rect is None and inset:
+            middle = (text.y0 + text.y1 - height) / 2
+            top = min(max(middle, inside.y0), inside.y1 - height)
+            rect = Rect(x0, top, x0 + width, top + height)
         if rect is None:
-            return None
+            return []
         before.append(rect)
         notes.append(Note(_lay(card, rect), line, size, narrow, vertical=_turned(card)))
     return notes
 
 
-def _tops(text: Rect, height: float, others: Sequence[Rect]) -> Iterator[float]:
+def _tops(text: Rect, height: float, *, column: bool) -> Iterator[float]:
     """Where a note as high as `height` may begin, the best place first."""
     room = height * (1 - 1 / _ROW_HEIGHT) / 2  # in its row, over and under its letters
     under, above = text.y1 - room, text.y0 - height + room
-    for over in _OFF:
-        yield under - over * height
-    # In a list the one note over its row would be out of line, and read as the last
-    # row's.
-    if not in_list(text, others):
-        for over in _OFF:
-            yield above + over * height
-    for over in _OVER:
-        yield under - over * height
+    unders = [under - over * height for over in _OFF]
+    aboves = [above + over * height for over in _OFF]
+    overs = [
+        top for over in _OVER for top in (under - over * height, above + over * height)
+    ]
+    if column:
+        # In a column of rows a note over its row is out of line, and read as the last
+        # row's: it goes there only when nothing under its row is free, which is still
+        # better than over its own text. In a row of texts (or one read in parts) it is
+        # not out of line.
+        yield from (*unders, *overs[::2], *aboves, *overs[1::2])
+    else:
+        yield from (*unders, *aboves, *overs)
 
 
 def _turned(card: Card) -> bool:

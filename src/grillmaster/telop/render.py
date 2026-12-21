@@ -33,7 +33,6 @@ from grillmaster.subtitles.ass import (
 from grillmaster.telop.colours import PLAIN
 from grillmaster.telop.placement import (
     FONT_SIZE,
-    LINE,
     MARGIN_H,
     MARGIN_V,
     above_card,
@@ -165,11 +164,10 @@ def place(
         beside = beside_cards(cards, frame.visible, cues, clear_covered=clear_covered)
         return list(beside.values())
     placed = settled(cards, screen.texts, frame, cues, clear_covered=clear_covered)
-    drawn = [each for each in placed if not each.left_out]
     looks = screen.looks(
-        [(each.card.looked_at, each.card.looked_box) for each in drawn]
+        [(each.card.looked_at, each.card.looked_box) for each in placed]
     )
-    for each, look in zip(drawn, looks, strict=True):
+    for each, look in zip(placed, looks, strict=True):
         each.look = look
     return placed
 
@@ -187,8 +185,6 @@ def draw(
     )
     events: list[str] = []
     for each in placed:
-        if each.left_out:
-            continue
         card, rect, layout = each.card, each.rect, each.layout
         if each.notes:
             prefix = _prefix(each, NOTE_STYLE_NAME, margins)
@@ -196,6 +192,8 @@ def draw(
             continue
         style = VERTICAL_STYLE_NAME if layout.vertical else STYLE_NAME
         prefix = _prefix(each, style, margins)
+        if layout.size != FONT_SIZE:
+            prefix += f"{{\\fs{layout.size}}}"
         if not layout.vertical:
             events.append(
                 prefix
@@ -206,7 +204,7 @@ def draw(
         # One event per column, right to left, anchored on its top right
         # corner (the turned line's top left) and centred in its width.
         for n, column in enumerate(layout.lines):
-            x = rect.x1 - n * LINE - (LINE - FONT_SIZE) / 2
+            x = rect.x1 - n * layout.line - (layout.line - layout.size) / 2
             events.append(
                 f"{prefix}{{\\pos({x:.0f},{rect.y0:.0f})}}" + escape_text(column)
             )

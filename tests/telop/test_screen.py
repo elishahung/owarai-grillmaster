@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -95,18 +94,17 @@ DAIGO: Box = (0.055, 0.140, 0.156, 0.242)
 VERDICT = telops(("小學五年級\n覺得不好笑：大悟", [CHILD, NOT_FUNNY]))
 
 
-def test_a_card_with_room_beside_it_is_translated_there(fake_ffmpeg: FakeFfmpeg):
+def test_a_card_hiding_a_name_moves_off_it_but_not_to_its_ends(fake_ffmpeg: FakeFfmpeg):
     before, *_ = events(render_telop_ass(VERDICT))
     assert "\\an8\\pos(" in before
 
     screen = screen_of(fake_ffmpeg, [CHILD, NOT_FUNNY, DAIGO])
-    (after,) = events(render_telop_ass(VERDICT, screen=screen))
+    (placed,) = place(VERDICT, screen=screen)
 
-    found = re.search(r"\\pos\((\d+),(\d+)\)", after)
-    assert found is not None
-    # Right of the plate, its top rows level with the card, off the name.
-    assert int(found[1]) > 0.170 * 1920
-    assert int(found[2]) < 0.140 * 1080
+    boxes = [note.box for note in placed.notes] or [placed.rect]
+    assert not any(box.collides(canvas(DAIGO), 0.1) for box in boxes)
+    # Not right of the plate, where it read on as the rest of its rows.
+    assert all(box.x0 < CHILD[2] * 1920 for box in boxes)
 
 
 def blocked(box: Box) -> list[Box]:
@@ -202,9 +200,21 @@ def test_many_that_come_up_together_are_notes_on_one_side(fake_ffmpeg: FakeFfmpe
 
 
 def test_a_few_that_come_up_together_stay_beside_their_cards(fake_ffmpeg: FakeFfmpeg):
-    few = telops(*((f"第{n}道菜", [box]) for n, box in enumerate(MENU[:3])))
+    apart: list[Box] = [MENU[0], (0.5, 0.15, 0.62, 0.19), (0.7, 0.62, 0.9, 0.7)]
+    few = telops(*((f"第{n}道菜", [box]) for n, box in enumerate(apart)))
 
-    assert not notes_of(place(few, screen=screen_of(fake_ffmpeg, MENU[:3])))
+    assert not notes_of(place(few, screen=screen_of(fake_ffmpeg, apart)))
+
+
+def test_a_few_set_alike_in_a_row_are_notes_alike(fake_ffmpeg: FakeFfmpeg):
+    # 敗者復活戦 2026 C block, 50:47: the three blocks' winners in a row under a
+    # banner, one a note, one beside its card and one left out.
+    row = telops(*((f"第{n}道菜", [box]) for n, box in enumerate(MENU[:3])))
+
+    notes = notes_of(place(row, screen=screen_of(fake_ffmpeg, MENU[:3])))
+
+    assert len(notes) == 3
+    assert len({round(note.box.y0) for note in notes}) == 1
 
 
 def test_notes_of_tight_rows_lie_over_the_edge_of_their_own_text(
@@ -289,7 +299,6 @@ def test_a_caption_up_with_a_crowd_stays_beside_its_card(fake_ffmpeg: FakeFfmpeg
 
     assert all(each.notes for each in menu)
     assert title.notes == ()
-    assert not title.left_out
 
 
 def test_a_column_s_note_is_a_column(fake_ffmpeg: FakeFfmpeg):
@@ -302,20 +311,19 @@ def test_a_column_s_note_is_a_column(fake_ffmpeg: FakeFfmpeg):
     assert all(event.endswith("第１輪晉級") for event in events(ass))
 
 
-def test_a_note_that_would_hide_another_text_is_not_drawn(fake_ffmpeg: FakeFfmpeg):
-    # Set so tight that the next row is over the lower half of each.
+def test_a_note_with_no_room_around_it_is_set_over_its_own_text(
+    fake_ffmpeg: FakeFfmpeg,
+):
+    # Set so tight that the next row is over the lower half of each: none is left out
+    # (owner, 2026-12-21), those with no room over the middle of their own text.
     rows: list[Box] = [(0.2, 0.2 + 0.02 * n, 0.6, 0.24 + 0.02 * n) for n in range(6)]
     table = telops(*((f"第{n}行", [box]) for n, box in enumerate(rows)))
 
     placed = place(table, screen=screen_of(fake_ffmpeg, rows))
 
-    assert any(each.left_out for each in placed)
-    texts = [canvas(box) for box in rows]
-    for n, each in enumerate(placed):
-        others = [text for k, text in enumerate(texts) if k != n]
-        assert each.left_out or not any(
-            note.box.collides(text, 0.1) for note in notes_of([each]) for text in others
-        )
+    for each, box in zip(placed, rows, strict=True):
+        (note,) = notes_of([each])
+        assert note.box.overlap(canvas(box)) > 0
 
 
 def test_a_text_that_stays_is_explained_once_out_of_everybody_s_way(
@@ -334,7 +342,7 @@ def test_a_text_that_stays_is_explained_once_out_of_everybody_s_way(
 
     assert stays.card.shown.duration == MAX_SHOWN_S
     assert other.rect == place(caption, screen=screen)[0].rect
-    assert stays.left_out or not stays.rect.overlap(other.rect)
+    assert not stays.rect.overlap(other.rect)
 
 
 @pytest.mark.parametrize(
@@ -543,3 +551,29 @@ def test_a_column_s_note_is_a_column_whatever_was_read_with_it(fake_ffmpeg: Fake
 
     (note,) = first.notes
     assert note.vertical
+
+
+def test_a_translation_is_no_bigger_than_its_small_text(fake_ffmpeg: FakeFfmpeg):
+    # 敗者復活戦 2026 C block, 1:25: a corner caption 40 px high, its translation 42.
+    corner: Box = (0.08, 0.08, 0.35, 0.117)
+
+    (placed,) = place(
+        telops(("觀眾評審投票", [corner])), screen=screen_of(fake_ffmpeg, [corner])
+    )
+
+    assert placed.layout.size < canvas(corner).height
+
+
+def test_a_translation_with_another_text_between_it_and_its_card_moves(
+    fake_ffmpeg: FakeFfmpeg,
+):
+    # 敗者復活戦 2026 C block, 50:47: a banner over a row of the blocks' winners; its
+    # translation went under the row, far from the banner.
+    banner: Box = (0.07, 0.031, 0.573, 0.085)
+    row: list[Box] = [(0.033, 0.111, 0.206, 0.154), (0.235, 0.108, 0.411, 0.155)]
+    card = telops(("5位藝人評審投票，選出唯一敗部復活的組合！", [banner]))
+
+    (placed,) = place(card, screen=screen_of(fake_ffmpeg, [banner, *row]))
+
+    box = placed.notes[0].box if placed.notes else placed.rect
+    assert box.y0 < canvas(row[0]).y0

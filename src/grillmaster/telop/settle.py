@@ -8,9 +8,10 @@ There are two ways, and neither covers the artwork (owner, 2026-12-21):
 - as a small note against its text (`margin.py`), as are all of many that come up
   together. One that would hide another text is not drawn.
 
-A spot beside a card is left only when it hides untranslated text, so the rest keep
+A spot beside a card is left only for untranslated text it lies on, so the rest keep
 theirs exactly (taken as obstacles by every translation, such texts made as many spots
-worse as better, 2026-10-28: docs/reports/2026-12-20_telop-hiding-untranslated-text.md).
+worse as better, 2026-10-28: docs/reports/2026-12-20_telop-hiding-untranslated-text.md):
+one that hides it always, one on its edge when there is a free spot by the card.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import partial
 from itertools import pairwise
+from math import inf
 from statistics import median
 from typing import TYPE_CHECKING
 
@@ -39,6 +41,7 @@ from grillmaster.telop.placement import (
     on_canvas,
     up_with,
 )
+from grillmaster.telop.scan import CARD_TIMING_S
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -105,14 +108,20 @@ def settled(
             rest = [each for other, each in placed.items() if other != n]
             up = boxes_up_with(cards[n], rest)
             each, around = placed[n], arounds[n]
-            clear = _stays(each, around, up)
-            if clear and not _apart(each.rect, each.card, around.nearby):
+            stays = _stays(each, around, up) and not _apart(
+                each.rect, each.card, around.nearby
+            )
+            if stays and not _touches(each.rect, around):
                 continue
-            if spot := _free_spot(each, around, up, frame.visible, cues):
+            # One that may stay goes nowhere the dialogue hides more of it.
+            lost = _lost(each, cues)
+            at_most = lost(each.rect) if stays else inf
+            spot = _free_spot(each, around, up, frame.visible, lost, at_most=at_most)
+            if spot:
                 each.rect = spot
-                continue
-            # Else a note: always, over its own text when nothing else fits.
-            placed |= notes.of([n], rest)
+            elif not stays:
+                # A note: always, over its own text when nothing else fits.
+                placed |= notes.of([n], rest)
     return [placed[n] for n in range(len(cards))]
 
 
@@ -130,6 +139,19 @@ def _stays(placed: Placed, around: _Surroundings, translations: Sequence[Rect]) 
         rect.hides(text, _HIDES) or rect.collides(text, _ON)
         for text in around.untranslated
     )
+
+
+def _touches(rect: Rect, around: _Surroundings) -> bool:
+    """Whether `rect` lies on the edge of an untranslated text: too little of it to
+    become a note for, but a free spot by the card is better (owner, 2026-12-22: over
+    the names of two plates side by side, one moved off them and the other not)."""
+    return any(rect.collides(text, CLEAR) for text in around.edges)
+
+
+def _lost(placed: Placed, cues: Sequence[Cue]) -> Callable[[Rect], float]:
+    """The share of a translation the dialogue hides in a spot."""
+    dialogue = placed.card.dialogue(cues)
+    return lambda rect: hidden(rect, placed.layout, dialogue, touched=CROWDED)
 
 
 def _apart(rect: Rect, card: Card, texts: Sequence[Rect]) -> bool:
@@ -155,7 +177,10 @@ def _crowds(cards: Sequence[Card]) -> list[list[int]]:
     starts = [card.item.start for card in cards]
     height = [card.letters for card in cards]
     crowds: list[list[int]] = []
-    for run in together(starts, lambda run: len(run) >= _CROWD):
+    # Counted with the plates of the scene before, already gone, the last of a row was
+    # set by itself.
+    ends = [card.shown.end for card in cards]
+    for run in together(starts, lambda run: len(run) >= _CROWD, ends=ends):
         limit = _CAPTION * median(height[n] for n in run)
         crowds.append([n for n in run if height[n] < limit])
     crowded = {n for crowd in crowds for n in crowd}
@@ -255,12 +280,14 @@ class _Notes:
 
 @dataclass(frozen=True, slots=True)
 class _Surroundings:
-    """The text up with a translation: `untranslated` text it may hide, `texts`,
+    """The text up with a translation: `untranslated` text it may hide, `edges`,
+    those and the card's own rows that were read badly, `texts`,
     everything that is not its card's own (untranslated text of any size or
     script, the other cards' translated lines), and `nearby`, those of them it may be
     taken for the translation of (not small print)."""
 
     untranslated: list[Rect]
+    edges: list[Rect]
     texts: list[Rect]
     nearby: list[Rect]
 
@@ -277,6 +304,14 @@ def _same_text(read: Rect, line: Rect) -> bool:
     )
 
 
+def _with_card(text: ScreenText, card: Card) -> bool:
+    """Whether a `text` comes up and leaves with the `card`, as its own rows do."""
+    return (
+        abs(text.span.start - card.up.start) <= CARD_TIMING_S
+        and abs(text.span.end - card.up.end) <= CARD_TIMING_S
+    )
+
+
 def _surroundings(
     card: Card, cards: Sequence[Card], texts: Sequence[tuple[ScreenText, Rect]]
 ) -> _Surroundings:
@@ -285,19 +320,26 @@ def _surroundings(
     theirs = [line for other in up_with(card, cards) for line in other.own]
     size = median(min(line.width, line.height) for line in card.own)
     untranslated: list[Rect] = []
+    unsure: list[Rect] = []
     others, nearby = list(theirs), list(theirs)
     for text, rect in texts:
-        if shown.overlap(text.span) < enough or any(
-            _same_text(rect, line) for line in (*card.own, *theirs)
+        # One read badly at another time than the card is mostly a logo or the scene.
+        if shown.overlap(text.span) < enough or not (
+            text.sure or _with_card(text, card)
         ):
             continue
+        if any(_same_text(rect, line) for line in (*card.own, *theirs)):
+            continue
         others.append(rect)
+        if not text.sure:
+            unsure.append(rect)
+            continue
         if min(rect.width, rect.height) < _SMALL_TEXT * size:
             continue
         nearby.append(rect)
         if text.informs:
             untranslated.append(rect)
-    return _Surroundings(untranslated, others, nearby)
+    return _Surroundings(untranslated, [*untranslated, *unsure], others, nearby)
 
 
 def _free_spot(
@@ -305,19 +347,21 @@ def _free_spot(
     around: _Surroundings,
     translations: Sequence[Rect],
     view: PictureBox,
-    cues: Sequence[Cue],
+    lost: Callable[[Rect], float],
+    *,
+    at_most: float,
 ) -> Rect | None:
-    """A spot right by the card that hides no text and no translation, least
-    hidden by the dialogue, the nearest to the usual one first; `None` when there is
-    none."""
-    cost = _dialogue_cost(placed, cues)
+    """A spot right by the card that hides no text and no translation, least hidden by
+    the dialogue (`lost`, no more than `at_most`), the nearest to the usual one first;
+    `None` when there is none."""
     free = [
-        (n, rect)
+        (COVER_DIALOGUE * hidden_there**2 + n * _LATER_SPOT, n, rect)
         for n, rect in _spots(placed, translations, view)
         if not any(rect.collides(text, CLEAR) for text in around.texts)
         and not ambiguous(rect, placed.card, around.texts)
+        and (hidden_there := lost(rect)) <= at_most
     ]
-    return min(free, key=lambda spot: cost(*spot))[1] if free else None
+    return min(free, key=lambda spot: spot[:2])[2] if free else None
 
 
 def _spots(
@@ -357,14 +401,3 @@ def _spots(
             and not any(rect.overlap(other) for other in translations)
         ):
             yield n, rect
-
-
-def _dialogue_cost(placed: Placed, cues: Sequence[Cue]) -> Callable[[int, Rect], float]:
-    """What the dialogue hiding a translation in the `n`th spot costs."""
-    dialogue = placed.card.dialogue(cues)
-
-    def cost(n: int, rect: Rect) -> float:
-        lost = hidden(rect, placed.layout, dialogue, touched=CROWDED)
-        return COVER_DIALOGUE * lost**2 + n * _LATER_SPOT
-
-    return cost

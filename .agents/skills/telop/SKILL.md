@@ -328,8 +328,8 @@ is known to `settle.py` only (2026-12-20):
 package draw a `TelopLayer` (translations with their screen, `_telop.layer`;
 telops without their scan fail). Two ways, decided in this order:
 
-- **A crowd** (`settle._crowds`: >= 5 translations up within 1.5 s, less a caption twice
-  as high as the usual one), and texts set alike in a row or a column while up at the
+- **A crowd** (`settle._crowds`: >= 5 translations up within 1.5 s, before the first of
+  them has left, less a caption twice as high as the usual one), and texts set alike in a row or a column while up at the
   same time (`align.in_list`; a row of plates is often read one plate at a time), are
   set as notes: beside their cards that many covered the faces over name plates and
   pushed each other out of place, and a few among them looked out of line. So is a
@@ -339,9 +339,14 @@ telops without their scan fail). Two ways, decided in this order:
   an untranslated Japanese text (not small print: under half the card's character size)
   or lies on one with half of itself, or has another text across the gap to its own
   card (`_apart`, small print aside: under the row of plates below its banner a
-  translation read as theirs, owner 2026-12-21); every other spot is kept exactly (as plain
-  obstacles for every translation such texts made as many spots worse as better,
-  2026-10-28). A date, a price, a score or one letter by itself (a group's C, an
+  translation read as theirs, owner 2026-12-21), or lies on the edge of one while a spot
+  by the card is free and no more under the dialogue (`_touches`: over two plates side by
+  side one moved and the other not, owner 2026-12-22); every other spot is kept exactly
+  (as plain obstacles for every translation such texts made as many spots worse as
+  better, 2026-10-28). A text read with a confidence of 0.5-0.7 (drawn lettering;
+  `ScreenText.sure`) never makes a translation leave its card, only keeps the spots and
+  notes chosen off it, and only when it comes and goes with the card: any other is mostly
+  a logo or the scene, and sent translations under the dialogue. A date, a price, a score or one letter by itself (a group's C, an
   answer's A, which no card has) counts as such a text (`ScreenText.informs`).
   It then moves to a spot facing its card that hides nothing (`_free_spot`: below or
   above a row, right or left of a column, never at its ends, where a translation read
@@ -499,7 +504,7 @@ still beside it and name the cause before touching a rule:
 | notes out of line, too small or too big | the texts' own boxes and heights | `align.py`, `margin.note_size` |
 | hard to read, or not the card's colours | `placed` prints the look; the still | `colours.look_of` |
 | translations crowded, or notes for a few cards | how many come up within 1.5 s | `settle._crowds` |
-| translation gone | `out`: no room | `margin.py`; too long or rows run together are the selector's |
+| a note over its own text | `placed`: no room around it | `margin.py`; too long or rows run together are the selector's |
 | a held or handwritten board, a sign translated | the selector's frames: was the piece edited in? | `select.md` |
 | item missing, two cells in one entry | `cards`: what the selector was given | `select.md`, `preview.py` notes |
 

@@ -332,16 +332,16 @@ def _by_number(line: TrackedLine) -> list[TrackedLine]:
 
 
 def readable_lines(
-    scan: TelopScan, *, characters: int = 2
+    scan: TelopScan, *, characters: int = 2, confidence: float = MIN_CONFIDENCE
 ) -> Iterator[tuple[float, float, TrackedLine]]:
     """The tracked lines that are not OCR noise (too short, fewer `characters`, read
-    with little confidence), each with its start and end in seconds."""
+    with less `confidence`), each with its start and end in seconds."""
     for line in track_lines(scan):
         start, end = line.first / scan.fps, (line.last + 1) / scan.fps
         if (
             end - start >= MIN_LINE_S
             and len(normalize(line.text)) >= characters
-            and line.confidence >= MIN_CONFIDENCE
+            and line.confidence >= confidence
         ):
             yield start, end, line
 

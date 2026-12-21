@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from grillmaster.core.timecode import TimeRange
+from grillmaster.core.srt import SrtBlock
+from grillmaster.core.timecode import TimeRange, format_timecode_line
 from grillmaster.subtitles.ass import FULL_PICTURE
 from grillmaster.telop.align import Align, alignment
 from grillmaster.telop.colours import STILL, look_of
@@ -105,6 +106,65 @@ def test_a_card_hiding_a_name_moves_off_it_but_not_to_its_ends(fake_ffmpeg: Fake
     assert not any(box.collides(canvas(DAIGO), 0.1) for box in boxes)
     # Not right of the plate, where it read on as the rest of its rows.
     assert all(box.x0 < CHILD[2] * 1920 for box in boxes)
+
+
+# M-1打ち上げ 2026-12-21, 29:40: a duo's name on small plates over each one's own.
+DUO: list[Box] = [(0.243, 0.719, 0.345, 0.764), (0.654, 0.719, 0.757, 0.764)]
+NAMES: list[Box] = [(0.151, 0.787, 0.436, 0.927), (0.630, 0.785, 0.785, 0.934)]
+
+
+def test_a_translation_on_the_edge_of_a_name_goes_to_the_free_side(
+    fake_ffmpeg: FakeFfmpeg,
+):
+    # One name was read as a row of its card and avoided, the other not: one
+    # translation was above its plate, the other on the top of the big name.
+    plates = telops(*(("空前Meteor", [box]) for box in DUO))
+
+    placed = place(plates, screen=screen_of(fake_ffmpeg, [*DUO, *NAMES]))
+
+    assert not notes_of(placed)
+    assert all(each.rect.y1 <= canvas(DUO[0]).y0 + 10 for each in placed)
+
+
+def test_a_translation_does_not_leave_the_edge_of_a_text_for_the_dialogue(
+    fake_ffmpeg: FakeFfmpeg,
+):
+    # 有吉クイズ 2026-11-01, 23:31: a memo with a column of text touching the spot
+    # above it; the free one under it is where the dialogue is.
+    memo: list[Box] = [(0.139, 0.653, 0.270, 0.702), (0.249, 0.712, 0.751, 0.797)]
+    column: Box = (0.556, 0.203, 0.622, 0.703)
+    card = telops(("【熊元筆記】根本就是戀愛實境秀！！！好開心！！！", memo))
+    line = SrtBlock(
+        1,
+        format_timecode_line(START, END),
+        "只要加入我的最愛\n就能一次回顧到目前為止的歷史",
+    )
+    screen = screen_of(fake_ffmpeg, [*memo, column])
+
+    (alone,) = place(card, screen=screen)
+    (placed,) = place(card, screen=screen, dialogue=[line])
+
+    assert alone.rect.y0 > canvas(memo[1]).y0
+    assert placed.rect.y1 < canvas(memo[1]).y0
+
+
+@pytest.mark.parametrize(("end", "moves"), [(END, True), (END + 5, False)])
+def test_a_row_of_the_card_read_badly_is_kept_clear(
+    fake_ffmpeg: FakeFfmpeg, end: float, *, moves: bool
+):
+    # シュシュごくサンタ 2026-12-21, 0:20: the drawn second row of a name plate, read
+    # with a confidence of 0.69. One up at other times than the card (a logo) is not
+    # its row.
+    plate: Box = (0.422, 0.769, 0.578, 0.848)
+    row = ScreenText(
+        TimeRange(START, end), (0.374, 0.833, 0.546, 0.961), "くっき", sure=False
+    )
+    screen = Screen([row], fake_ffmpeg, Path("video.mp4"))
+
+    (placed,) = place(telops(("野性爆彈 Cookie!", [plate])), screen=screen)
+
+    assert not placed.notes
+    assert (placed.rect.y1 < canvas(plate).y0 + 10) is moves
 
 
 def blocked(box: Box) -> list[Box]:
@@ -215,6 +275,48 @@ def test_a_few_set_alike_in_a_row_are_notes_alike(fake_ffmpeg: FakeFfmpeg):
 
     assert len(notes) == 3
     assert len({round(note.box.y0) for note in notes}) == 1
+
+
+def timed(boxes: Sequence[Box], times: Sequence[tuple[float, float]]) -> TelopSubtitles:
+    """A translation of each of the `boxes`, up from and to its own time."""
+    items = telops(*(("來賓", [box]) for box in boxes)).items
+    return TelopSubtitles(
+        items=[
+            item.model_copy(update={"start": start, "end": end})
+            for item, (start, end) in zip(items, times, strict=True)
+        ]
+    )
+
+
+GUESTS: list[Box] = [(0.04 + 0.16 * n, 0.66, 0.15 + 0.16 * n, 0.71) for n in range(6)]
+
+
+def test_the_scene_before_is_not_of_the_crowd(fake_ffmpeg: FakeFfmpeg):
+    # まいにち大喜利 2026-12-21, 0:07-0:09: two hosts' plates, then a row of guests', the
+    # last read half a second late: counted with the hosts, it was set by itself.
+    hosts: list[Box] = [(0.225, 0.852, 0.380, 0.947), (0.610, 0.856, 0.772, 0.944)]
+    times = [(START - 1.5, START - 0.3)] * 2 + [(START, END)] * 5 + [(START + 0.5, END)]
+    plates = timed([*hosts, *GUESTS], times)
+
+    placed = place(plates, screen=screen_of(fake_ffmpeg, GUESTS))
+
+    assert [bool(each.notes) for each in placed] == [False] * 2 + [True] * 6
+
+
+def test_the_scene_after_does_not_break_up_a_crowd(fake_ffmpeg: FakeFfmpeg):
+    # Five texts all over the picture, gone before the next scene's caption comes up.
+    apart: list[Box] = [
+        (0.05, 0.10, 0.20, 0.15),
+        (0.45, 0.22, 0.60, 0.27),
+        (0.75, 0.36, 0.90, 0.41),
+        (0.10, 0.52, 0.25, 0.57),
+        (0.55, 0.68, 0.70, 0.73),
+    ]
+    times = [(START, START + 1.2)] * 5 + [(START + 1.4, END)]
+
+    placed = place(timed([*apart, LINE], times), screen=screen_of(fake_ffmpeg, []))
+
+    assert [bool(each.notes) for each in placed] == [True] * 5 + [False]
 
 
 def test_notes_of_tight_rows_lie_over_the_edge_of_their_own_text(
@@ -411,6 +513,23 @@ def test_the_screen_s_texts_keep_their_own_times():
         (0.0, 4.0, True),
         (2.0, 4.0, True),
     ]
+
+
+def test_a_text_read_badly_is_kept_as_unsure():
+    frames = [
+        [
+            TextRead(box=(0.1, y, 0.4, y + 0.1), text=text, score=score)
+            for y, text, score in (
+                (0.1, "読めた", 0.9),
+                (0.4, "くっき", 0.6),
+                (0.7, "ごみ", 0.3),
+            )
+        ]
+    ] * 4
+
+    texts = screen_texts(TelopScan(fps=2, frames=frames))
+
+    assert [(t.text, t.sure) for t in texts] == [("読めた", True), ("くっき", False)]
 
 
 def test_two_texts_may_be_level_by_chance():

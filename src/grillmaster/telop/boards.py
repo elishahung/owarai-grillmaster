@@ -13,7 +13,7 @@ translated so far, 2026-12-20). A camera cut to a set full of signs makes a
 board too; the selector drops it as it drops scene text.
 
 `settle.py` finds boards again among the translations that were kept, by the
-same moments (`together`), to draw each as a whole.
+same moments (`together`, with their ends), to draw each as a whole.
 """
 
 from __future__ import annotations
@@ -73,13 +73,22 @@ class Board:
         ]
 
 
-def together(starts: Sequence[float], enough: Callable[[range], bool]) -> list[range]:
+def together(
+    starts: Sequence[float],
+    enough: Callable[[range], bool],
+    *,
+    ends: Sequence[float] | None = None,
+) -> list[range]:
     """The runs of things coming up together, by index into their `starts`
-    (in order), that are `enough` to be a board; none is on two."""
+    (in order), that are `enough` to be a board; none is on two. With their `ends`, a
+    run stops where its first one has left: what comes up then is the next scene's."""
     runs: list[range] = []
     first = 0
     while first < len(starts):
-        run = range(first, bisect_right(starts, starts[first] + _TOGETHER_S))
+        last = starts[first] + _TOGETHER_S
+        if ends is not None:
+            last = min(last, ends[first])
+        run = range(first, bisect_right(starts, last))
         if enough(run):
             runs.append(run)
             first = run.stop

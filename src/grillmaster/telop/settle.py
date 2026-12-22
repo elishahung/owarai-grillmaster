@@ -23,7 +23,7 @@ from math import inf
 from statistics import median
 from typing import TYPE_CHECKING
 
-from grillmaster.telop.align import in_list
+from grillmaster.telop.align import Align, in_list
 from grillmaster.telop.boards import together
 from grillmaster.telop.geometry import Rect, span
 from grillmaster.telop.margin import SMALLEST, note_align, note_size, notes_on
@@ -39,12 +39,13 @@ from grillmaster.telop.placement import (
     boxes_up_with,
     hidden,
     on_canvas,
+    places,
     up_with,
 )
 from grillmaster.telop.scan import CARD_TIMING_S
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator, Sequence
+    from collections.abc import Callable, Iterable, Sequence
 
     from grillmaster.subtitles.ass import PictureBox
     from grillmaster.telop.placement import Card, Cue
@@ -106,6 +107,9 @@ def settled(
         )
         for n in which:
             rest = [each for other, each in placed.items() if other != n]
+            if n not in placed:
+                placed |= notes.of([n], rest)
+                continue
             up = boxes_up_with(cards[n], rest)
             each, around = placed[n], arounds[n]
             stays = _stays(each, around, up) and not _apart(
@@ -131,7 +135,7 @@ def _stays(placed: Placed, around: _Surroundings, translations: Sequence[Rect]) 
     rect = placed.rect
     if placed.card.item.returning:
         return (
-            _right_by(rect, placed.card)
+            placed.card.right_by(rect)
             and not any(rect.collides(text, CLEAR) for text in around.texts)
             and not any(rect.overlap(box) for box in translations)
         )
@@ -165,10 +169,6 @@ def _apart(rect: Rect, card: Card, texts: Sequence[Rect]) -> bool:
     return gap.area > 0 and any(gap.collides(text, _BETWEEN) for text in texts)
 
 
-def _right_by(rect: Rect, card: Card) -> bool:
-    return card.distance(rect) <= GAP + 1
-
-
 def _crowds(cards: Sequence[Card]) -> list[list[int]]:
     """The `cards` that come up together and are many, those set alike in a row or a
     column while they are up at the same time (read one after the other, as a row of
@@ -185,9 +185,17 @@ def _crowds(cards: Sequence[Card]) -> list[list[int]]:
         crowds.append([n for n in run if height[n] < limit])
     crowded = {n for crowd in crowds for n in crowd}
     rest = [n for n in range(len(cards)) if n not in crowded]
-    up = {
-        n: [m for m in rest if m != n and cards[n].shown_with(cards[m])] for n in rest
-    }
+    ups = [card.up for card in cards]
+
+    def of_one_list(n: int, m: int) -> bool:
+        # A list may be read a row at a time, the first translations gone by the last;
+        # a text that outlives those after it is a label they come and go by.
+        first, last = sorted((ups[n], ups[m]), key=lambda up: up.start)
+        return cards[n].shown_with(cards[m]) or (
+            first.overlaps(last) and first.end <= last.end + CARD_TIMING_S
+        )
+
+    up = {n: [m for m in rest if m != n and of_one_list(n, m)] for n in rest}
     listed = {n for n in rest if in_list(cards[n].main, [cards[m].main for m in up[n]])}
     for n in sorted(listed):
         if n not in crowded:
@@ -354,50 +362,21 @@ def _free_spot(
     """A spot right by the card that hides no text and no translation, least hidden by
     the dialogue (`lost`, no more than `at_most`), the nearest to the usual one first;
     `None` when there is none."""
+    card = placed.card
+    text, size = card.lay(span(card.own)), card.lay(placed.rect)
+    along = [
+        side.of(text) - side.value * size.width
+        for side in (Align.MIDDLE, Align.LEFT, Align.RIGHT)
+    ]
+    # Nearer the side edges than the first round goes (`MARGIN_H`): what is
+    # free beside a full board is often the strip along the edge.
+    found = places(card, placed.layout, _rect(view), margin=MARGIN_V, along=along)
     free = [
         (COVER_DIALOGUE * hidden_there**2 + n * _LATER_SPOT, n, rect)
-        for n, rect in _spots(placed, translations, view)
-        if not any(rect.collides(text, CLEAR) for text in around.texts)
-        and not ambiguous(rect, placed.card, around.texts)
+        for n, rect in enumerate(found)
+        if not any(rect.overlap(other) for other in translations)
+        and not any(rect.collides(other, CLEAR) for other in around.texts)
+        and not ambiguous(rect, card, around.texts)
         and (hidden_there := lost(rect)) <= at_most
     ]
     return min(free, key=lambda spot: spot[:2])[2] if free else None
-
-
-def _spots(
-    placed: Placed, translations: Sequence[Rect], view: PictureBox
-) -> Iterator[tuple[int, Rect]]:
-    """The spots right by the card inside the picture and off every translation,
-    each with its place in the order they are tried: those facing the card, below and
-    above a row (right and left of a column), never at its ends, where a translation
-    read on as the rest of its text (owner, 2026-12-21)."""
-    card, layout = placed.card, placed.layout
-    extent = span(card.own)
-    width, height = layout.width, layout.height
-    middle_x = (extent.x0 + extent.x1 - width) / 2
-    middle_y = (extent.y0 + extent.y1 - height) / 2
-    xs = (middle_x, extent.x0, extent.x1 - width)
-    ys = (middle_y, extent.y0, extent.y1 - height)
-    facing = (
-        [(x0, top) for x0 in (extent.x1 + GAP, extent.x0 - GAP - width) for top in ys]
-        if layout.vertical
-        else [
-            (x0, top)
-            for top in (extent.y1 + GAP, extent.y0 - GAP - height)
-            for x0 in xs
-        ]
-    )
-    # Nearer the side edges than the first round goes (`MARGIN_H`): what is
-    # free beside a full board is often the strip along the edge.
-    inside = _rect(view).grown(-MARGIN_V)
-    for n, (wanted, top) in enumerate(facing):
-        x0 = min(max(wanted, inside.x0), inside.x1 - width)
-        rect = Rect(x0, top, x0 + width, top + height)
-        if (
-            top >= inside.y0
-            and rect.y1 <= inside.y1
-            and _right_by(rect, card)
-            and not any(rect.overlap(own) for own in card.own)
-            and not any(rect.overlap(other) for other in translations)
-        ):
-            yield n, rect

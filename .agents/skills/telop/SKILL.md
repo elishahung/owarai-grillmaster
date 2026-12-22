@@ -41,6 +41,15 @@ They come before every rule below; when two rules pull apart, these decide.
 What one OCR model misreads is not fixed by a rule, since the model may change; a rule
 must hold for another one too.
 
+## Names
+
+With the owner, a card's translation is one of two (settled 2026-12-22):
+
+- **一般譯文** (`beside`): beside its card, 28-42 px, rounded letters.
+- **註解譯文** (`note`, `margin.py`): small, against its text, 20-34 px, gothic.
+
+The 譯者註 at the top of the picture is no translation of a card: see **notes**.
+
 ## Flow and artifacts
 
 On for a project by the most specific explicit choice: `--telop` /
@@ -294,6 +303,16 @@ single ones (`第1輪`; with a `12` or `M-1` among them they all lie: one column
 Lines split into evenly filled columns, and 2-3× shorter column layouts are
 tried at `_MORE_COLUMNS` per extra column, so it fits beside a card with
 another card above or below it.
+**Where there are places at all** (`placement.places`, the only source of them): over or
+under the text (right or left of a column), with at least a quarter of the shorter of the
+translation and the card's main line shared. Before or after the text there is none: a
+translation there reads on as the rest of it (owner, 2026-12-22: no rule against it, no
+such place). It was a check in the second round only, and the first put one there
+between two close texts. At half, translations that stuck out from under the dialogue went back
+beneath it. Which way a text runs is told by the lines the translation is of alone
+(`Card.column`): the rest of the card only decides how it is set (`Layout.vertical`). A
+card with no room over or under it gets a note, whose own places (`margin.py`) are over
+and under its text by how it steps.
 The dialogue draws on top (2026-10-29). It only chooses between the spot
 the costs above pick and spots right by the card (within `_GAP`: the other
 side, along an edge), never one away from it: weighed against distance it
@@ -329,8 +348,10 @@ package draw a `TelopLayer` (translations with their screen, `_telop.layer`;
 telops without their scan fail). Two ways, decided in this order:
 
 - **A crowd** (`settle._crowds`: >= 5 translations up within 1.5 s, before the first of
-  them has left, less a caption twice as high as the usual one), and texts set alike in a row or a column while up at the
-  same time (`align.in_list`; a row of plates is often read one plate at a time), are
+  them has left, less a caption twice as high as the usual one), and texts set alike in a row or a column while the texts are up at the
+  same time (`align.in_list`; a row of plates is often read one plate at a time, a chat
+  grows a bubble at a time and the first translations have left by the last; a text that
+  outlives those after it is a label, not of their list), are
   set as notes: beside their cards that many covered the faces over name plates and
   pushed each other out of place, and a few among them looked out of line. So is a
   translation of lines far apart (`_scattered`: well under each other, or also off to one
@@ -348,9 +369,7 @@ telops without their scan fail). Two ways, decided in this order:
   notes chosen off it, and only when it comes and goes with the card: any other is mostly
   a logo or the scene, and sent translations under the dialogue. A date, a price, a score or one letter by itself (a group's C, an
   answer's A, which no card has) counts as such a text (`ScreenText.informs`).
-  It then moves to a spot facing its card that hides nothing (`_free_spot`: below or
-  above a row, right or left of a column, never at its ends, where a translation read
-  on as the rest of the text; owner 2026-12-21), else becomes a note. The `returning`
+  It then moves to a spot facing its card that hides nothing (`_free_spot`), else becomes a note. The `returning`
   ones come last, and keep a spot only right by their text and hiding nothing.
 
 **Notes** (`margin.py`; owner, 2026-12-21: like a gloss, small, in the card's colours,

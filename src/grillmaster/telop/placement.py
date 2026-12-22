@@ -178,6 +178,10 @@ class Layout:
     size: int
 
     @property
+    def size_at_origin(self) -> Rect:
+        return Rect(0, 0, self.width, self.height)
+
+    @property
     def line(self) -> float:
         """A line's height (a column's width)."""
         return self.size * LINE
@@ -188,21 +192,24 @@ class Card:
     """One translation to draw: its `lines`, the boxes on the canvas of the
     card lines it translates (`own`) and of the card's other lines
     (`beside`), and the ways to set it, fewest columns first (one for a
-    horizontal card)."""
+    horizontal card). `column` when the text it translates is one, whatever else is on
+    its card: that decides where the translation goes (`places`), the whole card how it
+    is set (`Layout.vertical`; owner, 2026-10-28)."""
 
     item: TelopSubtitle
     lines: list[str]
     own: list[Rect]
     beside: list[Rect]
     layouts: list[Layout]
+    column: bool
 
     def facing(self, x0: float, x1: float) -> Rect:
         """The box around the translated lines a translation spanning `x0` to
-        `x1` sits above or below: those it shares columns with, so a card's
-        line set off to the side (a corner label, a tab) does not push it
-        away from the rest; all of them when it shares none."""
-        shared = [rect for rect in self.own if rect.x0 < x1 and x0 < rect.x1]
-        return span(shared or self.own)
+        `x1` sits above or below, all as a row has them (`lay`): those it shares
+        columns with, so a card's line set off to the side (a corner label, a tab)
+        does not push it away from the rest; all of them when it shares none."""
+        own = [self.lay(rect) for rect in self.own]
+        return span([rect for rect in own if rect.x0 < x1 and x0 < rect.x1] or own)
 
     @property
     def texts(self) -> list[str]:
@@ -214,14 +221,13 @@ class Card:
     def distance(self, rect: Rect) -> float:
         return min(rect.distance(own) for own in self.own)
 
-    @property
-    def vertical(self) -> bool:
-        return self.layouts[0].vertical
+    def right_by(self, rect: Rect) -> bool:
+        return self.distance(rect) <= GAP + 1
 
     @property
     def character(self) -> float:
         """The size of its biggest line's characters."""
-        return max(line.width if self.vertical else line.height for line in self.own)
+        return max(self.lay(line).height for line in self.own)
 
     @property
     def main(self) -> Rect:
@@ -236,9 +242,9 @@ class Card:
         return min(self.character, _TALLEST * self.lay(self.main).width / ems)
 
     def lay(self, rect: Rect) -> Rect:
-        """A `rect` as a horizontal card has it: what is right of a column is under
-        it; and back."""
-        return rect.transposed if self.vertical else rect
+        """A `rect` as a row of text has it: what is right of a column is under it;
+        and back."""
+        return rect.transposed if self.column else rect
 
     @property
     def looked_box(self) -> Box:
@@ -351,13 +357,15 @@ def card_of(item: TelopSubtitle, frame: PictureBox) -> Card | None:
     view = frame.visible
     # The card's way, as the selector was told it, from all its lines.
     vertical = set_vertically([*item.boxes, *item.beside])
-    letters = max(line.width if vertical else line.height for line in own)
+    column = set_vertically(item.boxes)
+    letters = max(line.width if column else line.height for line in own)
     size = round(min(max(_SHARE * letters, _SMALLEST), FONT_SIZE))
     if vertical:
-        return Card(item, lines, own, beside, _vertical_layouts(lines, size, view))
+        layouts = _vertical_layouts(lines, size, view)
+        return Card(item, lines, own, beside, layouts, column)
     room = view.width - 2 * MARGIN_H
     rows = _breaks(size).broken(lines, room)
-    return Card(item, lines, own, beside, [_layout(rows, size, vertical=False)])
+    return Card(item, lines, own, beside, [_layout(rows, size, vertical=False)], column)
 
 
 def _place(
@@ -368,14 +376,14 @@ def _place(
     translations: Sequence[Rect],
     cues: Sequence[Cue],
     clear_covered: bool,
-) -> tuple[Rect, Layout]:
-    """Where and how to draw `card`, among the `others` translated cards,
-    the `translations` already placed and the dialogue `cues` that are up
-    with it: the cheapest spot of any of its layouts (see `_spot`), a layout
-    costing `_MORE_COLUMNS` per line (only a vertical card has more than
-    one layout). With `clear_covered` (a package crop, which raises the
-    dialogue onto low cards; owner's call: never on the full frame) that
-    spot may then rise clear of the dialogue (`_clear_of_cues`)."""
+) -> tuple[Rect, Layout] | None:
+    """Where and how to draw `card`, `None` when there is no place beside it, among the
+    `others` translated cards, the `translations` already placed and the dialogue `cues`
+    that are up with it: the cheapest spot of any of its layouts (see `_spot`), a layout
+    costing `_MORE_COLUMNS` per line (only a vertical card has more than one layout).
+    With `clear_covered` (a package crop, which raises the dialogue onto low cards;
+    owner's call: never on the full frame) that spot may then rise clear of the dialogue
+    (`_clear_of_cues`)."""
     their_lines = [rect for other in others for rect in (*other.own, *other.beside)]
     cards = (card, *others)
     obstacles = [
@@ -386,7 +394,7 @@ def _place(
     dialogue = card.dialogue(cues)
     choices: list[tuple[float, Rect, Layout]] = []
     for layout in card.layouts:
-        cost, rect = _spot(
+        spot = _spot(
             card,
             layout,
             frame,
@@ -394,7 +402,11 @@ def _place(
             dialogue=dialogue,
             their_lines=their_lines,
         )
-        choices.append((cost + _MORE_COLUMNS * len(layout.lines), rect, layout))
+        if spot is not None:
+            cost, rect = spot
+            choices.append((cost + _MORE_COLUMNS * len(layout.lines), rect, layout))
+    if not choices:
+        return None
     _, rect, layout = min(choices, key=lambda choice: choice[0])
     if clear_covered and (
         cleared := _clear_of_cues(
@@ -411,34 +423,81 @@ def _place(
     return rect, layout
 
 
-def _preferred(
+def _right_by(card: Card, x0: float, width: float, height: float) -> list[Rect]:
+    """The places right under and right over the lines of a `card` that one from `x0`
+    on faces, all as a row has them (`Card.lay`)."""
+    facing = card.facing(x0, x0 + width)
+    return [
+        Rect(x0, top, x0 + width, top + height)
+        for top in (facing.y1 + GAP, facing.y0 - GAP - height)
+    ]
+
+
+def places(
     card: Card,
     layout: Layout,
+    view: Rect,
     *,
-    left: float,
-    right: float,
-    lowest: float,
-    highest: float,
-) -> tuple[tuple[float, float], tuple[float, float]]:
-    """The preferred spot's left and top, and the same on the card's other
-    side: right below the lines it faces and centred on the card, or right
-    above them when below does not fit; for a vertical card, right of it and
-    centred on it top to bottom, or left of it when right does not fit."""
-    extent = span(card.own)
-    if layout.vertical:
-        beside_right = extent.x1 + GAP
-        beside_left = extent.x0 - GAP - layout.width
-        top = min(max((extent.y0 + extent.y1 - layout.height) / 2, lowest), highest)
-        if beside_right <= right:
-            return (beside_right, top), (beside_left, top)
-        return (beside_left, top), (beside_right, top)
-    centred = min(max((extent.x0 + extent.x1 - layout.width) / 2, left), right)
-    facing = card.facing(centred, centred + layout.width)
-    above = facing.y0 - GAP - layout.height
-    below = facing.y1 + GAP
-    if below <= highest:
-        return (centred, below), (centred, above)
-    return (centred, above), (centred, below)
+    margin: float,
+    along: Iterable[float],
+    beyond: Iterable[float] = (),
+) -> list[Rect]:
+    """Every place there is beside a card, the only source of them: under its text or
+    over it (right or left of a column), inside the `view` (`margin` from its sides
+    where the text allows). There is none at the ends of the text, where a translation
+    would read on as the rest of it (owner, 2026-12-22); none at all when the card
+    leaves no room.
+
+    As a row has them (`Card.lay`), `along` are left sides to try, each moved to where
+    the shorter of the translation and what is seen of the card's main line (a crop
+    cuts some) has a quarter of it over or under the other; `beyond` are tops to try further off than right by the lines it
+    faces. Those right under come first, then those right over."""
+    size, main = card.lay(layout.size_at_origin), card.lay(card.main.within(view))
+    inside = card.lay(_inside(view, margin))
+    if main.width < 0:
+        return []
+    width, height = size.width, size.height
+    shared = min(width, main.width) / 4
+    first, last = main.x0 + shared - width, main.x1 - shared
+    # A text by the edge of the picture keeps its translation, past the margin.
+    left = max(first, min(inside.x0, last))
+    right = min(last, max(inside.x1 - width, first))
+    tops = sorted(set(beyond))
+    by: list[tuple[Rect, Rect]] = []
+    further: list[Rect] = []
+    for x0 in dict.fromkeys(min(max(x, left), right) for x in along):
+        under, over = _right_by(card, x0, width, height)
+        by.append((under, over))
+        further += [
+            Rect(x0, top, x0 + width, top + height)
+            for top in tops
+            if top > under.y0 or top < over.y0
+        ]
+    return [
+        card.lay(rect)
+        for rect in (*(under for under, _ in by), *(over for _, over in by), *further)
+        if inside.y0 <= rect.y0 and rect.y1 <= inside.y1
+    ]
+
+
+def _inside(view: Rect, margin: float) -> Rect:
+    return Rect(
+        view.x0 + margin, view.y0 + MARGIN_V, view.x1 - margin, view.y1 - MARGIN_V
+    )
+
+
+def _preferred(card: Card, layout: Layout, inside: Rect) -> tuple[Rect, Rect]:
+    """The preferred place and the same on the card's other side: right below the lines
+    it faces and centred on the card, or right above them when below does not fit; for
+    a column, right of it or left of it."""
+    size, text = card.lay(layout.size_at_origin), card.lay(span(card.own))
+    inside = card.lay(inside)
+    centred = (text.x0 + text.x1 - size.width) / 2
+    x0 = max(min(centred, inside.x1 - size.width), inside.x0)
+    under, over = _right_by(card, x0, size.width, size.height)
+    fits = under.y1 <= inside.y1
+    first, second = (under, over) if fits else (over, under)
+    return card.lay(first), card.lay(second)
 
 
 def hidden(
@@ -511,58 +570,44 @@ def _spot(
     obstacles: Sequence[tuple[Rect, float]],
     dialogue: Sequence[tuple[Sequence[Rect], float]],
     their_lines: Sequence[Rect],
-) -> tuple[float, Rect]:
-    """The cheapest spot for `card` set in `layout`, and its cost: the share
-    of the smaller of it and each obstacle (every line of the cards up,
-    translated or not, and the translations) the two overlap, weighted
-    (another translation most), so half a short card line hidden counts as
-    half however wide the translation; its distance from the preferred
-    spot; and being nearer another card's line than its own. Spots tried:
-    the preferred ones or against a side edge of any obstacle, times the
-    preferred ones or against a top or bottom edge of any obstacle, kept
-    inside the picture. The `dialogue` (each cue's rows and share of the
-    time) then adds the share of its lines and time it hides, squared, to
-    that spot and to those right by the card (against a cue's edges too),
-    and the cheapest of them wins."""
-    width, height = layout.width, layout.height
-    left = frame.x + MARGIN_H
-    right = frame.x + frame.width - MARGIN_H - width
-    lowest = frame.y + MARGIN_V
-    # A translation taller than the picture starts at its top.
-    highest = max(lowest, frame.y + frame.height - MARGIN_V - height)
-    preferred, other_side = _preferred(
-        card, layout, left=left, right=right, lowest=lowest, highest=highest
-    )
+) -> tuple[float, Rect] | None:
+    """The cheapest spot for `card` set in `layout`, and its cost, `None` when there
+    is no place for it: the share of the smaller of it and each obstacle (every line
+    of the cards up, translated or not, and the translations) the two overlap,
+    weighted (another translation most), so half a short card line hidden counts as
+    half however wide the translation; its distance from the preferred spot; and
+    being nearer another card's line than its own. Spots tried (`places`): centred or
+    against a side edge of any obstacle, right by the card or against a top or bottom
+    edge of any obstacle. The `dialogue` (each cue's rows and share of the time) then
+    adds the share of its lines and time it hides, squared, to that spot and to those
+    right by the card (against a cue's edges too), and the cheapest of them wins."""
+    view = Rect(frame.x, frame.y, frame.x + frame.width, frame.y + frame.height)
+    preferred, other_side = _preferred(card, layout, _inside(view, MARGIN_H))
 
     def spots(edges: Sequence[Rect]) -> list[Rect]:
-        xs, ys = (set(both) for both in zip(preferred, other_side, strict=True))
-        for rect in edges:
-            xs |= {rect.x0 - GAP - width, rect.x1 + GAP}
-            ys |= {rect.y0 - GAP - height, rect.y1 + GAP}
-        # Kept inside the picture before pairing, so the edges past it
-        # collapse into one spot instead of repeating it.
-        xs = {min(max(x0, left), right) for x0 in xs}
-        ys = {min(max(top, lowest), highest) for top in ys}
-        return [
-            Rect(x0, top, x0 + width, top + height)
-            for x0 in sorted(xs)
-            for top in sorted(ys)
-        ]
+        # As a row has them, like the places.
+        usual = card.lay(preferred)
+        along, beyond = [usual.x0], list[float]()
+        for edge in map(card.lay, edges):
+            along += (edge.x0 - GAP - usual.width, edge.x1 + GAP)
+            beyond += (edge.y0 - GAP - usual.height, edge.y1 + GAP)
+        return places(card, layout, view, margin=MARGIN_H, along=along, beyond=beyond)
 
     # Every spot has the same area, so each obstacle's weight per pixel
     # covered is fixed (a hand-edited box may have none: count it a pixel).
     per_pixel = [
-        (o, weight / max(1.0, min(width * height, o.area))) for o, weight in obstacles
+        (o, weight / max(1.0, min(preferred.area, o.area))) for o, weight in obstacles
     ]
 
     def away(rect: Rect) -> float:
         """Moving from the preferred spot, or from the same spot on the
         card's other side plus `_OTHER_SIDE`, whichever is less."""
 
-        def moved(x0: float, top: float) -> float:
-            return _AWAY * (abs(rect.x0 - x0) + abs(rect.y0 - top)) / frame.height
+        def moved(usual: Rect) -> float:
+            off = abs(rect.x0 - usual.x0) + abs(rect.y0 - usual.y0)
+            return _AWAY * off / frame.height
 
-        return min(moved(*preferred), moved(*other_side) + _OTHER_SIDE)
+        return min(moved(preferred), moved(other_side) + _OTHER_SIDE)
 
     def placed(rect: Rect) -> float:
         covered = sum(weight * rect.overlap(o) for o, weight in per_pixel)
@@ -584,7 +629,9 @@ def _spot(
     # weighs both at once (below it is nearer the dialogue and the edge).
     # Owner's calls, 2026-10-29.
     edges = [rect for rect, _ in obstacles]
-    own = _cheapest(spots(edges), placed, at_least=away)
+    if not (found := spots(edges)):
+        return None
+    own = _cheapest(found, placed, at_least=away)
     touched = 0.0 if lost_at(own, 0.0) else CROWDED
     if not (lost := lost_at(own, touched)):
         return placed(own), own
@@ -592,12 +639,10 @@ def _spot(
     by_card = [
         rect
         for rect in spots([*edges, *cue_edges])
-        if card.distance(rect) <= GAP + 1 and lost_at(rect, touched) < lost
+        if card.right_by(rect) and lost_at(rect, touched) < lost
     ]
-    sides = [
-        rect for rect in by_card if not _slid(rect, own, card, vertical=layout.vertical)
-    ]
-    under = not layout.vertical and not above_card(own, card)
+    sides = [rect for rect in by_card if not _slid(rect, own, card)]
+    under = not card.column and not above_card(own, card)
 
     def key(rect: Rect) -> float:
         return cost(rect, touched)
@@ -650,7 +695,7 @@ def _clear_of_cues(
     place to sit by) and together they are up for at least half its time
     (hidden for a moment, it is read the rest of it), and only to a spot
     inside the picture that covers no obstacle and is not `ambiguous`."""
-    if layout.vertical or not above_card(rect, card):
+    if card.column or not above_card(rect, card):
         return None
     facing = card.facing(rect.x0, rect.x1)
     hiding = [
@@ -672,13 +717,11 @@ def _clear_of_cues(
     return raised
 
 
-def _slid(rect: Rect, own: Rect, card: Card, *, vertical: bool) -> bool:
+def _slid(rect: Rect, own: Rect, card: Card) -> bool:
     """Whether `rect` is further off the middle of its card than `own`
     along the card (sideways for a row above or below it, up or down for a
     column beside it)."""
-    extent = span(card.own)
-    if vertical:
-        rect, own, extent = rect.transposed, own.transposed, extent.transposed
+    rect, own, extent = map(card.lay, (rect, own, span(card.own)))
     middle = extent.x0 + extent.x1
 
     def off(each: Rect) -> float:
@@ -688,7 +731,9 @@ def _slid(rect: Rect, own: Rect, card: Card, *, vertical: bool) -> bool:
 
 
 def above_card(rect: Rect, card: Card) -> bool:
-    """Whether a translation in `rect` is above the card lines it faces."""
+    """Whether a translation in `rect` is above the card lines it faces (left of a
+    column)."""
+    rect = card.lay(rect)
     facing = card.facing(rect.x0, rect.x1)
     return rect.y0 + rect.y1 < facing.y0 + facing.y1
 
@@ -725,11 +770,11 @@ def beside_cards(
     settled: Iterable[Placed] = (),
 ) -> dict[int, Placed]:
     """The translations of `which` (by index; all) beside their cards, one after the
-    other, off each other and those `settled` before."""
+    other, off each other and those `settled` before; none for one without a place."""
     before, found = list(settled), dict[int, Placed]()
     for n in range(len(cards)) if which is None else which:
         card = cards[n]
-        rect, layout = _place(
+        spot = _place(
             card,
             view,
             others=up_with(card, cards),
@@ -737,7 +782,8 @@ def beside_cards(
             cues=cues,
             clear_covered=clear_covered,
         )
-        found[n] = Placed(card, rect, layout)
+        if spot is not None:
+            found[n] = Placed(card, *spot)
     return found
 
 

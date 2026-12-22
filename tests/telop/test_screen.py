@@ -10,7 +10,7 @@ import pytest
 
 from grillmaster.core.srt import SrtBlock
 from grillmaster.core.timecode import TimeRange, format_timecode_line
-from grillmaster.subtitles.ass import FULL_PICTURE
+from grillmaster.subtitles.ass import FULL_PICTURE, PictureBox
 from grillmaster.telop.align import Align, alignment
 from grillmaster.telop.colours import STILL, look_of
 from grillmaster.telop.geometry import Rect
@@ -317,6 +317,146 @@ def test_the_scene_after_does_not_break_up_a_crowd(fake_ffmpeg: FakeFfmpeg):
     placed = place(timed([*apart, LINE], times), screen=screen_of(fake_ffmpeg, []))
 
     assert [bool(each.notes) for each in placed] == [True] * 5 + [False]
+
+
+# シュシュごくサンタ 2026-12-21, 24:01-25:00: a chat, a bubble at a time.
+CHAT: list[Box] = [
+    (0.087, 0.175, 0.297, 0.244),
+    (0.085, 0.365, 0.253, 0.428),
+    (0.081, 0.568, 0.447, 0.631),
+    (0.085, 0.772, 0.362, 0.833),
+]
+
+
+def test_a_list_read_a_line_at_a_time_is_set_alike(fake_ffmpeg: FakeFfmpeg):
+    # The translation of one has left when the next but one comes up, but its text has
+    # not: by the translations alone each was set by itself, big or small.
+    times = [(START + 9 * n, START + 60) for n in range(len(CHAT))]
+
+    placed = place(timed(CHAT, times), screen=screen_of(fake_ffmpeg, CHAT))
+
+    notes = notes_of(placed)
+    assert len(notes) == len(CHAT)
+    assert len({note.size for note in notes}) == 1
+
+
+def test_labels_that_stay_make_no_list_of_what_comes_and_goes(fake_ffmpeg: FakeFfmpeg):
+    labels: list[Box] = [(0.05, 0.10, 0.20, 0.15), (0.05, 0.20, 0.20, 0.25)]
+    slot: Box = (0.05, 0.30, 0.20, 0.35)
+    times = [(0.0, 300.0)] * 2 + [(60.0 * n + 30, 60.0 * n + 35) for n in range(3)]
+
+    placed = place(
+        timed([*labels, slot, slot, slot], times), screen=screen_of(fake_ffmpeg, [])
+    )
+
+    assert not notes_of(placed)
+
+
+ROW: Box = (0.085, 0.772, 0.362, 0.833)
+COLUMN: Box = (0.40, 0.10, 0.44, 0.60)
+
+
+@pytest.mark.parametrize("text", [ROW, COLUMN, (0.45, 0.45, 0.55, 0.50)])
+@pytest.mark.parametrize(
+    "line", ["", "「別再打來了！」", "只要加入我的最愛\n就能一次回顧到目前為止的歷史"]
+)
+@pytest.mark.parametrize("around", [False, True])
+def test_a_translation_is_never_at_the_ends_of_its_text(
+    fake_ffmpeg: FakeFfmpeg, text: Box, line: str, *, around: bool
+):
+    dialogue = [SrtBlock(1, format_timecode_line(START, END), line)] if line else []
+    others = blocked(text) if around else []
+
+    (placed,) = place(
+        telops(("別再打來了！", [text])),
+        screen=screen_of(fake_ffmpeg, [text, *others]),
+        dialogue=dialogue,
+    )
+
+    own = placed.card.lay(canvas(text))
+    for box in map(placed.card.lay, placed.boxes):
+        shared = min(box.x1, own.x1) - max(box.x0, own.x0)
+        assert shared >= 0.2 * min(box.width, own.width)
+
+
+def test_a_translation_between_two_texts_does_not_go_after_its_own(
+    fake_ffmpeg: FakeFfmpeg,
+):
+    # Same, 24:47: with a bubble close over it and one close under it, the free place
+    # was after it.
+    over: Box = (0.059, 0.673, 0.429, 0.733)
+    under: Box = (0.071, 0.876, 0.428, 0.937)
+    chat = telops(*(("回得不對味，算了", [box]) for box in (over, ROW, under)))
+
+    placed = place(chat, screen=screen_of(fake_ffmpeg, [over, ROW, under]))
+
+    for each, text in zip(placed, map(canvas, (over, ROW, under)), strict=True):
+        assert all(box.x0 < text.x1 and text.x0 < box.x1 for box in each.boxes)
+
+
+@pytest.mark.parametrize(
+    ("text", "other"),
+    [(ROW, (0.90, 0.05, 0.98, 0.95)), (COLUMN, (0.05, 0.62, 0.95, 0.90))],
+)
+def test_what_else_is_on_the_card_does_not_turn_a_translation_to_the_ends(
+    fake_ffmpeg: FakeFfmpeg, text: Box, other: Box
+):
+    # The way of the whole card, a big column by a row, put it after the row.
+    (item,) = telops(("別再打來了！", [text])).items
+    card = TelopSubtitles(items=[item.model_copy(update={"beside": [other]})])
+
+    (placed,) = place(card, screen=screen_of(fake_ffmpeg, [text, other]))
+
+    own, (box,) = canvas(text), placed.boxes
+    if text == ROW:
+        assert box.y0 >= own.y1 or box.y1 <= own.y0
+    else:
+        assert box.x0 >= own.x1 or box.x1 <= own.x0
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        (0.01, 0.4, 0.11, 0.45),
+        (0.89, 0.4, 0.99, 0.45),
+        (0.0, 0.4, 0.05, 0.45),
+        (0.4, 0.05, 0.43, 0.12),
+    ],
+)
+def test_a_text_a_crop_cuts_keeps_its_translation_in_the_picture(
+    fake_ffmpeg: FakeFfmpeg, text: Box
+):
+    # Zoomed in by a quarter: only 0.1-0.9 of the picture is seen.
+    frame = PictureBox(-240, -135, 2400, 1350)
+
+    (placed,) = place(
+        telops(("別再打來了！不要再打", [text])),
+        frame,
+        screen=screen_of(fake_ffmpeg, [text]),
+        clear_covered=True,
+    )
+
+    seen = Rect(0, 0, 1920, 1080)
+    assert all(box.within(seen) == box for box in placed.boxes)
+
+
+@pytest.mark.parametrize("turned", [False, True])
+def test_a_card_as_high_as_the_picture_gets_a_note_inside_it(
+    fake_ffmpeg: FakeFfmpeg, *, turned: bool
+):
+    # ロンドンハーツ 2026-12-01, 0:27: a list from the top of the picture to its end.
+    rows: list[Box] = [(0.12, 0.05 + 0.16 * n, 0.8, 0.17 + 0.16 * n) for n in range(6)]
+    if turned:
+        # Two columns, by either side of the picture.
+        rows = [(0.01, 0.1, 0.07, 0.9), (0.93, 0.1, 0.99, 0.9)]
+    card = telops(("①出演數　②電視節目表刊載次數", rows))
+
+    (placed,) = place(card, screen=screen_of(fake_ffmpeg, rows))
+
+    assert placed.notes
+    assert all(
+        note.box.within(Rect(0, 0, 1920, 1080)) == note.box for note in placed.notes
+    )
 
 
 def test_notes_of_tight_rows_lie_over_the_edge_of_their_own_text(

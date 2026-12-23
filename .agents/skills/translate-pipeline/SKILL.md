@@ -135,7 +135,8 @@ Stage registry, ledger, `grill reset`, layout: **project-architecture**.
 - `[agents.models] prepass`, `chunk`, `repair` — `backend/model[/effort][/fast]`.
 - `[translate]`: `chunk_char_limit` (6000; changing it moves every boundary),
   `chunk_attempts` (3), `prepass_frame_interval_s` (60),
-  `chunk_frame_interval_s` (30), `frame_max_side` (768).
+  `chunk_frame_interval_s` (30). How big the stills are is `[agents.frame_max_side]`, by
+  backend.
 - `[programs.series|channel."<name>".instruction]` keys `common`, `prepass`,
   `chunks` reach the prompts as `SourceContext.program_instruction`.
 

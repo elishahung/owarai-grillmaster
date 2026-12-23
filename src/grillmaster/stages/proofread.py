@@ -168,7 +168,7 @@ def _run(ctx: StageContext) -> str:
     )
     tools = ToolSession(
         project_root=layout.root,
-        frames=frames_tool(ctx, layout.proofread_frames_dir),
+        frames=frames_tool(ctx, Role.PROOFREAD, layout.proofread_frames_dir),
         check_srt=None,
         watch_clip=watch_clip_tool(ctx, telops),
     )

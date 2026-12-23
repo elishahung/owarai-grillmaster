@@ -48,13 +48,16 @@ def _prepass_task(ctx: StageContext) -> AgentTask[Briefing]:
         blocks=blocks,
         frames_dir=layout.prepass_frames_dir,
         interval_s=options.prepass_frame_interval_s,
-        max_side=options.frame_max_side,
+        max_side=ctx.config.agents.frame_side(Role.PREPASS),
         audio=require(layout.audio, StageKey.AUDIO) if has_audio else None,
     )
     tools = ToolSession(
         project_root=layout.root,
         frames=frames_tool(
-            ctx, layout.prepass_frames_dir, (0.0, blocks[-1].time_range.end)
+            ctx,
+            Role.PREPASS,
+            layout.prepass_frames_dir,
+            (0.0, blocks[-1].time_range.end),
         ),
         check_srt=None,
         watch_clip=None,

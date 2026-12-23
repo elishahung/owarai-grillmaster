@@ -100,7 +100,7 @@ def _inputs(ctx: StageContext) -> NotesInputs:
 def _tools(ctx: StageContext) -> ToolSession:
     return ToolSession(
         project_root=ctx.layout.root,
-        frames=frames_tool(ctx, ctx.layout.notes_frames_dir),
+        frames=frames_tool(ctx, Role.NOTES, ctx.layout.notes_frames_dir),
         check_srt=None,
         watch_clip=None,
     )

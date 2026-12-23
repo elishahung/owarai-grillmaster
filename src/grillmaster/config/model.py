@@ -113,6 +113,30 @@ class AgentModels(BaseModel):
         return {role: self.spec(role) for role in Role}
 
 
+class FrameSides(BaseModel):
+    """Longest side in pixels of the stills an agent gets (sampled frames, the frame
+    tool), by backend (one field per `Backend`): each counts a still its own way."""
+
+    model_config = _STRICT
+
+    agy: int = Field(
+        default=1920,
+        ge=1,
+        description="Gemini takes about 1,100 tokens a still of any size, so it gets the whole picture.",
+    )
+    gemini: int = Field(default=1920, ge=1, description="As agy.")
+    codex: int = Field(
+        default=768,
+        ge=1,
+        description="GPT pays by size (768: 404 tokens, 1280: 1,104), and passes that look at a hundred stills fill its context at 1280.",
+    )
+    claude: int = Field(
+        default=1280,
+        ge=1,
+        description="Claude pays by size (1280: 1,196 tokens, 1920: 2,691) and looks at few stills.",
+    )
+
+
 class AgentsConfig(BaseModel):
     model_config = _STRICT
 
@@ -126,7 +150,12 @@ class AgentsConfig(BaseModel):
         ge=1,
         description="Agent processes one grill process runs at once across fan-out stages (chunks, chat batches); several grill processes each get this many.",
     )
+    frame_max_side: FrameSides = Field(default_factory=FrameSides)
     models: AgentModels
+
+    def frame_side(self, role: Role) -> int:
+        """The longest side of the stills for the model of `role`."""
+        return getattr(self.frame_max_side, self.models.spec(role).backend.value)
 
     @property
     def timeout_s(self) -> float:
@@ -174,11 +203,6 @@ class TranslateConfig(BaseModel):
     )
     chunk_frame_interval_s: int = Field(
         default=30, ge=1, description="Seconds of video per chunk-translation frame."
-    )
-    frame_max_side: int = Field(
-        default=768,
-        ge=1,
-        description="Longest side in pixels of sampled frames (pre-pass, chunks, frame tool).",
     )
 
 

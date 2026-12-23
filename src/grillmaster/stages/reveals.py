@@ -48,7 +48,7 @@ def _run(ctx: StageContext) -> str:
     )
     tools = ToolSession(
         project_root=layout.root,
-        frames=frames_tool(ctx, layout.reveals_frames_dir),
+        frames=frames_tool(ctx, Role.REVEALS, layout.reveals_frames_dir),
         check_srt=None,
         watch_clip=None,
     )

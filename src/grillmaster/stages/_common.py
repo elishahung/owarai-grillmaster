@@ -149,16 +149,17 @@ def source_request(ctx: StageContext) -> SourceRequest:
 
 def frames_tool(
     ctx: StageContext,
+    role: Role,
     frames_dir: Path,
     window: tuple[float, float | None] = (0.0, None),
 ) -> FramesTool:
     """`get_frames` over `video.mp4` within `window` (to the end by default),
-    saving into `frames_dir`."""
+    saving into `frames_dir`, as big as the model of `role` should see them."""
     return FramesTool(
         video=ctx.layout.video,
         frames_dir=frames_dir,
         window=window,
-        max_side=ctx.config.translate.frame_max_side,
+        max_side=ctx.config.agents.frame_side(role),
     )
 
 

@@ -98,7 +98,11 @@ def test_options_isolate_the_session_and_carry_every_setting(
     assert options.max_buffer_size is not None
     assert options.max_buffer_size >= 16 * 1024 * 1024
     assert options.system_prompt == SYSTEM_PROMPT
-    assert options.env == {"ENABLE_TOOL_SEARCH": "false"}
+    # Twenty stills in one tool result pass the CLI's own limit.
+    assert options.env == {
+        "ENABLE_TOOL_SEARCH": "false",
+        "MAX_MCP_OUTPUT_TOKENS": "60000",
+    }
     # A schema task answers in its final message: no editing, no shell.
     assert options.tools == ["Read", "Grep", "Glob", "WebSearch", "WebFetch"]
 

@@ -275,7 +275,12 @@ The runner launches, by module name (`agents` never imports `agent_tools`),
 tools with a sub-config in `ToolSession` exist; a bad manifest exits 2.
 `get_frames(times)`: ≤20 timestamps inside the window, saved to `frames_dir`,
 returned as MCP image content (with `pending_frames`: text only, paths appended
-to that file). `check_srt(path)`: skeleton check of an
+to that file). Stills, sampled ones too, are as big as the backend of the role should see
+them (`[agents.frame_max_side]`, `AgentsConfig.frame_side`): 1920 for agy and gemini,
+which count ~1,100 tokens for any size, 1280 for claude, 768 for codex, whose glossary
+check would fill its context at 1280
+([report](../../../docs/reports/2026-12-23_still-size-by-model.md)). Claude's CLI refuses
+a tool result over 25,000 tokens, stills included, hence its `MAX_MCP_OUTPUT_TOKENS`. `check_srt(path)`: skeleton check of an
 absolute path against `reference_srt` → `VALID` / `INVALID` + problems.
 `preview_board(entries)`: a draft of one telop board drawn on the video, with
 notes (telop skill); at most `MAX_PREVIEWS` (5) per board and session. It

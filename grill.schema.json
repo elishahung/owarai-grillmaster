@@ -112,6 +112,9 @@
           "title": "Max Concurrent",
           "type": "integer"
         },
+        "frame_max_side": {
+          "$ref": "#/$defs/FrameSides"
+        },
         "models": {
           "$ref": "#/$defs/AgentModels"
         }
@@ -181,6 +184,42 @@
         }
       },
       "title": "FeaturesConfig",
+      "type": "object"
+    },
+    "FrameSides": {
+      "additionalProperties": false,
+      "description": "Longest side in pixels of the stills an agent gets (sampled frames, the frame\ntool), by backend (one field per `Backend`): each counts a still its own way.",
+      "properties": {
+        "agy": {
+          "default": 1920,
+          "description": "Gemini takes about 1,100 tokens a still of any size, so it gets the whole picture.",
+          "minimum": 1,
+          "title": "Agy",
+          "type": "integer"
+        },
+        "gemini": {
+          "default": 1920,
+          "description": "As agy.",
+          "minimum": 1,
+          "title": "Gemini",
+          "type": "integer"
+        },
+        "codex": {
+          "default": 768,
+          "description": "GPT pays by size (768: 404 tokens, 1280: 1,104), and passes that look at a hundred stills fill its context at 1280.",
+          "minimum": 1,
+          "title": "Codex",
+          "type": "integer"
+        },
+        "claude": {
+          "default": 1280,
+          "description": "Claude pays by size (1280: 1,196 tokens, 1920: 2,691) and looks at few stills.",
+          "minimum": 1,
+          "title": "Claude",
+          "type": "integer"
+        }
+      },
+      "title": "FrameSides",
       "type": "object"
     },
     "InsertRule": {
@@ -543,13 +582,6 @@
           "description": "Seconds of video per chunk-translation frame.",
           "minimum": 1,
           "title": "Chunk Frame Interval S",
-          "type": "integer"
-        },
-        "frame_max_side": {
-          "default": 768,
-          "description": "Longest side in pixels of sampled frames (pre-pass, chunks, frame tool).",
-          "minimum": 1,
-          "title": "Frame Max Side",
           "type": "integer"
         }
       },

@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from grillmaster.config.model import validate_config
+from grillmaster.core.model_spec import Role
+from grillmaster.core.stage_key import StageKey
 from grillmaster.stages import (
     audio,
     chat_fetch,
@@ -17,10 +19,13 @@ from grillmaster.stages import (
     date_research,
     download,
 )
+from grillmaster.stages._common import frames_tool
 from grillmaster.stages.base import RunOptions
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from tests.stages.conftest import MakeContext
 
     from grillmaster.config.load import LoadedConfig
     from grillmaster.project.state import ProjectState
@@ -81,3 +86,15 @@ def test_params_name_the_role_model_tool_and_extras(loaded: LoadedConfig):
         "model": "agy/gemini-3.1-pro/high",
         "chunk_char_limit": str(config.translate.chunk_char_limit),
     }
+
+
+def test_stills_are_as_big_as_the_model_should_see_them(
+    make_context: MakeContext, tmp_path: Path
+) -> None:
+    ctx = make_context(StageKey.TELOP)
+    models = ctx.config.agents.models.specs()
+    sides = {"agy": 1920, "gemini": 1920, "codex": 768, "claude": 1280}
+
+    for role in Role:
+        tool = frames_tool(ctx, role, tmp_path)
+        assert tool.max_side == sides[models[role].backend.value]

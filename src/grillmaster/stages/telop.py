@@ -78,7 +78,7 @@ def _run(ctx: StageContext) -> str:
     if offer.answerable:
         tools = ToolSession(
             project_root=layout.root,
-            frames=frames_tool(ctx, layout.telop_frames_dir),
+            frames=frames_tool(ctx, Role.TELOP, layout.telop_frames_dir),
             check_srt=None,
             watch_clip=None,
             preview_board=PreviewBoardTool(

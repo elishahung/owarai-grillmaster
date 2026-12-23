@@ -25,6 +25,15 @@ timeout_minutes = 40
 # (chunks, chat); each concurrent grill process gets its own allowance.
 max_concurrent = 10
 
+# Longest side in pixels of the stills an agent gets (sampled frames and the frame
+# tool), by backend. Gemini (agy, gemini) pays the same for any size; codex and claude
+# pay by size, and codex's long passes fill its context at 1280.
+[agents.frame_max_side]
+agy = 1920
+gemini = 1920
+codex = 768
+claude = 1280
+
 [agents.models]
 # One model per agent step, all required, each "backend/model[/effort][/fast]".
 # backend: agy | gemini | codex | claude (all subscription agents).
@@ -68,8 +77,6 @@ chunk_attempts = 3
 # Seconds of video per sampled frame in the pre-pass and in each chunk.
 prepass_frame_interval_s = 60
 chunk_frame_interval_s = 30
-# Longest side in pixels of sampled frames (also the agent frame tool).
-frame_max_side = 768
 
 [telop]
 # Telop scans (GPU OCR) running at once across all grill processes; the

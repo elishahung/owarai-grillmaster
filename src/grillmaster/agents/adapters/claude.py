@@ -163,7 +163,12 @@ BASE_TOOLS: dict[ToolAccess, tuple[str, ...]] = {
     ToolAccess.READ: READ_TOOLS,
     ToolAccess.WRITE: (*READ_TOOLS, *WRITE_TOOLS),
 }
-_ENV = {"ENABLE_TOOL_SEARCH": "false"}
+_ENV = {
+    "ENABLE_TOOL_SEARCH": "false",
+    # Its limit on one tool result, stills included, is 25,000 tokens; the 20 stills
+    # `get_frames` may return take 23,900 at 1280 px, and 53,800 at 1920.
+    "MAX_MCP_OUTPUT_TOKENS": "60000",
+}
 SYSTEM_PROMPT = (
     "You are running a task inside an automated subtitle pipeline; the user "
     "message holds the whole task. Whenever you need several independent "

@@ -56,7 +56,7 @@ def _run(ctx: StageContext) -> None:
         audio=require(layout.audio, StageKey.AUDIO) if has_audio else None,
         project_root=layout.root,
         frame_interval_s=options.chunk_frame_interval_s,
-        frame_max_side=options.frame_max_side,
+        frame_max_side=ctx.config.agents.frame_side(Role.CHUNK),
         attempts=options.chunk_attempts,
     )
 

@@ -696,6 +696,50 @@ def test_no_note_of_a_ranking_is_above_its_row(fake_ffmpeg: FakeFfmpeg):
         assert note.box.y0 > canvas(name).y0
 
 
+# まいにち賞レース 2026-12-23, 32:39: four names of a ranking, the last one not
+# translated, their scores and the ranks on the badges; the first badge is read with its
+# name.
+RANKED: list[Box] = [
+    (0.149, 0.217, 0.711, 0.337),
+    (0.246, 0.377, 0.698, 0.492),
+    (0.332, 0.529, 0.579, 0.641),
+]
+SCORES: list[tuple[str, Box]] = [
+    ("96点", (0.720, 0.208, 0.868, 0.350)),
+    ("92点", (0.719, 0.367, 0.868, 0.508)),
+    ("89点", (0.720, 0.519, 0.867, 0.658)),
+    ("85点", (0.720, 0.670, 0.864, 0.810)),
+]
+
+
+@pytest.mark.parametrize(
+    ("beside", "alike"),
+    [(SCORES, True), ([("ほか", box) for _, box in SCORES], False), ([], False)],
+    ids=["scores", "words", "nothing"],
+)
+def test_the_rows_of_a_ranking_are_noted_alike(
+    fake_ffmpeg: FakeFfmpeg, beside: list[tuple[str, Box]], alike: bool
+):
+    # Three of them, not level: the second had no room under it and was off to the side.
+    names = telops(
+        *zip(
+            ["康乃馨岡下", "元祖草莓醬", "達郎"], [[box] for box in RANKED], strict=True
+        )
+    )
+    up = TimeRange(START, END)
+    rows = [*((f"名前{n}", box) for n, box in enumerate(RANKED)), *beside]
+    texts = [ScreenText(up, box, text) for text, box in rows]
+    screen = Screen(texts, fake_ffmpeg, Path("video.mp4"), FakeColours())
+
+    placed = place(names, screen=screen)
+
+    assert [bool(each.notes) for each in placed] == [alike] * 3
+    if alike:
+        middles = [(note.box.x0 + note.box.x1) / 2 for note in notes_of(placed)]
+        for middle, box in zip(middles, RANKED, strict=True):
+            assert middle == pytest.approx((box[0] + box[2]) / 2 * 1920, abs=2)
+
+
 def test_a_note_goes_to_the_free_side_of_a_column(fake_ffmpeg: FakeFfmpeg):
     # チャンスの時間 #390, 38:00: a relation chart's plates, a name in a column left of
     # its group's. The name's note lay over it, with the picture free on its left.

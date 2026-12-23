@@ -27,10 +27,15 @@ BLACK: Colour = (0, 0, 0)
 BLUE: Colour = (0, 60, 200)
 GREEN: Colour = (0, 210, 110)
 RED: Colour = (240, 20, 30)
+YELLOW: Colour = (251, 227, 8)
+CREAM: Colour = (248, 216, 144)
+NAVY: Colour = (0, 0, 120)
 PLAIN = r"{\1c&H000000&\3c&HFFFFFF&}"
 IN_BLUE = r"{\1c&HFFFFFF&\3c&HC83C00&}"
 IN_GREEN = r"{\1c&HFFFFFF&\3c&H6ED200&}"
 IN_RED = r"{\1c&H1E14F0&\3c&HFFFFFF&}"
+IN_YELLOW = r"{\1c&H08E3FB&\3c&H000000&}"
+IN_BLACK = r"{\1c&HFFFFFF&\3c&H000000&}"
 ROWS: list[Box] = [
     (0.3, 0.5, 0.6, 0.56),
     (0.3, 0.57, 0.6, 0.63),
@@ -189,3 +194,57 @@ def test_notes_are_painted_line_by_line(fake_ffmpeg: FakeFfmpeg, zh: str):
     else:
         (text,) = texts
         assert text.replace("\u3000", "").endswith("甲乙丙")
+
+
+@pytest.mark.parametrize(
+    ("plain", "colour", "drawn_in"),
+    [
+        ((WHITE, BLACK), (YELLOW, BLACK), IN_BLACK),
+        # Nearly black, next to light yellow in olive.
+        ((WHITE, (24, 20, 30)), ((238, 227, 154), (78, 67, 21)), IN_BLACK),
+        # A colour in a light outline: white in black would be the odd one out.
+        ((WHITE, BLACK), (RED, CREAM), ""),
+        # Black on the card is black.
+        ((BLACK, WHITE), (YELLOW, NAVY), ""),
+    ],
+    ids=["dark outline", "nearly black", "light outline", "black on the card"],
+)
+def test_white_in_black_stays_next_to_a_colour_in_a_dark_outline(
+    fake_ffmpeg: FakeFfmpeg,
+    plain: tuple[Colour, Colour],
+    colour: tuple[Colour, Colour],
+    drawn_in: str,
+):
+    # Owner, 2026-12-23: 誰能晉級冠軍決戰？ was black in white, then yellow in black.
+    card = words(("決勝に", *plain), ("進むのは", *colour))
+
+    (text,) = drawn(
+        fake_ffmpeg, "誰能晉級冠軍", card, accents=[("進むのは", "晉級冠軍")]
+    )
+
+    assert text.startswith(f"{drawn_in}誰能{{")
+
+
+def test_a_line_of_white_in_black_goes_with_the_others(fake_ffmpeg: FakeFfmpeg):
+    caption = words(("模倣の鬼才", WHITE, None))
+
+    # The name under it in yellow in black.
+    card = caption | words(("岡下", YELLOW, BLACK))
+    assert drawn(fake_ffmpeg, "模仿鬼才\n岡下", card) == [
+        rf"{IN_BLACK}模仿鬼才\N{IN_YELLOW}岡下"
+    ]
+    # By itself it is not to be taken for the dialogue.
+    assert drawn(fake_ffmpeg, "模仿鬼才", caption) == ["模仿鬼才"]
+
+
+def test_a_line_with_colours_of_its_own_goes_by_those(fake_ffmpeg: FakeFfmpeg):
+    # かまいたちの掟 2026-12, 0:48.
+    card = words(("心を掴む", WHITE, BLACK), ("演技", YELLOW, BLACK)) | words(
+        ("決めポーズ", RED, CREAM), ("とは", WHITE, BLACK)
+    )
+    accents = [("演技", "表演"), ("決めポーズ", "招牌姿勢")]
+    in_cream = r"{\1c&H1E14F0&\3c&H90D8F8&}"
+
+    assert drawn(
+        fake_ffmpeg, "抓住人心的表演\n招牌姿勢是？", card, accents=accents
+    ) == [rf"{IN_BLACK}抓住人心的{IN_YELLOW}表演\N{in_cream}招牌姿勢{PLAIN}是？"]

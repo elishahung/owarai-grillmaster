@@ -145,6 +145,11 @@ _UNEVEN = 0.2
 # card costs this much per extra column (against `_AWAY` per picture height
 # it moves).
 _MORE_COLUMNS = 0.1
+# A column is at most this many times as tall as the text it is of, or this many letters:
+# a long translation of a short text in one ran over the faces above it (owner,
+# 2026-12-23).
+_TALLER = 1.5
+_SHORT = 5
 
 
 @dataclass(frozen=True, slots=True)
@@ -313,16 +318,17 @@ def set_upright(line: str) -> str:
 
 
 def _vertical_layouts(
-    lines: Sequence[str], size: int, frame: PictureBox
+    lines: Sequence[str], size: int, frame: PictureBox, height: float
 ) -> list[Layout]:
-    """Columns as long as the picture allows, then two or three times
+    """Columns at most `_TALLER` times the `height` of their text, then two or three times
     shorter ones, to fit beside a card with something above or below it."""
     full = frame.height - 2 * MARGIN_V
     lines = [set_upright(line) for line in lines]
     longest = max(text_width(line, size) for line in lines)
+    tallest = min(longest, full, max(_TALLER * height, _SHORT * size))
     layouts: dict[tuple[str, ...], Layout] = {}
     for parts in (1, 2, 3):
-        room = min(longest / parts, full)
+        room = tallest / parts
         if parts > 1 and room < 2 * size:
             break
         columns = _breaks(size).broken(lines, room, picture=full)
@@ -359,7 +365,7 @@ def card_of(item: TelopSubtitle, frame: PictureBox) -> Card | None:
     letters = max(line.width if column else line.height for line in own)
     size = round(min(max(_SHARE * letters, _SMALLEST), FONT_SIZE))
     if column:
-        layouts = _vertical_layouts(lines, size, view)
+        layouts = _vertical_layouts(lines, size, view, span(own).height)
     else:
         rows = _breaks(size).broken(lines, view.width - 2 * MARGIN_H)
         layouts = [_layout(rows, size, vertical=False)]

@@ -550,6 +550,9 @@ _ROW_OVERLAP = 0.5
 _VERTICAL = 1.2
 _LABEL_CHARS = 6
 _LABEL_SIZE = 0.75
+# The biggest characters tell how a card is set, unless this share of its text runs the
+# other way.
+_MOSTLY = 0.55
 
 
 def _is_vertical(box: Box) -> bool:
@@ -564,8 +567,14 @@ def char_size(box: Box) -> float:
 
 def set_vertically(boxes: Sequence[Box]) -> bool:
     """Whether lines read as vertical text: their biggest characters are
-    set vertically (a small horizontal label does not count)."""
-    return _is_vertical(max(boxes, key=char_size))
+    set vertically (a small horizontal label does not count), unless most of the
+    text is not (two big letters in a column at the end of a name plate)."""
+    vertical = _is_vertical(max(boxes, key=char_size))
+    areas = [
+        (_is_vertical(box), (box[2] - box[0]) * (box[3] - box[1])) for box in boxes
+    ]
+    against = sum(area for way, area in areas if way != vertical)
+    return vertical != (against > _MOSTLY * sum(area for _, area in areas))
 
 
 def _may_join(a: _Line, b: _Line) -> bool:

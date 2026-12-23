@@ -9,6 +9,7 @@ from grillmaster.telop.scan import (
     TelopScan,
     TextRead,
     build_cards,
+    set_vertically,
     track_lines,
 )
 
@@ -522,6 +523,42 @@ def test_vertical_and_horizontal_text_are_two_cards(case: str):
     assert [card.vertical for card in cards if card.text == horizontal[0].text] == [
         False
     ]
+
+
+@pytest.mark.parametrize(
+    ("boxes", "vertical"),
+    [
+        # A name plate of 座王: a line on the player, the duo, the name, and 後攻 in the
+        # biggest letters, in a column at its end.
+        (
+            [
+                (0.547, 0.757, 0.654, 0.820),
+                (0.537, 0.829, 0.654, 0.879),
+                (0.523, 0.873, 0.665, 0.980),
+                (0.452, 0.797, 0.533, 0.996),
+            ],
+            False,
+        ),
+        # A picture of a magazine's cover, half its lines in columns: the biggest tells.
+        (
+            [
+                (0.936, 0.663, 0.970, 0.864),
+                (0.662, 0.851, 0.712, 0.923),
+                (0.815, 0.789, 0.832, 0.896),
+                (0.877, 0.864, 0.956, 0.898),
+                (0.897, 0.825, 0.935, 0.868),
+            ],
+            False,
+        ),
+        # A column with a small label in a row.
+        ([(0.721, 0.200, 0.803, 0.999), (0.700, 0.120, 0.820, 0.170)], True),
+    ],
+    ids=["name plate", "half and half", "label"],
+)
+def test_a_card_is_set_as_its_biggest_letters_unless_most_of_it_is_not(
+    boxes: list[tuple[float, float, float, float]], vertical: bool
+):
+    assert set_vertically(boxes) == vertical
 
 
 def test_a_vertical_card_reads_its_columns_right_to_left():

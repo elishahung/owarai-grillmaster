@@ -27,12 +27,18 @@ class Look:
     letters: Colour
     outline: Colour
 
+    @property
+    def dark(self) -> bool:
+        """Whether the letters are in a dark outline."""
+        return _lightness(self.outline) < _DIM
+
 
 _BLACK: Colour = (0, 0, 0)
 _WHITE: Colour = (255, 255, 255)
-# Black in white, whatever a text without colours is in: white in black is how the
-# dialogue is set, and the two are not to be taken for each other (owner, 2026-12-23).
+# The two looks without a colour; `paint.py` has which of them a translation is in.
 PLAIN = Look(_BLACK, _WHITE)
+WHITE_IN_BLACK = Look(_WHITE, _BLACK)
+UNCOLOURED = (PLAIN, WHITE_IN_BLACK)
 _GREYS = (_BLACK, _WHITE)
 # A colour is grey when its channels are less than this far apart; one lighter than
 # `_LIGHT` is then white, unless what it is on tells.
@@ -46,6 +52,8 @@ _APART = 20
 # neither black nor white.
 _DARK = 20
 _FAINT = 70
+# One is dark or light on either side of this.
+_DIM = 50
 # Two letters are in different colours when these are this far apart in one channel (a
 # gradient, or two shades of a glow, is not), and one letter alone when they are this far.
 _OTHER = 95
@@ -146,6 +154,9 @@ def colours_of(read: Reading) -> LineColours:
     if not groups:
         return LineColours(text, PLAIN, (PLAIN,) * len(text))
     looks = [_look([letters[n] for n in group], read.ground) for group in groups]
+    # Black and white do not stand out from each other: the biggest group tells for all.
+    plain = next((look for look in looks if look in UNCOLOURED), PLAIN)
+    looks = [plain if look in UNCOLOURED else look for look in looks]
     of = {n: look for group, look in zip(groups, looks, strict=True) for n in group}
     # A mark goes with the letter before it, one that opens with the letter after it.
     for n in range(len(letters)):
@@ -229,21 +240,16 @@ def _look(letters: Sequence[Letter], ground: Colour | None) -> Look:
     )
     if around is None:
         pure = _pure(colour, _LIGHT)
-        return _plain(Look(pure, _readable(pure)))
+        return Look(pure, _readable(pure))
     # A grey is white when it is lighter than what it is on, however dark the picture.
     pure = _pure(colour, min(max(_luma(around), 40), 235))
     outline = _pure(around, _LIGHT)
     apart = _lightness(outline) - _lightness(pure)
     if abs(apart) < _APART or (apart < 0 and _lightness(pure) < _DULL):
         outline = _readable(pure)
-    return _plain(Look(pure, outline))
-
-
-def _plain(look: Look) -> Look:
-    """`PLAIN` for white letters in black, or as good as black."""
-    if look.letters == _WHITE and _lightness(look.outline) < _DARK:
-        return PLAIN
-    return look
+    # As good as black is black.
+    white = pure == _WHITE and _lightness(outline) < _DARK
+    return WHITE_IN_BLACK if white else Look(pure, outline)
 
 
 def _readable(letters: Colour) -> Colour:

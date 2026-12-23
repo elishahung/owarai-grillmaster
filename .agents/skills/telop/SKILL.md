@@ -239,7 +239,8 @@ location show), not settings.
   too (accepted, 2026-10-28). Recurring labels pass the same check.
   Lines read row by row, left to right.
 - **Orientation**: a line ≥ 1.2× taller than wide (pixels) is vertical; a
-  card is vertical when its biggest-character line is, and reads in columns
+  card is vertical when its biggest-character line is, unless most of its text is not
+  (`_MOSTLY`; 後攻 in a column on a name plate), and reads in columns
   right to left. Two vertical lines are measured transposed: columns side
   by side are stacked rows, gaps in character width (a vertical group name
   labels its name plate). A vertical and a horizontal line (fresh or a recurring
@@ -308,9 +309,10 @@ brackets, ellipses, dashes and waves beside CJK, so `placement._VERTICAL_FORMS`
 swaps in the vertical presentation forms (measured; commas and stops stay), and
 `set_upright` the full-width forms of letters and digits where all in the column are
 single ones (`第1輪`; with a `12` or `M-1` among them they all lie: one column, one way).
-Lines split into evenly filled columns, and 2-3× shorter column layouts are
-tried at `_MORE_COLUMNS` per extra column, so it fits beside a card with
-another card above or below it.
+Lines split into evenly filled columns no taller than 1.5 times their text (or five
+letters; in one column a long sentence ran up over faces, 2026-12-23), and 2-3× shorter
+column layouts are tried at `_MORE_COLUMNS` per extra column, so it fits beside a card
+with another card above or below it.
 **Where there are places at all** (`placement.places`, the only source of them): over or
 under the text (right or left of a column), with at least a quarter of the shorter of the
 translation and the card's main line shared. Before or after the text there is none: a
@@ -357,7 +359,9 @@ telops without their scan fail). Two ways, decided in this order:
   them has left, less a caption twice as high as the usual one), and texts set alike in a row or a column while the texts are up at the
   same time (`align.in_list`; a row of plates is often read one plate at a time, a chat
   grows a bubble at a time and the first translations have left by the last; a text that
-  outlives those after it is a label, not of their list), are
+  outlives those after it is a label, not of their list), and two rows or more of a
+  ranking (`align.by_a_column`: next to a column of ranks or scores; one without room
+  under it was off to the side, owner 2026-12-23), are
   set as notes: beside their cards that many covered the faces over name plates and
   pushed each other out of place, and a few among them looked out of line. So is a
   translation of lines far apart (`_scattered`: well under each other, or also off to one
@@ -416,9 +420,11 @@ plate, so `ColourModel._ground` measures that.
 `colours_of` makes of it the `look` most of a line has and the words that stand out: the
 coloured ones of a line that has black or white letters too, however few those are (the
 particles of a sentence in pink have no counterpart to mark). Its thresholds each have a
-case in `test_colours.py`. White in black, or in nearly black, is
-always set as black in white (`PLAIN`, also for a text without colours; owner,
-2026-12-23: not to be taken for the dialogue). `paint.py` gives each line of a
+case in `test_colours.py` or `test_paint.py`. White in black, or in nearly black, is
+set as black in white (`PLAIN`, also for a text without colours; owner,
+2026-12-23: not to be taken for the dialogue), but next to a colour in a dark outline,
+where that would be the one light outline (`colours.WHITE_IN_BLACK`, owner, same day; a line
+goes by its own colours, one without any by the other lines'). `paint.py` gives each line of a
 translation the look of its own line of the card when there are as many, else that of the
 biggest, and the `accents` theirs, the rest of that line then being in what does not
 stand out. The model takes a letter beside an ornament for its colour now and then, so a

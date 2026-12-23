@@ -23,7 +23,7 @@ from math import inf
 from statistics import median
 from typing import TYPE_CHECKING
 
-from grillmaster.telop.align import Align, in_list
+from grillmaster.telop.align import Align, by_a_column, in_list
 from grillmaster.telop.boards import together
 from grillmaster.telop.geometry import Rect, span
 from grillmaster.telop.margin import SMALLEST, note_align, note_size, notes_on
@@ -66,6 +66,9 @@ _SAME_TEXT = 0.6
 # the texts (the faces over name plates) or push each other out of place, and a few
 # set apart from the rest looked out of line (owner, 2026-12-21).
 _CROWD = 5
+# So are this many rows of a ranking, level or not: ranks or scores in a column
+# next to them tell one (owner, 2026-12-23).
+_RANKING = 2
 # One whose text is this many times as high as the crowd's usual one is a caption up
 # at the same time, and settled by itself.
 _CAPTION = 2.0
@@ -90,7 +93,7 @@ def settled(
     arounds = [_surroundings(card, cards, texts) for card in cards]
     notes = _Notes(cards, arounds, frame, cues)
     placed: dict[int, Placed] = {}
-    for crowd in _crowds(cards):
+    for crowd in _crowds(cards, arounds):
         placed |= notes.of(crowd, placed.values())
     alone = [n for n in range(len(cards)) if n not in placed]
     # A text that stays or comes back is explained where that is in nobody's way, once
@@ -169,11 +172,11 @@ def _apart(rect: Rect, card: Card, texts: Sequence[Rect]) -> bool:
     return gap.area > 0 and any(gap.collides(text, _BETWEEN) for text in texts)
 
 
-def _crowds(cards: Sequence[Card]) -> list[list[int]]:
+def _crowds(cards: Sequence[Card], arounds: Sequence[_Surroundings]) -> list[list[int]]:
     """The `cards` that come up together and are many, those set alike in a row or a
     column while they are up at the same time (read one after the other, as a row of
-    plates often is), and each translation of lines far apart, by index, in the order
-    they come up."""
+    plates often is), the rows of a ranking, and each translation of lines far apart, by
+    index, in the order they come up."""
     starts = [card.item.start for card in cards]
     height = [card.letters for card in cards]
     crowds: list[list[int]] = []
@@ -197,6 +200,8 @@ def _crowds(cards: Sequence[Card]) -> list[list[int]]:
 
     up = {n: [m for m in rest if m != n and of_one_list(n, m)] for n in rest}
     listed = {n for n in rest if in_list(cards[n].main, [cards[m].main for m in up[n]])}
+    ranked = {n for n in rest if by_a_column(cards[n].main, arounds[n].numbers)}
+    listed |= {n for n in ranked if len(_connected(n, ranked, up)) >= _RANKING}
     for n in sorted(listed):
         if n not in crowded:
             crowds.append(_connected(n, listed, up))
@@ -291,13 +296,15 @@ class _Surroundings:
     """The text up with a translation: `untranslated` text it may hide, `edges`,
     those and the card's own rows that were read badly, `texts`,
     everything that is not its card's own (untranslated text of any size or
-    script, the other cards' translated lines), and `nearby`, those of them it may be
-    taken for the translation of (not small print)."""
+    script, the other cards' translated lines), `nearby`, those of them it may be
+    taken for the translation of (not small print), and `numbers`, those that are a rank
+    or a score."""
 
     untranslated: list[Rect]
     edges: list[Rect]
     texts: list[Rect]
     nearby: list[Rect]
+    numbers: list[Rect]
 
 
 def _rect(box: PictureBox) -> Rect:
@@ -329,6 +336,7 @@ def _surroundings(
     size = median(min(line.width, line.height) for line in card.own)
     untranslated: list[Rect] = []
     unsure: list[Rect] = []
+    numbers: list[Rect] = []
     others, nearby = list(theirs), list(theirs)
     for text, rect in texts:
         # One read badly at another time than the card is mostly a logo or the scene.
@@ -345,9 +353,12 @@ def _surroundings(
         if min(rect.width, rect.height) < _SMALL_TEXT * size:
             continue
         nearby.append(rect)
+        if text.counts:
+            numbers.append(rect)
         if text.informs:
             untranslated.append(rect)
-    return _Surroundings(untranslated, [*untranslated, *unsure], others, nearby)
+    edges = [*untranslated, *unsure]
+    return _Surroundings(untranslated, edges, others, nearby, numbers)
 
 
 def _free_spot(

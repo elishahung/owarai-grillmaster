@@ -1,14 +1,20 @@
 """Which colours a translation is drawn in, letter by letter: each line in those of the
 line of the card it stands for, and the words standing for some that are in another
-colour there (`Accent`) in that one."""
+colour there (`Accent`) in that one.
+
+White in black is drawn as `PLAIN`, black in white: it is how the dialogue is set, and the
+two are not to be taken for each other. Only next to colours in dark outlines it stays,
+as it would be the one light outline among them (owner, 2026-12-23)."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from grillmaster.telop.colours import PLAIN, places_of, runs
+from grillmaster.telop.colours import PLAIN, UNCOLOURED, WHITE_IN_BLACK, places_of, runs
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from grillmaster.telop.colours import Look, Run
     from grillmaster.telop.placement import Placed
 
@@ -38,7 +44,7 @@ def painted(each: Placed) -> list[list[Run]]:
     return rows
 
 
-def _looks(each: Placed) -> list[list[Look]]:
+def _looks(each: Placed) -> Sequence[Sequence[Look]]:
     """The look of every letter of the card's translated lines. With as many lines as it
     translates each has its own line's; else which stands for which is not known, and all
     have that of the biggest."""
@@ -56,7 +62,19 @@ def _looks(each: Placed) -> list[list[Look]]:
         for at, length, look in spots:
             painted_line[at : at + length] = [look] * length
         looks.append(painted_line)
-    return looks
+    return [_drawn(line, looks) for line in looks]
+
+
+def _drawn(line: Sequence[Look], lines: Sequence[Sequence[Look]]) -> Sequence[Look]:
+    """The looks of a `line` of a translation as it is drawn: white in black as `PLAIN`,
+    unless the colours next to it are all in a dark outline, those in the line or, when
+    it has none, in the other `lines`."""
+    colours = [look for look in line if look not in UNCOLOURED] or [
+        look for each in lines for look in each if look not in UNCOLOURED
+    ]
+    if colours and all(look.dark for look in colours):
+        return line
+    return [PLAIN if look == WHITE_IN_BLACK else look for look in line]
 
 
 def _spots(each: Placed) -> list[list[tuple[int, int, Look]]]:

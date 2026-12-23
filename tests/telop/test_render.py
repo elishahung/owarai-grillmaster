@@ -647,6 +647,34 @@ def test_a_vertical_card_at_the_right_edge_has_its_translation_left_of_it():
     assert x < edge[0] * 1920
 
 
+def test_a_long_translation_of_a_short_column_is_set_in_several():
+    # まいにち大喜利 2026-11-30, 2:11: a speech bubble in a picture in the corner. In one
+    # column the translation ran up over the face above it.
+    bubble: list[Box] = [
+        (0.277, 0.600, 0.304, 0.827),
+        (0.294, 0.598, 0.318, 0.742),
+        (0.311, 0.595, 0.335, 0.740),
+        (0.329, 0.594, 0.355, 0.791),
+    ]
+    zh = "你們根本是跟風球迷！都沒在幫努特巴爾加油了吧！"
+
+    ass = render_telop_ass(TelopSubtitles(items=[subtitle(zh, boxes=bubble)]))
+
+    set_in = columns(ass)
+    height = (0.827 - 0.594) * 1080
+    assert len(set_in) == 3
+    assert all(text_width(text, FONT_SIZE) <= 1.5 * height for _, _, text in set_in)
+
+
+def test_a_short_translation_stays_in_one_column():
+    # 兄第 on a table: four letters are taller than two.
+    label: Box = (0.500, 0.400, 0.530, 0.470)
+
+    ass = render_telop_ass(TelopSubtitles(items=[subtitle("兄弟姊妹", boxes=[label])]))
+
+    assert len(columns(ass)) == 1
+
+
 def test_vertical_lines_are_columns_right_to_left_with_vertical_marks():
     ass = render_telop_ass(
         TelopSubtitles(

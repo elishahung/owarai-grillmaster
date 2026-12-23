@@ -16,6 +16,7 @@ from grillmaster.core.timecode import TimeRange
 from grillmaster.media.frames import read_frame
 from grillmaster.telop.colour_model import STILL, ColourModel
 from grillmaster.telop.colours import colours_of
+from grillmaster.telop.reading import number
 from grillmaster.telop.scan import MIN_CONFIDENCE, has_japanese, readable_lines
 
 if TYPE_CHECKING:
@@ -53,6 +54,11 @@ class ScreenText:
             or any(map(str.isdecimal, self.text))
             or (len(self.text) == 1 and self.text.isalpha())
         )
+
+    @property
+    def counts(self) -> bool:
+        """Whether it is a number, with a unit at most: a rank, a score."""
+        return 2 * len(number(self.text)) >= len(self.text)
 
 
 def screen_texts(scan: TelopScan) -> list[ScreenText]:

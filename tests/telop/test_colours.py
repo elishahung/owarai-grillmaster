@@ -12,7 +12,14 @@ import pytest
 
 from grillmaster.telop import colour_model
 from grillmaster.telop.colour_model import STILL, ColourModel
-from grillmaster.telop.colours import PLAIN, Letter, Look, Reading, colours_of
+from grillmaster.telop.colours import (
+    PLAIN,
+    WHITE_IN_BLACK,
+    Letter,
+    Look,
+    Reading,
+    colours_of,
+)
 from grillmaster.telop.errors import TelopError
 
 if TYPE_CHECKING:
@@ -44,11 +51,11 @@ def read(
         ((239, 228, 40), BLACK, None, Look((239, 228, 40), BLACK)),
         (WHITE, None, (115, 0, 207), Look(WHITE, (115, 0, 207))),
         ((200, 20, 40), None, BLACK, Look((200, 20, 40), WHITE)),
-        ((90, 90, 90), None, BLACK, PLAIN),
+        ((90, 90, 90), None, BLACK, WHITE_IN_BLACK),
         ((40, 40, 44), None, WHITE, PLAIN),
         ((230, 247, 251), (0, 211, 113), WHITE, Look(WHITE, (0, 211, 113))),
-        (WHITE, None, None, PLAIN),
-        (WHITE, (68, 10, 8), None, PLAIN),
+        (WHITE, None, None, WHITE_IN_BLACK),
+        (WHITE, (68, 10, 8), None, WHITE_IN_BLACK),
         ((52, 200, 245), None, None, Look((52, 200, 245), BLACK)),
     ],
     ids=[
@@ -73,9 +80,13 @@ def test_a_translation_is_in_the_colours_of_its_text(
     assert line.accents == []
 
 
-def test_white_in_black_like_the_dialogue_is_black_in_white():
-    # Owner, 2026-12-23: a telop is never to look like the dialogue.
-    assert read(("津田さん大丈夫ですか?", WHITE, BLACK)).look == Look(BLACK, WHITE)
+def test_black_and_white_do_not_stand_out_from_each_other():
+    line = read(
+        ("津田さん", WHITE, BLACK), ("大丈夫", BLACK, WHITE), ("5人", PINK, None)
+    )
+
+    assert line.accents == ["5人"]
+    assert set(line.looks) == {WHITE_IN_BLACK, Look(PINK, WHITE)}
 
 
 def test_words_in_another_colour_are_told_from_the_rest():
@@ -129,7 +140,7 @@ def test_the_first_letter_alone_is_not_believed():
     line = read(("石", (36, 54, 201), (54, 48, 104)), ("田視点", WHITE, (8, 10, 21)))
 
     assert line.accents == []
-    assert line.look == PLAIN
+    assert line.look == WHITE_IN_BLACK
 
 
 def test_a_first_letter_read_wrong_goes_with_the_next():

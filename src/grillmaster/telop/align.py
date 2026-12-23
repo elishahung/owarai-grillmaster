@@ -63,6 +63,12 @@ def in_list(text: Rect, texts: Sequence[Rect]) -> bool:
     return in_column(text, texts) or len(_row(text, texts)) >= _ENOUGH
 
 
+def by_a_column(text: Rect, texts: Sequence[Rect]) -> bool:
+    """Whether a `text` is on one line with one of a column of the `texts`, next to it:
+    a name in a ranking, by the column of its numbers or its scores."""
+    return any(in_column(other, texts) for other in _row(text, texts) - {text})
+
+
 def _column(row: Rect, texts: Sequence[Rect], side: Align) -> set[Rect]:
     """The `row` and the texts level with it on this `side`, one next to the
     other."""

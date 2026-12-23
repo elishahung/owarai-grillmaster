@@ -563,7 +563,7 @@ def char_size(box: Box) -> float:
 
 
 def set_vertically(boxes: Sequence[Box]) -> bool:
-    """Whether lines read as a vertical card: their biggest characters are
+    """Whether lines read as vertical text: their biggest characters are
     set vertically (a small horizontal label does not count)."""
     return _is_vertical(max(boxes, key=char_size))
 

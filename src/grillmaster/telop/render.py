@@ -56,7 +56,7 @@ if TYPE_CHECKING:
     from grillmaster.telop.select import TelopSubtitles
 
 STYLE_NAME = "Telop"
-# A vertical card's translation, set the way libass sets vertical text: the
+# A vertical text's translation, set the way libass sets vertical text: the
 # font's vertical form (`@` before its name) turned a quarter, so CJK stands
 # upright and a Latin run lies along the column.
 VERTICAL_STYLE_NAME = "TelopVertical"

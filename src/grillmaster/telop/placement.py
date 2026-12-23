@@ -167,7 +167,7 @@ def dialogue_cues(dialogue: Sequence[SrtBlock], margins: DialogueMargins) -> lis
 class Layout:
     """One way to set a translation: its estimated size (libass's measured
     glyph advances), its lines as drawn (rows top to bottom, each centred;
-    for a vertical card, columns right to left, from the top) and the
+    for a vertical text, columns right to left, from the top) and the
     length of each."""
 
     width: float
@@ -192,16 +192,19 @@ class Card:
     """One translation to draw: its `lines`, the boxes on the canvas of the
     card lines it translates (`own`) and of the card's other lines
     (`beside`), and the ways to set it, fewest columns first (one for a
-    horizontal card). `column` when the text it translates is one, whatever else is on
-    its card: that decides where the translation goes (`places`), the whole card how it
-    is set (`Layout.vertical`; owner, 2026-10-28)."""
+    horizontal text)."""
 
     item: TelopSubtitle
     lines: list[str]
     own: list[Rect]
     beside: list[Rect]
     layouts: list[Layout]
-    column: bool
+
+    @property
+    def column(self) -> bool:
+        """Whether the text it translates is one, whatever else is on its card: its
+        translation is set and placed as one too."""
+        return self.layouts[0].vertical
 
     def facing(self, x0: float, x1: float) -> Rect:
         """The box around the translated lines a translation spanning `x0` to
@@ -352,17 +355,15 @@ def card_of(item: TelopSubtitle, frame: PictureBox) -> Card | None:
     own = [on_canvas(box, frame) for box in item.boxes]
     beside = [on_canvas(box, frame) for box in item.beside]
     view = frame.visible
-    # The card's way, as the selector was told it, from all its lines.
-    vertical = set_vertically([*item.boxes, *item.beside])
     column = set_vertically(item.boxes)
     letters = max(line.width if column else line.height for line in own)
     size = round(min(max(_SHARE * letters, _SMALLEST), FONT_SIZE))
-    if vertical:
+    if column:
         layouts = _vertical_layouts(lines, size, view)
-        return Card(item, lines, own, beside, layouts, column)
-    room = view.width - 2 * MARGIN_H
-    rows = _breaks(size).broken(lines, room)
-    return Card(item, lines, own, beside, [_layout(rows, size, vertical=False)], column)
+    else:
+        rows = _breaks(size).broken(lines, view.width - 2 * MARGIN_H)
+        layouts = [_layout(rows, size, vertical=False)]
+    return Card(item, lines, own, beside, layouts)
 
 
 def _place(
@@ -377,7 +378,7 @@ def _place(
     """Where and how to draw `card`, `None` when there is no place beside it, among the
     `others` translated cards, the `translations` already placed and the dialogue `cues`
     that are up with it: the cheapest spot of any of its layouts (see `_spot`), a layout
-    costing `_MORE_COLUMNS` per line (only a vertical card has more than one layout).
+    costing `_MORE_COLUMNS` per line (only a vertical text has more than one layout).
     With `clear_covered` (a package crop, which raises the dialogue onto low cards;
     owner's call: never on the full frame) that spot may then rise clear of the dialogue
     (`_clear_of_cues`)."""

@@ -291,7 +291,7 @@ its own (+1); spots tried are centred or against any obstacle's side
 edges, times above/below or against any obstacle's top/bottom edges, kept
 inside the picture. Widths are estimated (wide char = 1 em, other 0.55).
 libass breaks a line only at a space, so CJK wider than the picture ran
-off both edges; `placement._BREAKS` (`subtitles.ass.LineBreaks`, rules there
+off both edges; `placement._breaks` (`subtitles.ass.LineBreaks`, rules there
 and in postprocess-and-packaging; uneven 20 %, owner's call) breaks such a
 line itself into evenly filled rows (`\N`; vertical columns the same way).
 A translation leaves with its card, or `MAX_SHOWN_S` after it appears when
@@ -299,8 +299,8 @@ the card is up longer than that plus `SHOWN_TOLERANCE_S` (owner's call:
 long cards stayed up long after they were read); its card
 stays an obstacle until the card itself leaves. `telop.cht.json` keeps the
 card's real times.
-A vertical card's translation is set vertically (owner's call, 2026-10-28;
-the card's way from `boxes` + `beside`, as the selector's table marks it):
+The translation of a vertical text is set vertically (owner's call, 2026-10-28), told by
+the lines it is of alone, not by the whole card (`Card.column`, 2026-12-23):
 libass's own vertical mode (style `TelopVertical`: font `@<font>`, angle
 270; one event per column), right of the card or left when right does not fit, centred on it
 top to bottom. That mode turns Latin runs but keeps horizontal glyphs for
@@ -317,10 +317,8 @@ translation and the card's main line shared. Before or after the text there is n
 translation there reads on as the rest of it (owner, 2026-12-22: no rule against it, no
 such place). It was a check in the second round only, and the first put one there
 between two close texts. At half, translations that stuck out from under the dialogue went back
-beneath it. Which way a text runs is told by the lines the translation is of alone
-(`Card.column`): the rest of the card only decides how it is set (`Layout.vertical`). A
-card with no room over or under it gets a note, whose own places (`margin.py`) are over
-and under its text by how it steps.
+beneath it. A card with no room over or under it gets a note, whose own places
+(`margin.py`) are over and under its text by how it steps.
 The dialogue draws on top (2026-10-29). It only chooses between the spot
 the costs above pick and spots right by the card (within `_GAP`: the other
 side, along an edge), never one away from it: weighed against distance it
@@ -382,9 +380,9 @@ telops without their scan fail). Two ways, decided in this order:
 
 **Notes** (`margin.py`; owner, 2026-12-21: like a gloss, small, in the card's colours,
 tidy). Their letters, not their rows, lie against the box of their text, and they are
-columns when that text is one (`margin._turned`), whatever was read with it. One way to
-set them: under the text (right of a column), else on its other side; else over its own
-edge, by as little as hides no other text. At each height it is level with the others
+columns when that text is one (`Card.column`). One way to set them: under the text (right
+of a column), else on its other side; else over its own edge, by as little as hides no
+other text. At each height it is level with the others
 first, then (not in a column of rows) anywhere along its text. Texts in a column of rows
 (`align.in_column`) take the other side only after every spot under them: there one note
 above its row stood out of line and read as the last row's. They keep off the rows of any
@@ -423,8 +421,10 @@ always set as black in white (`PLAIN`, also for a text without colours; owner,
 2026-12-23: not to be taken for the dialogue). `paint.py` gives each line of a
 translation the look of its own line of the card when there are as many, else that of the
 biggest, and the `accents` theirs, the rest of that line then being in what does not
-stand out. Colours are read again whenever the layer is drawn:
-`telop.cht.json` holds words, no colours.
+stand out. The model takes a letter beside an ornament for its colour now and then, so a
+mark can cut a word in two: the selector goes by whole words (`select.md`), since rules on
+colours or kana got as many lines wrong as right (same report). Colours are read again
+whenever the layer is drawn: `telop.cht.json` holds words, no colours.
 
 Known gap: a card's lines count for its whole span, though one may appear up
 to `CARD_TIMING_S` later (`telop.cht.json` keeps card times only), so a

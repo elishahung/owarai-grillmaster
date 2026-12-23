@@ -40,6 +40,8 @@ from itertools import combinations, groupby, pairwise
 from statistics import fmean, pstdev
 from typing import TYPE_CHECKING
 
+from pydantic import Field
+
 from grillmaster.core.models import StrictModel
 
 if TYPE_CHECKING:
@@ -105,11 +107,14 @@ class CardKind(StrEnum):
 
 
 class CardLine(StrictModel):
-    """`echoes_speech`: the line repeats the ASR transcript around it."""
+    """`echoes_speech`: the line repeats the ASR transcript around it. `accents`: its
+    words in another colour than the rest, in order (`accents.py`; only on cards the
+    selector was offered)."""
 
     text: str
     box: Box
     echoes_speech: bool = False
+    accents: list[str] = Field(default_factory=list[str])
 
 
 class TelopCard(StrictModel):

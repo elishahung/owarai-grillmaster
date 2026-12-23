@@ -10,11 +10,12 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from grillmaster.core.timecode import TimeRange
 from grillmaster.media.frames import read_frame
-from grillmaster.telop.colours import STILL, look_of
+from grillmaster.telop.colour_model import STILL, ColourModel
+from grillmaster.telop.colours import colours_of
 from grillmaster.telop.scan import MIN_CONFIDENCE, has_japanese, readable_lines
 
 if TYPE_CHECKING:
@@ -22,7 +23,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from grillmaster.media.ffmpeg import FfmpegRunner
-    from grillmaster.telop.colours import Look
+    from grillmaster.telop.colour_model import ColourReader
+    from grillmaster.telop.colours import LineColours
     from grillmaster.telop.scan import Box, TelopScan
     from grillmaster.telop.select import TelopSubtitles
 
@@ -71,33 +73,47 @@ def screen_texts(scan: TelopScan) -> list[ScreenText]:
     return [text for text in texts if text.sure or text.informs]
 
 
-# Stills read at once: ffmpeg's decoding and the reading of colours both take time.
+# Where the colours of a line are read: when, the box in fractions of the frame, and the
+# text there.
+type LookedLine = tuple[float, Box, str]
+# Stills read at once.
 _READERS = 8
 
 
 @dataclass(slots=True)
 class Screen:
     """The picture a telop layer is drawn over: its `texts`, and the colours of
-    `video`."""
+    `video`, told by a `reader`."""
 
     texts: Sequence[ScreenText]
     runner: FfmpegRunner
     video: Path
+    reader: ColourReader
 
-    def looks(self, texts: Sequence[tuple[float, Box]]) -> list[Look]:
-        """The look of each of the `texts`, named by the time and the box it is in
-        (`look_of`)."""
-        boxes: dict[float, set[Box]] = {}
-        for time, box in texts:
-            boxes.setdefault(round(time, 1), set()).add(box)
+    @classmethod
+    def of(cls, scan: TelopScan, runner: FfmpegRunner, video: Path) -> Screen:
+        """The picture of a `video` as its `scan` read it."""
+        return cls(screen_texts(scan), runner, video, ColourModel())
 
-        def read(at: float) -> dict[Box, Look]:
-            still = read_frame(self.runner, self.video, at, STILL)
-            return {box: look_of(still, box) for box in boxes[at]}
+    def colours(self, cards: Sequence[Sequence[LookedLine]]) -> list[list[LineColours]]:
+        """The colours of the lines of each of the `cards`."""
+        lines = [line for card in cards for line in card]
+        at_once: dict[float, list[int]] = {}
+        for n, (time, _, _) in enumerate(lines):
+            at_once.setdefault(round(time, 1), []).append(n)
+
+        def cut(time: float) -> list[tuple[int, Any]]:
+            still = read_frame(self.runner, self.video, time, STILL)
+            return [(n, self.reader.strip(still, lines[n][1])) for n in at_once[time]]
 
         with ThreadPoolExecutor(_READERS) as pool:
-            found = dict(zip(boxes, pool.map(read, boxes), strict=True))
-        return [found[round(time, 1)][box] for time, box in texts]
+            strips = dict(strip for cuts in pool.map(cut, at_once) for strip in cuts)
+        read = iter(
+            self.reader.read(
+                [(strips[n], text) for n, (_, _, text) in enumerate(lines)]
+            )
+        )
+        return [[colours_of(next(read)) for _ in card] for card in cards]
 
 
 @dataclass(frozen=True, slots=True)

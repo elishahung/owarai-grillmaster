@@ -284,7 +284,11 @@ a tool result over 25,000 tokens, stills included, hence its `MAX_MCP_OUTPUT_TOK
 absolute path against `reference_srt` → `VALID` / `INVALID` + problems.
 `preview_board(entries)`: a draft of one telop board drawn on the video, with
 notes (telop skill); at most `MAX_PREVIEWS` (5) per board and session. It
-calls `telop`, hence `agent_tools` sits above `telop` in `.importlinter`.
+calls `telop`, hence `agent_tools` sits above `telop` in `.importlinter`. What a tool
+needs numpy, cv2 or onnxruntime for is imported while the server is built
+(`colour_model.preload`), never in a call: on Windows their DLLs do not load while the
+server waits on stdin, and the call hangs without an error. Tests with fakes do not show
+it; try a new native dependency on the real server over stdio.
 Tools that show stills (`ToolSession.shows_stills`) return them through
 `_media.with_stills`, which honours `pending_frames`.
 `watch_clip(start, end, question="")` (`watch_clip.py`, async: parallel calls overlap, ≤8

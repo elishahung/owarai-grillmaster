@@ -8,6 +8,7 @@ from mcp.server.fastmcp.exceptions import ToolError
 from mcp.types import ImageContent, TextContent
 from tests.fakes import encodes
 
+from grillmaster.agent_tools import server as tool_server
 from grillmaster.agent_tools.preview_board import MAX_PREVIEWS, BoardPreviewer
 from grillmaster.agent_tools.server import build_server
 from grillmaster.core.json_artifact import write_model
@@ -190,3 +191,19 @@ def test_the_server_takes_entries_as_the_answer_writes_them(
         return await server.call_tool("preview_board", {"entries": draft})
 
     assert "every entry is drawn" in str(anyio.run(call))
+
+
+def test_what_the_colours_run_on_is_loaded_before_the_server_serves(
+    config: PreviewBoardTool,
+    session: ToolSession,
+    fake_ffmpeg: FakeFfmpeg,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    # Loaded by the first call, while the server waits on stdin, it hung on Windows.
+    loaded: list[str] = []
+    monkeypatch.setattr(tool_server, "preload", lambda: loaded.append("colours"))
+
+    build_server(session, fake_ffmpeg)
+    assert loaded == []
+    build_server(session.model_copy(update={"preview_board": config}), fake_ffmpeg)
+    assert loaded == ["colours"]

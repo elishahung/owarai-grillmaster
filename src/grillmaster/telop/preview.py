@@ -61,7 +61,7 @@ def preview_board(
 ) -> BoardPreview:
     """Raises `ValidationFailure` like the final answer would."""
     selection = TelopSelection(kept=list(kept))
-    make_validator({card.id: len(card.lines) for card in board.answerable})(selection)
+    make_validator(board.answerable)(selection)
     subtitles = to_subtitles(board.cards, selection)
     if not subtitles.items:
         raise TelopError("Every translation reads exactly like its text: none is drawn")

@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from tests.fakes import EPISODE
+from tests.fakes import EPISODE, FakeColours
 from tests.package.conftest import PackageFfmpeg
 
 from grillmaster.config import model as config_model
@@ -243,7 +243,9 @@ def telop_plan_for(
     video = project / "video.mp4"
     return with_telops(
         plan_for(project, layout),
-        TelopLayer(TELOPS, Screen([], PackageFfmpeg({video: 4.0}), video)),
+        TelopLayer(
+            TELOPS, Screen([], PackageFfmpeg({video: 4.0}), video, FakeColours())
+        ),
         project / "work" / "package" / "telop.ass",
         dialogue,
     )

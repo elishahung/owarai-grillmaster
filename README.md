@@ -43,7 +43,7 @@ uv sync
 uv tool install --editable .   # 把 grill 裝到 PATH
 ```
 
-要用字卡翻譯的話改用 `uv sync --extra telop`（多裝 GPU 文字辨識套件），並安裝 [Noto Sans CJK TC](https://github.com/notofonts/noto-cjk/tree/main/Sans/OTF/TraditionalChinese) 的 `NotoSansCJKtc-Medium.otf`（小字註解用這套黑體；沒裝不會報錯，但字會變成別的字體）
+要用字卡翻譯的話改用 `uv sync --extra telop`（多裝 GPU 文字辨識套件），再跑一次 `uv run scripts/build_telop_colours.py`，建立讀字卡顏色用的模型（下載約 200 MB，放在 `~/.cache/grillmaster/`；來源是 GPL-3.0 的 [manga-image-translator](https://github.com/zyddnys/manga-image-translator)，所以不放在這個 repo 裡）
 
 或者把 `bin/` 加到 PATH，用 `bin/grill.bat` 執行 repo 內 `.venv` 的 `grill`（`bin/` 只放這個啟動器；`scripts/` 是開發工具，不要加進 PATH）。啟動器留在你下指令的目錄執行，並把 `GRILL_HOME` 設成 repo 根目錄，所以 manifest、`--out` 這類相對路徑以你所在的目錄為準
 

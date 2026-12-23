@@ -29,9 +29,12 @@ from grillmaster.stages import _telop
 from grillmaster.stages._common import frames_tool, program_rules, role_params
 from grillmaster.stages.base import StageDef, require
 from grillmaster.subtitles.structure import check_aligned
+from grillmaster.telop.accents import find_accents
+from grillmaster.telop.colour_model import require_model
 from grillmaster.telop.errors import TelopError
 from grillmaster.telop.ocr import require_packages
 from grillmaster.telop.scan import build_cards
+from grillmaster.telop.screen import Screen
 from grillmaster.telop.select import (
     Offer,
     SelectInputs,
@@ -66,9 +69,11 @@ def _run(ctx: StageContext) -> str:
         require(layout.effective_briefing(), StageKey.PREPASS), Briefing
     )
     ctx.side_tasks.wait(SideTaskKey.TELOP_SCAN)
-    cards = build_cards(_telop.scan(ctx), transcript, _telop.cast(briefing))
-    write_model(layout.telop_cards, cards)
+    scan = _telop.scan(ctx)
+    cards = build_cards(scan, transcript, _telop.cast(briefing))
     offer = Offer.of(cards)
+    find_accents(offer.answerable, Screen.of(scan, ctx.ffmpeg, layout.video))
+    write_model(layout.telop_cards, cards)
     logger.info(
         f"Telop pre-filter offers {len(offer.answerable)} of {len(cards.cards)} cards "
         f"for selection, {len(offer.staying)} of them texts that stay or come back: "
@@ -119,9 +124,10 @@ def _outputs(layout: ProjectLayout) -> Sequence[Path]:
 
 
 def _preflight(_config: AppConfig, _secrets: Secrets) -> None:
-    """The OCR extra, before any stage runs: the scan needs it, and missing
-    it would otherwise fail this last stage after the whole translation."""
+    """The OCR extra and the colour model, before any stage runs: missing one would
+    otherwise fail this last stage after the whole translation."""
     require_packages()
+    require_model()
 
 
 STAGE = StageDef(

@@ -26,7 +26,7 @@ from grillmaster.telop.boards import find_boards
 from grillmaster.telop.errors import TelopError
 from grillmaster.telop.preview import board_of, preview_board
 from grillmaster.telop.scan import TelopCards, TelopScan
-from grillmaster.telop.screen import Screen, screen_texts
+from grillmaster.telop.screen import Screen
 
 # At runtime: the tool's schema is built from the handler's annotations.
 from grillmaster.telop.select import KeptTelop  # noqa: TC001
@@ -105,7 +105,7 @@ class BoardPreviewer:
     @cached_property
     def _screen(self) -> Screen:
         scan = read_model(self._config.scan, TelopScan)
-        return Screen(screen_texts(scan), self._runner, self._config.video)
+        return Screen.of(scan, self._runner, self._config.video)
 
     @cached_property
     def _dialogue(self) -> list[SrtBlock]:

@@ -27,6 +27,7 @@ from grillmaster.core.timecode import format_timecode_line
 from grillmaster.core.tool_session import FramesTool
 from grillmaster.extras.cover import COVER_NAME
 from grillmaster.sources.live_chat import LIVE_CHAT_TRACK
+from grillmaster.telop.colours import Letter, Reading
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -40,6 +41,8 @@ if TYPE_CHECKING:
     from grillmaster.events.bus import EventSink
     from grillmaster.events.types import Event
     from grillmaster.media.ffmpeg import ProgressCallback
+    from grillmaster.telop.colours import Colour
+    from grillmaster.telop.scan import Box
 
 # What `FakeFfmpeg` writes as each ffmpeg output: a JPEG SOI marker and filler.
 FAKE_JPEG = b"\xff\xd8jpeg"
@@ -72,6 +75,35 @@ def stream_json(
         "channels": 2,
     }
     return json.dumps({"streams": [video, sound] if audio else [video]})
+
+
+class FakeColours:
+    """A `ColourReader` that knows what each letter is in: `letters` by the text of a
+    line (colour and outline of each), black in white for any other text."""
+
+    def __init__(
+        self,
+        letters: Mapping[str, Sequence[tuple[Colour, Colour | None]]] | None = None,
+    ) -> None:
+        self.letters = letters or {}
+
+    def strip(self, still: bytes, box: Box) -> Any:
+        return box
+
+    def read(self, lines: Sequence[tuple[Any, str]]) -> list[Reading]:
+        plain = ((0, 0, 0), (255, 255, 255))
+        return [
+            Reading(
+                [
+                    Letter(letter, *look)
+                    for letter, look in zip(
+                        text, self.letters.get(text, [plain] * len(text)), strict=True
+                    )
+                ],
+                ground=None,
+            )
+            for _, text in lines
+        ]
 
 
 class FakeFfmpeg:

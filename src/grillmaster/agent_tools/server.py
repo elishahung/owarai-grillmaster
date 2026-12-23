@@ -21,6 +21,7 @@ from grillmaster.agent_tools.preview_board import BoardPreviewer
 from grillmaster.agent_tools.watch_clip import ClipWatcher, build_model, build_speech
 from grillmaster.core.tool_session import ToolName
 from grillmaster.media.ffmpeg import SubprocessFfmpegRunner
+from grillmaster.telop.colour_model import preload
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -84,6 +85,7 @@ def _tool(
             )
             return watcher.call, watcher.describe()
         case ToolName.PREVIEW_BOARD if session.preview_board is not None:
+            preload()
             previewer = BoardPreviewer(
                 session.preview_board,
                 runner or SubprocessFfmpegRunner(),

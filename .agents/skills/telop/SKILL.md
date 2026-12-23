@@ -8,7 +8,8 @@ description: >-
   glossary/proofread read (`reference.py`), dense screens handled whole
   (`boards.py`), where each translation goes (`placement.py` beside its card,
   `settle.py` with every text on the picture known, `margin.py` as a small note
-  against its text) and the ASS layer (`render.py`); glue `stages/telop_scan.py`
+  against its text), the colours of a card's letters (`colour_model.py`,
+  `colours.py`, `paint.py`) and the ASS layer (`render.py`); glue `stages/telop_scan.py`
   (side task), `stages/telop.py` (stage before notes, `grill telop`) and
   `stages/_telop.py`. Read this before changing the OCR engine, the
   grouping thresholds, the selector, the placement or how telops reach the
@@ -45,8 +46,11 @@ must hold for another one too.
 
 With the owner, a card's translation is one of two (settled 2026-12-22):
 
-- **一般譯文** (`beside`): beside its card, 28-42 px, rounded letters.
-- **註解譯文** (`note`, `margin.py`): small, against its text, 20-34 px, gothic.
+- **一般譯文** (`beside`): beside its card, 28-42 px.
+- **註解譯文** (`note`, `margin.py`): small, against its text, 20-34 px.
+
+Both are in the dialogue's font (owner, 2026-12-23: the colours set them apart, a font of
+their own was not seen to).
 
 The 譯者註 at the top of the picture is no translation of a card: see **notes**.
 
@@ -118,6 +122,10 @@ and, without a flag, stays on while the feature or any program may ask;
    (`{id, lines, zh}`), a ranking or table one entry per row or cell, so an
    `id` may come back with other lines; validation: known id, non-empty
    `zh`, `lines` non-empty and on the card, no line translated twice.
+   Words in another colour than the rest of their line (`accents.py`, read before the
+   selection for the offered cards, `CardLine.accents`) are in « » in the tables; the
+   answer pairs them with the words of `zh` that say the same (`accents`: `{ja, zh}`,
+   validated as parts of both). The model is never told or asked a colour.
    Before it answers it draws each board with the MCP tool `preview_board`
    (`telop/preview.py`, guidance `prompts/preview.md`, given only when there
    are boards): a still of the draft placed by the code that places the final
@@ -388,18 +396,30 @@ over its own text (`_SAME`) is that text read again, not another. All of
 a crowd are one size, 0.42 of the height of their texts (26-34 px), and level with their
 left, middle or right as the column these stand in is (`align.py`: three texts or more,
 two may be level by chance; a list flush left often ends level too, its long rows
-squeezed to its width). Each line of a translation is by its own row. They are in a
-gothic, Noto Sans CJK TC Medium, which must be installed (README): without it libass
-silently takes another font. They leave with their card or after `MAX_SHOWN_S`, as those
-beside their cards do.
+squeezed to its width). Each line of a translation is by its own row. They leave with
+their card or after `MAX_SHOWN_S`, as those beside their cards do.
 
-**Colours** (`colours.py`, `Placed.look`; owner, 2026-12-21, from stills side by side:
-better than pale yellow for all beside their cards). Letters and outline are the text's
-own, read off one still at `Card.looked_at`; greys become black or white. What a text is
-on is the colour most *around* its box, never the one most inside, which bold letters
-are: that set one of four like name plates in lime. An outline the letters would be dull
-on (red on black) is white instead. Judge a change on a few hundred cards, crop and
-colours side by side: each threshold here has cases on both sides.
+**Colours** (`colour_model.py` → `colours.py` → `paint.py`; owner, 2026-12-21, from
+stills side by side: better than pale yellow for all beside their cards). A model tells
+the colour of every letter of a line and of its outline, given the text the scan read
+there: the recognizer of manga-image-translator, built once per machine by
+`scripts/build_telop_colours.py` into `~/.cache/grillmaster/` (its code and weights are
+GPL-3.0 and never enter this repository). It runs on CUDA like the OCR, outside the scan
+slots, in the telop stage, compose, package and the `preview_board` server; the preflight
+asks for the file. Letters and outline were right on 97-100 % of 392 labelled lines,
+against 43-67 % for counting the colours of the box, which took a glow for the letters
+([report](../../../docs/reports/2026-12-23_telop-letter-colours.md)). It says nothing of a
+plate, so `ColourModel._ground` measures that.
+`colours_of` makes of it the `look` most of a line has and the words that stand out: the
+coloured ones of a line that has black or white letters too, however few those are (the
+particles of a sentence in pink have no counterpart to mark). Its thresholds each have a
+case in `test_colours.py`. White in black, or in nearly black, is
+always set as black in white (`PLAIN`, also for a text without colours; owner,
+2026-12-23: not to be taken for the dialogue). `paint.py` gives each line of a
+translation the look of its own line of the card when there are as many, else that of the
+biggest, and the `accents` theirs, the rest of that line then being in what does not
+stand out. Colours are read again whenever the layer is drawn:
+`telop.cht.json` holds words, no colours.
 
 Known gap: a card's lines count for its whole span, though one may appear up
 to `CARD_TIMING_S` later (`telop.cht.json` keeps card times only), so a
@@ -521,7 +541,8 @@ still beside it and name the cause before touching a rule:
 |---|---|---|
 | a note far from its text, or over too much of it | the `lines` box against the still | `scan.TrackedLine.box`, `ocr.text_box`, `margin.py` |
 | notes out of line, too small or too big | the texts' own boxes and heights | `align.py`, `margin.note_size` |
-| hard to read, or not the card's colours | `placed` prints the look; the still | `colours.look_of` |
+| hard to read, or not the card's colours | `placed` prints each line's look and accents; the still | `colours.py`, or what the model read |
+| the wrong words stand out, or none | `accents` in `cards.json` and in the item | `colours.py`; the pairing is the selector's |
 | translations crowded, or notes for a few cards | how many come up within 1.5 s | `settle._crowds` |
 | a note over its own text | `placed`: no room around it | `margin.py`; too long or rows run together are the selector's |
 | a held or handwritten board, a sign translated | the selector's frames: was the piece edited in? | `select.md` |

@@ -26,7 +26,6 @@ from typing import TYPE_CHECKING
 
 from grillmaster.core.timecode import TimeRange
 from grillmaster.subtitles.ass import LineBreaks, dialogue_rows, text_width
-from grillmaster.telop.colours import PLAIN
 from grillmaster.telop.geometry import Rect, span
 from grillmaster.telop.ocr import text_box
 from grillmaster.telop.scan import set_vertically
@@ -36,9 +35,10 @@ if TYPE_CHECKING:
 
     from grillmaster.core.srt import SrtBlock
     from grillmaster.subtitles.ass import DialogueMargins, PictureBox
-    from grillmaster.telop.colours import Look
+    from grillmaster.telop.colours import LineColours
     from grillmaster.telop.margin import Note
     from grillmaster.telop.scan import Box
+    from grillmaster.telop.screen import LookedLine
     from grillmaster.telop.select import TelopSubtitle
 
 # Smaller than the dialogue: it sits in the picture, often between cards. A translation
@@ -247,21 +247,18 @@ class Card:
         return rect.transposed if self.column else rect
 
     @property
-    def looked_box(self) -> Box:
-        """Its biggest line in fractions of the frame, where its colours are read."""
-        return max(
-            map(text_box, self.item.boxes), key=lambda b: (b[2] - b[0]) * (b[3] - b[1])
-        )
+    def looked_lines(self) -> list[LookedLine]:
+        """Where the colours of each of its `own` lines are read."""
+        at = faded_in(self.item.start, self.item.end)
+        texts = self.texts or [""] * len(self.own)
+        return [
+            (at, box, text) for box, text in zip(self.item.boxes, texts, strict=True)
+        ]
 
     @property
     def up(self) -> TimeRange:
         """When the card itself is."""
         return TimeRange(self.item.start, self.item.end)
-
-    @property
-    def looked_at(self) -> float:
-        """When to look at the picture for the colours of its text."""
-        return faded_in(self.shown.start, self.shown.end)
 
     @property
     def shown(self) -> TimeRange:
@@ -746,13 +743,13 @@ def up_with(card: Card, cards: Iterable[Card]) -> list[Card]:
 @dataclass(slots=True)
 class Placed:
     """A translation where it is drawn: `layout` in `rect`, or as small `notes`
-    (`margin.py`); in the colours of its text (`look`)."""
+    (`margin.py`); in the `colours` of the card's lines it translates (`paint.py`)."""
 
     card: Card
     rect: Rect
     layout: Layout
     notes: Sequence[Note] = ()
-    look: Look = PLAIN
+    colours: Sequence[LineColours] = ()
 
     @property
     def boxes(self) -> list[Rect]:

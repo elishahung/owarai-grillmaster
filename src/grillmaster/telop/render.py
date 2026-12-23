@@ -3,7 +3,7 @@
 Packaging burns it as one more `subtitles` layer, on the source timeline like
 the dialogue, so the package trim and tempo apply to it for free, and under
 the dialogue, which always stays on top. Each is in the colours of its card's own
-letters (`colours.py`; owner, 2026-12-21: better than one yellow for all). Where each
+letters (`paint.py`; owner, 2026-12-21: better than one yellow for all). Where each
 goes is settled in `settle.py`: beside its card (`placement.py`), or where there is no
 room for that as a small note against its text (`margin.py`).
 
@@ -31,6 +31,7 @@ from grillmaster.subtitles.ass import (
     script_header,
 )
 from grillmaster.telop.colours import PLAIN
+from grillmaster.telop.paint import painted
 from grillmaster.telop.placement import (
     FONT_SIZE,
     MARGIN_H,
@@ -47,7 +48,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from grillmaster.core.srt import SrtBlock
-    from grillmaster.telop.colours import Colour, Look
+    from grillmaster.telop.colours import Colour, Look, Run
     from grillmaster.telop.geometry import Rect
     from grillmaster.telop.margin import Note
     from grillmaster.telop.placement import Card, Placed
@@ -59,15 +60,9 @@ STYLE_NAME = "Telop"
 # font's vertical form (`@` before its name) turned a quarter, so CJK stands
 # upright and a Latin run lies along the column.
 VERTICAL_STYLE_NAME = "TelopVertical"
-# A small note against its text (`margin.py`), in a gothic, whose plain strokes stay
-# clear at its size. The font must be installed (see the README).
+# A small note against its text (`margin.py`), in the same font (owner, 2026-12-23: the
+# colours set telops apart from the dialogue, a font of their own was not seen to).
 NOTE_STYLE_NAME = "TelopNote"
-_NOTE_FONT = "Noto Sans CJK TC Medium"
-# libass sizes a font by the height of its line: for characters as big as
-# `FONT_NAME`'s (1.12 em a line) the gothic (1.448 em) takes a bigger size. They
-# sit this share of it under the middle of the line.
-_NOTE_FONT_SCALE = 1.448 / 1.12
-_NOTE_FONT_LOW = 0.04
 
 
 def _ass(colour: Colour) -> str:
@@ -75,37 +70,32 @@ def _ass(colour: Colour) -> str:
 
 
 def _style(
-    name: str,
-    font: str,
-    angle: int,
-    alignment: int,
-    *,
-    edges: str = "5,2",
+    name: str, alignment: int, *, vertical: bool = False, edges: str = "5,2"
 ) -> str:
     """Coloured as `PLAIN`. The margins keep the wrapping inside the picture. Every
     event carries its own `\\pos` (and a horizontal one its `\\an`), so the alignment of
     `STYLE_NAME` is a placeholder. `edges` are the outline and the shadow."""
     return (
-        f"Style: {name},{font},{FONT_SIZE},&H00{_ass(PLAIN.letters)},&H000000FF,"
-        f"&H00{_ass(PLAIN.outline)},&H7D000000,0,0,0,0,100,100,0,{angle},1,{edges},"
+        f"Style: {name},{'@' if vertical else ''}{FONT_NAME},{FONT_SIZE},&H00{_ass(PLAIN.letters)},&H000000FF,"
+        f"&H00{_ass(PLAIN.outline)},&H7D000000,0,0,0,0,100,100,0,{270 if vertical else 0},1,{edges},"
         f"{alignment},"
         f"{MARGIN_H},{MARGIN_H},{MARGIN_V},1"
     )
 
 
 STYLES = [
-    _style(STYLE_NAME, FONT_NAME, 0, 8),
-    _style(VERTICAL_STYLE_NAME, f"@{FONT_NAME}", 270, 7),
-    _style(NOTE_STYLE_NAME, _NOTE_FONT, 0, 4, edges="3,0"),
+    _style(STYLE_NAME, 8),
+    _style(VERTICAL_STYLE_NAME, 7, vertical=True),
+    _style(NOTE_STYLE_NAME, 4, edges="3,0"),
 ]
 HEADER = script_header(CANVAS_INFO, STYLES)
 
 
 def _prefix(each: Placed, style: str, margins: str) -> str:
-    """An event up as long as the translation is, in its colours, all but its text."""
+    """An event up as long as the translation is, all but its text."""
     start = format_ass_centiseconds(ass_centiseconds(each.card.shown.start))
     end = format_ass_centiseconds(ass_centiseconds(each.card.shown.end))
-    return f"Dialogue: 0,{start},{end},{style},,{margins},,{_colours(each.look)}"
+    return f"Dialogue: 0,{start},{end},{style},,{margins},,"
 
 
 def _anchor(rect: Rect, card: Card) -> str:
@@ -117,28 +107,37 @@ def _anchor(rect: Rect, card: Card) -> str:
     return f"{{\\an8\\pos({x:.0f},{rect.y0:.0f})}}"
 
 
+def _text(rows: Sequence[Sequence[Run]]) -> str:
+    """The `rows` of an event with override tags where the look changes, from that of the
+    styles."""
+    now = PLAIN
+    text: list[str] = []
+    for n, row in enumerate(rows):
+        text.append("\\N" if n else "")
+        for letters, look in row:
+            if look != now:
+                text.append(_colours(look))
+                now = look
+            text.append(escape_text(letters))
+    return "".join(text)
+
+
 def _colours(look: Look) -> str:
-    """Override tags for a `look`, none for that of the styles."""
-    if look == PLAIN:
-        return ""
     return f"{{\\1c&H{_ass(look.letters)}&\\3c&H{_ass(look.outline)}&}}"
 
 
-def _set_note(note: Note) -> str:
-    """The text of the event that sets a note."""
-    size, box = round(note.size * _NOTE_FONT_SCALE), note.box
+def _set_note(note: Note, row: Sequence[Run]) -> str:
+    """The text of the event that sets a note, its `row` in its colours."""
+    size, box = note.size, note.box
     narrow = "" if note.narrow == 1 else f"\\fscx{100 * note.narrow:.0f}"
     if note.vertical:
         # The turned font's column, from its top, on its middle.
         x, y = (box.x0 + box.x1) / 2, box.y0
-        turned = f"\\fn@{_NOTE_FONT}\\frz270"
+        turned = f"\\fn@{FONT_NAME}\\frz270"
     else:
-        x, y = box.x0, (box.y0 + box.y1) / 2 - _NOTE_FONT_LOW * size
+        x, y = box.x0, (box.y0 + box.y1) / 2
         turned = ""
-    return (
-        f"{{\\an4\\pos({x:.0f},{y:.0f}){turned}\\fs{size}{narrow}}}"
-        f"{escape_text(note.line)}"
-    )
+    return f"{{\\an4\\pos({x:.0f},{y:.0f}){turned}\\fs{size}{narrow}}}{_text([row])}"
 
 
 def place(
@@ -164,11 +163,9 @@ def place(
         beside = beside_cards(cards, frame.visible, cues, clear_covered=clear_covered)
         return list(beside.values())
     placed = settled(cards, screen.texts, frame, cues, clear_covered=clear_covered)
-    looks = screen.looks(
-        [(each.card.looked_at, each.card.looked_box) for each in placed]
-    )
-    for each, look in zip(placed, looks, strict=True):
-        each.look = look
+    colours = screen.colours([each.card.looked_lines for each in placed])
+    for each, found in zip(placed, colours, strict=True):
+        each.colours = found
     return placed
 
 
@@ -185,29 +182,26 @@ def draw(
     )
     events: list[str] = []
     for each in placed:
-        card, rect, layout = each.card, each.rect, each.layout
+        card, rect, layout, rows = each.card, each.rect, each.layout, painted(each)
         if each.notes:
             prefix = _prefix(each, NOTE_STYLE_NAME, margins)
-            events += [prefix + _set_note(note) for note in each.notes]
+            events += [
+                prefix + _set_note(note, row)
+                for note, row in zip(each.notes, rows, strict=True)
+            ]
             continue
         style = VERTICAL_STYLE_NAME if layout.vertical else STYLE_NAME
         prefix = _prefix(each, style, margins)
         if layout.size != FONT_SIZE:
             prefix += f"{{\\fs{layout.size}}}"
         if not layout.vertical:
-            events.append(
-                prefix
-                + _anchor(rect, card)
-                + "\\N".join(escape_text(row) for row in layout.lines)
-            )
+            events.append(prefix + _anchor(rect, card) + _text(rows))
             continue
         # One event per column, right to left, anchored on its top right
         # corner (the turned line's top left) and centred in its width.
-        for n, column in enumerate(layout.lines):
+        for n, column in enumerate(rows):
             x = rect.x1 - n * layout.line - (layout.line - layout.size) / 2
-            events.append(
-                f"{prefix}{{\\pos({x:.0f},{rect.y0:.0f})}}" + escape_text(column)
-            )
+            events.append(f"{prefix}{{\\pos({x:.0f},{rect.y0:.0f})}}{_text([column])}")
     return events
 
 

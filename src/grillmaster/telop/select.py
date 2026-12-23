@@ -35,12 +35,13 @@ from grillmaster.core.prompts import (
     name_span_rules,
     render_program_instruction,
 )
+from grillmaster.telop.accents import marked
 from grillmaster.telop.boards import find_boards, render_board
 from grillmaster.telop.returning import returning
 from grillmaster.telop.scan import Box, normalize
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Sequence
+    from collections.abc import Callable, Collection, Iterable, Sequence
     from pathlib import Path
 
     from grillmaster.core.briefing import Briefing
@@ -53,6 +54,14 @@ if TYPE_CHECKING:
 TASK_NAME = "telop"
 
 
+class Accent(StrictModel):
+    """Words set in another colour on the card, `ja` as it writes them, and the words of
+    the translation that stand for them, `zh`: they are drawn in that colour."""
+
+    ja: str
+    zh: str
+
+
 class KeptTelop(StrictModel):
     """`lines`: the card's lines (numbered from 1) the translation covers;
     it is placed beside them, or
@@ -62,6 +71,11 @@ class KeptTelop(StrictModel):
     id: int
     lines: list[int]
     zh: str
+    accents: list[Accent] = Field(default_factory=list[Accent])
+
+    def covered(self, card: TelopCard) -> list[CardLine]:
+        """The `lines` of its `card`."""
+        return [line for n, line in enumerate(card.lines, 1) if n in self.lines]
 
 
 class TelopSelection(StrictModel):
@@ -86,6 +100,7 @@ class TelopSubtitle(StrictModel):
     boxes: list[Box] = Field(min_length=1)
     beside: list[Box]
     returning: bool = False
+    accents: list[Accent] = Field(default_factory=list[Accent])
 
 
 class TelopSubtitles(StrictModel):
@@ -171,7 +186,7 @@ def render_returning(texts: Sequence[Returning]) -> str:
 
 def _numbered(card: TelopCard) -> str:
     return " / ".join(
-        f"[{number}] {line.text}" for number, line in enumerate(card.lines, 1)
+        f"[{number}] {marked(line)}" for number, line in enumerate(card.lines, 1)
     )
 
 
@@ -226,21 +241,20 @@ def build_select_task(
         workdir=None,
         output=SchemaOutput(TelopSelection),
         tools=tools,
-        validate=make_validator(
-            {card.id: len(card.lines) for card in offer.answerable}
-        ),
+        validate=make_validator(offer.answerable),
     )
 
 
-def make_validator(line_counts: dict[int, int]) -> Callable[[TelopSelection], None]:
-    """`ValidationFailure` for an id that names no card, for an empty
+def make_validator(cards: Iterable[TelopCard]) -> Callable[[TelopSelection], None]:
+    """`ValidationFailure` for an id that names none of the `cards`, for an empty
     translation, for `lines` that are empty or name one the card does not
-    have (`line_counts`: lines per card id), and for a line translated twice,
-    by one entry or by two of the same card."""
+    have, for a line translated twice, by one entry or by two of the same card, and for
+    `accents` that are not words of those lines and of the translation."""
+    by_id = {card.id: card for card in cards}
 
     def validate(answer: TelopSelection) -> None:
         coverage = id_coverage(
-            set(line_counts),
+            set(by_id),
             ((kept.id, kept.zh.strip()) for kept in answer.kept),
             require_all=False,
         )
@@ -250,9 +264,10 @@ def make_validator(line_counts: dict[int, int]) -> Callable[[TelopSelection], No
         ]
         translated: dict[int, set[int]] = {}
         for kept in answer.kept:
-            count = line_counts.get(kept.id)
-            if count is None:
+            card = by_id.get(kept.id)
+            if card is None:
                 continue
+            count = len(card.lines)
             if not kept.lines:
                 problems.append(f"id {kept.id} lists no lines")
             elif len(set(kept.lines)) != len(kept.lines):
@@ -266,12 +281,29 @@ def make_validator(line_counts: dict[int, int]) -> Callable[[TelopSelection], No
                     f"id {kept.id} is kept more than once with line {numbers}"
                 )
             before |= set(kept.lines)
+            problems += _accent_problems(kept, card)
         if problems:
             raise ValidationFailure.from_problems(
                 "Fix these kept cards and return the whole list again:", problems
             )
 
     return validate
+
+
+def _accent_problems(kept: KeptTelop, card: TelopCard) -> list[str]:
+    texts = [line.text for line in kept.covered(card)]
+    problems: list[str] = []
+    for accent in kept.accents:
+        if not accent.ja or not any(accent.ja in text for text in texts):
+            problems.append(
+                f'id {kept.id}: the accent ja "{accent.ja}" is not on the lines it '
+                "translates"
+            )
+        if not accent.zh or not any(accent.zh in row for row in kept.zh.splitlines()):
+            problems.append(
+                f'id {kept.id}: the accent zh "{accent.zh}" is not in one row of its zh'
+            )
+    return problems
 
 
 def to_subtitles(
@@ -286,14 +318,14 @@ def to_subtitles(
     name in kanji) tells the viewer nothing and is dropped. `staying` are the ids
     of the cards offered as texts that stay or come back."""
     by_id = {card.id: card for card in cards}
-    entries: list[tuple[TelopCard, str, list[CardLine]]] = []
+    entries: list[tuple[TelopCard, KeptTelop, list[CardLine]]] = []
     translated: dict[int, set[int]] = {}
     for kept in selection.kept:
         card = by_id[kept.id]
-        covered = [line for n, line in enumerate(card.lines, 1) if n in kept.lines]
+        covered = kept.covered(card)
         if normalize(kept.zh) == normalize("".join(line.text for line in covered)):
             continue
-        entries.append((card, kept.zh.strip(), covered))
+        entries.append((card, kept, covered))
         translated.setdefault(card.id, set()).update(kept.lines)
     items = [
         TelopSubtitle(
@@ -301,7 +333,7 @@ def to_subtitles(
             start=card.start,
             end=card.end,
             ja=card.model_copy(update={"lines": covered}).text,
-            zh=zh,
+            zh=kept.zh.strip(),
             boxes=[line.box for line in covered],
             beside=[
                 line.box
@@ -309,7 +341,8 @@ def to_subtitles(
                 if n not in translated[card.id]
             ],
             returning=card.id in staying,
+            accents=kept.accents,
         )
-        for card, zh, covered in entries
+        for card, kept, covered in entries
     ]
     return TelopSubtitles(items=sorted(items, key=lambda item: (item.start, item.id)))

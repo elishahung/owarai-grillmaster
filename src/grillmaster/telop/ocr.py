@@ -104,18 +104,48 @@ def require_packages() -> None:
             raise _missing(name)
 
 
-def gpu_engine() -> OcrEngine:
-    """The RapidOCR engine on CUDA; `TelopError` without the extra or CUDA."""
+# onnxruntime's CUDA provider: the default EXHAUSTIVE search re-tunes for every crop
+# shape, and an arena grown by request, not by doubling, takes ~5.7 GB instead of ~7.4.
+_CUDA_OPTIONS = {
+    "cudnn_conv_algo_search": "HEURISTIC",
+    "arena_extend_strategy": "kSameAsRequested",
+}
+
+
+def _package(name: str) -> Any:
     try:
-        onnxruntime, rapidocr = map(importlib.import_module, _PACKAGES)
+        return importlib.import_module(name)
     except ImportError as error:
-        raise _missing(error.name or "?") from error
+        raise _missing(error.name or name) from error
+
+
+def load_onnxruntime() -> Any:
+    """onnxruntime with its CUDA provider; `TelopError` without."""
+    onnxruntime = _package("onnxruntime")
     onnxruntime.preload_dlls()
     if _CUDA not in onnxruntime.get_available_providers():
         raise TelopError(
             f"onnxruntime has no {_CUDA}; telop OCR runs on the GPU only "
             "(install onnxruntime-gpu through `uv sync --extra telop`)"
         )
+    return onnxruntime
+
+
+def cuda_session(model: Path) -> Any:
+    """An onnxruntime session of a `model` on CUDA; `TelopError` without the extra or
+    CUDA."""
+    onnxruntime = load_onnxruntime()
+    options = onnxruntime.SessionOptions()
+    options.log_severity_level = 3  # Not the operators it leaves on the CPU.
+    return onnxruntime.InferenceSession(
+        str(model), options, providers=[(_CUDA, _CUDA_OPTIONS)]
+    )
+
+
+def gpu_engine() -> OcrEngine:
+    """The RapidOCR engine on CUDA; `TelopError` without the extra or CUDA."""
+    load_onnxruntime()
+    rapidocr = _package("rapidocr")
     engine = rapidocr.RapidOCR(
         params={
             "Global.use_cls": False,
@@ -126,10 +156,10 @@ def gpu_engine() -> OcrEngine:
             "Rec.model_type": rapidocr.ModelType("medium"),
             "Rec.lang_type": rapidocr.LangRec("japan"),
             "EngineConfig.onnxruntime.use_cuda": True,
-            # The default EXHAUSTIVE search re-tunes for every crop shape.
-            "EngineConfig.onnxruntime.cuda_ep_cfg.cudnn_conv_algo_search": "HEURISTIC",
-            # Grow the arena by request, not by doubling: ~5.7 GB instead of ~7.4.
-            "EngineConfig.onnxruntime.cuda_ep_cfg.arena_extend_strategy": "kSameAsRequested",
+            **{
+                f"EngineConfig.onnxruntime.cuda_ep_cfg.{name}": value
+                for name, value in _CUDA_OPTIONS.items()
+            },
         }
     )
     # Not a closure: a failed read's frames would keep the engine, and its

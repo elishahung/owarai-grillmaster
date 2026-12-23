@@ -4,14 +4,17 @@ from typing import TYPE_CHECKING
 
 import pytest
 from loguru import logger
-from tests.fakes import FakeFfmpeg, RecordingSink
+from tests.fakes import FakeColours, FakeFfmpeg, RecordingSink
 from tests.sources.fakes import FakeJsonHttp, FakeYtDlp
 
+from grillmaster.agent_tools import server
 from grillmaster.core.process import ABORT
 from grillmaster.core.source_id import Platform, SourceId
 from grillmaster.events.context import add_sink
 from grillmaster.project.state import ProjectState
+from grillmaster.stages import telop
 from grillmaster.stages.base import Externals
+from grillmaster.telop import screen
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -36,6 +39,15 @@ def _isolated_environment(
     if request.node.get_closest_marker("live") is None:
         monkeypatch.setenv("HOME", str(tmp_path))
         monkeypatch.setenv("USERPROFILE", str(tmp_path))
+
+
+@pytest.fixture(autouse=True)
+def _no_colour_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test loads the model that reads the colours of telops: with it every text is
+    black in white."""
+    monkeypatch.setattr(screen, "ColourModel", FakeColours)
+    monkeypatch.setattr(telop, "require_model", lambda: None)
+    monkeypatch.setattr(server, "preload", lambda: None)
 
 
 @pytest.fixture(autouse=True)

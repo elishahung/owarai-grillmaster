@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests.fakes import FakeFfmpeg
+from tests.fakes import FakeColours, FakeFfmpeg
 
 from grillmaster.core.srt import SrtBlock
 from grillmaster.core.timecode import format_timecode_line
@@ -29,7 +29,9 @@ SUBTITLES = TelopSubtitles(
         )
     ]
 )
-TELOPS = TelopLayer(SUBTITLES, Screen([], FakeFfmpeg(), Path("video.mp4")))
+TELOPS = TelopLayer(
+    SUBTITLES, Screen([], FakeFfmpeg(), Path("video.mp4"), FakeColours())
+)
 NOTES = Notes(
     items=[
         Note(

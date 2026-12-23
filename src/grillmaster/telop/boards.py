@@ -22,6 +22,7 @@ from bisect import bisect_right
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from grillmaster.telop.accents import marked
 from grillmaster.telop.scan import CardKind, bounds, has_japanese, in_line
 
 if TYPE_CHECKING:
@@ -142,7 +143,7 @@ def _cells(board: Board) -> list[_Cell]:
                 continue  # Already in the card it labels.
             marks = ("*" if recurring else "") + ('"' if line.echoes_speech else "")
             name = f"[{card.id}.{number}{marks}] " if card.id in answerable else ""
-            lines.append(_Cell(line.box, f"{name}{line.text}"))
+            lines.append(_Cell(line.box, f"{name}{marked(line)}"))
         if len(lines) > _CELL_LINES:
             cells += lines
         elif lines:

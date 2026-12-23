@@ -18,6 +18,7 @@ from grillmaster.agent_tools.meta import MetaError
 from grillmaster.agent_tools.server import build_server
 from grillmaster.asr.errors import AsrError
 from grillmaster.core.tool_session import SESSION_ENV_VAR, ToolSession
+from grillmaster.telop.errors import TelopError
 
 _EXIT_BAD_SESSION = 2
 
@@ -40,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
         # Building the server reads the session's reference files and keys.
         server = build_server(ToolSession.load(path))
     # pydantic errors are ValueErrors
-    except (OSError, ValueError, MetaError, AsrError) as error:
+    except (OSError, ValueError, MetaError, AsrError, TelopError) as error:
         return _fail(f"invalid tool session {path}: {error}")
     server.run("stdio")
     return 0

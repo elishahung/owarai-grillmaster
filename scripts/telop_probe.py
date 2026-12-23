@@ -68,7 +68,7 @@ from grillmaster.project.naming import archived_dirs
 from grillmaster.stages._telop import cast
 from grillmaster.subtitles.finalize import write_ass
 from grillmaster.telop import render, scan
-from grillmaster.telop.screen import Screen, screen_texts
+from grillmaster.telop.screen import Screen
 from grillmaster.telop.select import TelopSubtitles
 
 if TYPE_CHECKING:
@@ -327,6 +327,7 @@ def review_command(baseline: Path, projects: list[str], out_dir: Path) -> None:
 
 
 _EVENT_TIMES = re.compile(r"^Dialogue: 0,([^,]+),([^,]+),([^,]+),")
+_PLACERS = 6
 _TELOP_STYLES = frozenset(
     {
         render.STYLE_NAME,
@@ -353,7 +354,7 @@ def _selected(projects: list[str]) -> list[ProjectLayout]:
 
 def _screen(layout: ProjectLayout) -> Screen:
     found = read_model(layout.telop_scan, scan.TelopScan)
-    return Screen(screen_texts(found), SubprocessFfmpegRunner(), layout.video)
+    return Screen.of(found, SubprocessFfmpegRunner(), layout.video)
 
 
 def placed_command(project: str, start: str, end: str | None) -> None:
@@ -376,9 +377,9 @@ def placed_command(project: str, start: str, end: str | None) -> None:
             f"{item.zh.replace(chr(10), ' | ')}"
         )
         size = f" {note.size}px x{note.narrow:.2f}" if note else ""
-        print(
-            f"{'':16}({box.x0:.0f},{box.y0:.0f})-({box.x1:.0f},{box.y1:.0f}){size} {each.look}"
-        )
+        print(f"{'':16}({box.x0:.0f},{box.y0:.0f})-({box.x1:.0f},{box.y1:.0f}){size}")
+        for line in each.colours:
+            print(f"{'':16}{line.text} {line.look} {' '.join(line.accents)}")
 
 
 def _place(layout: ProjectLayout) -> str:
@@ -393,7 +394,8 @@ def _place(layout: ProjectLayout) -> str:
 def place_command(out_dir: Path, projects: list[str]) -> None:
     layouts = _selected(projects)
     out_dir.mkdir(parents=True, exist_ok=True)
-    with ProcessPoolExecutor() as pool:
+    # Each process loads the colour model onto the GPU.
+    with ProcessPoolExecutor(_PLACERS) as pool:
         for layout, ass in zip(layouts, pool.map(_place, layouts), strict=True):
             (out_dir / f"{layout.root.name}.ass").write_text(ass, encoding="utf-8")
 

@@ -35,7 +35,7 @@ from grillmaster.telop.errors import TelopError
 from grillmaster.telop.ocr import SAMPLE_SIZE, gpu_engine, read_frames
 from grillmaster.telop.reference import render_reference
 from grillmaster.telop.scan import SAMPLE_FPS, TelopCards, TelopScan, build_cards
-from grillmaster.telop.screen import Screen, TelopLayer, screen_texts
+from grillmaster.telop.screen import Screen, TelopLayer
 from grillmaster.telop.select import TelopSubtitles
 
 if TYPE_CHECKING:
@@ -181,8 +181,7 @@ def layer(ctx: StageContext) -> TelopLayer | None:
             f"({layout.telop_scan}): run `grill telop` on the project, or pass "
             "--no-telop"
         )
-    screen = Screen(screen_texts(found), ctx.ffmpeg, layout.video)
-    return TelopLayer(subtitles, screen)
+    return TelopLayer(subtitles, Screen.of(found, ctx.ffmpeg, layout.video))
 
 
 def cast(briefing: Briefing) -> list[str]:

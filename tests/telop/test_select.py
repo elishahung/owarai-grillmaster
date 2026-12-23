@@ -1,17 +1,21 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from tests.fakes import make_briefing
+from tests.fakes import FakeColours, make_briefing
 
 from grillmaster.agents.errors import ValidationFailure
 from grillmaster.core.prompts import name_span_rules
 from grillmaster.core.srt import SrtBlock
 from grillmaster.core.timecode import format_timecode_line
 from grillmaster.core.tool_session import ToolSession
+from grillmaster.telop.accents import find_accents, marked
 from grillmaster.telop.scan import CardKind, CardLine, TelopCard, TelopCards
+from grillmaster.telop.screen import Screen
 from grillmaster.telop.select import (
+    Accent,
     KeptTelop,
     Offer,
     SelectInputs,
@@ -23,7 +27,7 @@ from grillmaster.telop.select import (
 )
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from tests.fakes import FakeFfmpeg
 
     from grillmaster.telop.scan import Box
 
@@ -142,7 +146,7 @@ def test_the_task_carries_the_cards_dialogue_briefing_and_program_text(
 
 
 def test_the_validator_rejects_unknown_repeated_and_empty_entries():
-    validate = make_validator({4: 1, 9: 2})
+    validate = make_validator(CARDS)
     # A card of separate entries comes back once per entry.
     validate(
         TelopSelection(
@@ -169,7 +173,7 @@ def test_the_validator_rejects_unknown_repeated_and_empty_entries():
 
 
 def test_the_validator_rejects_missing_repeated_and_unknown_lines():
-    validate = make_validator({9: 2})
+    validate = make_validator(CARDS)
 
     for lines, problem in [
         ([], "id 9 lists no lines"),
@@ -296,3 +300,68 @@ def test_a_text_that_comes_back_is_offered_once_when_it_is_first_up_long_enough(
     kept = TelopSelection(kept=[KeptTelop(id=2, lines=[1], zh="Foot 後藤")])
     (item,) = to_subtitles(cards, kept, staying={2}).items
     assert item.returning
+
+
+def test_words_in_another_colour_are_marked_for_the_selector():
+    line = CardLine(
+        text="「飲む香水」と称される高級茶",
+        box=(0.1, 0.8, 0.9, 0.9),
+        accents=["「飲む香水」", "高級茶"],
+    )
+
+    assert marked(line) == "«「飲む香水」»と称される«高級茶»"
+    card = TelopCard(id=3, start=1.0, end=4.0, kind=CardKind.CANDIDATE, lines=[line])
+    assert "[1] «「飲む香水」»と称される«高級茶»" in render_cards([card])
+
+
+def test_the_accents_of_the_offered_cards_are_found(fake_ffmpeg: FakeFfmpeg):
+    red, black = ((240, 20, 30), None), ((0, 0, 0), None)
+    text = "2杯目をどうぞ"
+    colours = FakeColours({text: [red] * 3 + [black] * 4})
+    cards = TelopCards(
+        cards=[
+            TelopCard(
+                id=n,
+                start=1.0,
+                end=4.0,
+                kind=CardKind.CANDIDATE,
+                lines=[CardLine(text=text, box=(0.1, 0.8, 0.9, 0.9))],
+            )
+            for n in (1, 2)
+        ]
+    )
+
+    find_accents(cards.cards[1:], Screen([], fake_ffmpeg, Path("video.mp4"), colours))
+
+    assert [card.lines[0].accents for card in cards.cards] == [[], ["2杯目"]]
+    assert len(fake_ffmpeg.calls) == 1
+
+
+def test_the_validator_rejects_accents_that_are_not_said():
+    validate = make_validator(CARDS)
+
+    def kept(ja: str, zh: str) -> TelopSelection:
+        accents = [Accent(ja=ja, zh=zh)]
+        return TelopSelection(
+            kept=[KeptTelop(id=9, lines=[1], zh="轉生好幾次？", accents=accents)]
+        )
+
+    validate(kept("転生", "轉生"))
+    for answer, problem in [
+        (kept("亀姫", "轉生"), 'the accent ja "亀姫" is not on the lines'),
+        (kept("転生", "重生"), 'the accent zh "重生" is not in one row'),
+        (kept("", "轉生"), 'the accent ja ""'),
+        (kept("転生", ""), 'the accent zh ""'),
+    ]:
+        with pytest.raises(ValidationFailure) as failure:
+            validate(answer)
+        assert problem in str(failure.value)
+
+
+def test_accents_reach_the_subtitles():
+    accents = [Accent(ja="転生", zh="轉生")]
+    selection = TelopSelection(
+        kept=[KeptTelop(id=9, lines=[1], zh="轉生？", accents=accents)]
+    )
+
+    assert to_subtitles(CARDS, selection).items[0].accents == accents

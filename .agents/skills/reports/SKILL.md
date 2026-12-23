@@ -24,7 +24,8 @@ which holds only work in progress.
 
 - `project.json` → `stages.<key>`: `completed_at`, `elapsed_s`, `agent_usage`
   (token counts), `params.model` (`backend/model/effort`). Also
-  `asr_cost_usd`, `watch_clip_cost_usd`, `section`, `parent`.
+  `asr_cost_usd`, `watch_clip_cost_usd` (until 2026-12-23), `section`,
+  `parent`.
 - `.work/NN_<key>/…/session/result.json`: per-call backend, model, effort,
   timing and usage (one per chunk under `10_chunks/<range>/`).
 - Stage outputs for content comparisons, e.g. `10_chunks/merged.srt` against

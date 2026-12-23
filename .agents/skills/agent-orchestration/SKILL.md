@@ -47,7 +47,7 @@ description: >-
   (raises `ValidationFailure`), `requires`, `max_repairs=3`, `attempts=1`,
   `handoff` (`Handoff(role, instructions)`, not with `FilesOutput`).
 - Media (`adapters/base.py`): one tuple of `Media(kind, path)`, `MediaKind`
-  IMAGE/AUDIO/VIDEO. `MEDIA_KINDS` gives each kind its capability and whether
+  IMAGE/AUDIO/VIDEO (a VIDEO must carry `duration_s`). `MEDIA_KINDS` gives each kind its capability and whether
   it carries sound (a handoff drops those); a new kind is an entry there plus
   the adapters that take it (gemini's `MEDIA_BLOCKS`, a `view_file_section`
   heading for a `VIEW_FILE` backend).
@@ -76,7 +76,7 @@ description: >-
 
 `grill.toml [agents.models]` → `AgentModels.specs()` → `dict[Role, ModelSpec]`:
 one required key per agent step (`Role`: prepass, chunk, repair, reveals,
-refine, glossary, proofread, telop, notes, date_research, chat_translate,
+refine, glossary, proofread, watch_clip, telop, notes, date_research, chat_translate,
 cover; no fallbacks), written `backend/model[/effort][/fast]`
 (default `high`; `/fast` requires FAST_MODE, checked for the role and a
 handoff role). `[agents] max_concurrent` (default 10) sizes the semaphore
@@ -85,7 +85,7 @@ of one grill process (concurrent processes each get their own);
 Claude), not the session.
 
 All adapters declare IMAGE_INPUT, SCHEMA_OUTPUT, RESUME, MCP, WEB_SEARCH; agy
-and gemini have AUDIO_INPUT, only gemini VIDEO_INPUT (a picture+sound clip),
+and gemini have AUDIO_INPUT and VIDEO_INPUT (a picture+sound clip),
 claude and gemini TOOL_ISOLATION, only codex IMAGE_GENERATION and FAST_MODE. Required =
 `task.requires` (what inputs cannot imply: IMAGE_GENERATION for cover,
 WEB_SEARCH for prepass/date research) + derived: schema→SCHEMA_OUTPUT,
@@ -93,6 +93,9 @@ WEB_SEARCH for prepass/date research) + derived: schema→SCHEMA_OUTPUT,
 `builtin_tools=False`→TOOL_ISOLATION, tools→MCP,
 a tool that shows stills on a `NEXT_MESSAGE` backend→RESUME + IMAGE_INPUT.
 Stages check `runner.capabilities(role)` (`accepts_audio`) before adding audio.
+`runner.check(role, *capabilities)` refuses a role as a task on it would be
+(capability, model id): for `watch_clip`, whose sessions only the tool server
+runs.
 
 ## Adapters (`adapters/`, loaded lazily by `AdapterRegistry`)
 
@@ -125,7 +128,13 @@ turn's.
   opened by a finished file-read step → `TurnDefect` resending it; since
   1.5.3 the stream names the model's `view_file` steps `read_file` with a
   `Path` parameter, so a CLI rename here silently turns every audio turn
-  into repair loops.
+  into repair loops. A video is read only at its start (12 s at the options we
+  ask for) unless the read names an `EndTime`, and a read that starts past
+  the end kills the turn (`INVALID_ARGUMENT`), so `view_file_section` lists
+  each video's `EndTime` with fixed `VideoOptions` (FPS 5, resolution high;
+  left alone the model took 1 fps, low), and a video no single read took from start to
+  end is a `TurnDefect` like unopened audio (the runner lists a defect's media
+  again on a `VIEW_FILE` backend).
   `--json-schema` output trusted only if `finish` ran this turn, else a JSON
   object in this turn's final message (one json fence stripped). MCP from
   `<workdir>/.agents/mcp_config.json` (deleted when no tools). Resume
@@ -291,41 +300,30 @@ server waits on stdin, and the call hangs without an error. Tests with fakes do 
 it; try a new native dependency on the real server over stdio.
 Tools that show stills (`ToolSession.shows_stills`) return them through
 `_media.with_stills`, which honours `pending_frames`.
-`watch_clip(start, end, question="")` (`watch_clip.py`, async: parallel calls overlap, ≤8
-Muse requests at once; `server.py` marks it `readOnlyHint`, without which
-Claude's CLI runs a turn's MCP calls one by one): cuts ≤ `max_span_s` anywhere in `video` into
-`<clips_dir>/<start>-<end>/` as `audio.flac` (`media.audio.slice_audio`, FLAC by suffix) and
-`clip.mp4` (`media.video.slice_preview`: 480p, 5 fps, mono AAC, ~1 MB per
-20 s), then calls two APIs directly, no agent session, each request
-bounded by the manifest's `timeout_s`:
-- 発話: ElevenLabs Scribe v3, a different recognizer from `ja.srt`'s MAI
-  (`build_speech` → `asr.scribe.ScribeClipHearing`, words grouped into
-  phrases, no keyterms), cached as `speech.json` (`model` names the
-  recognizer), priced by audio length. `speech: false` (config) leaves the
-  section, the tool description's mention and the prompt's rules out. Names
-  and homophones often get the wrong kanji, and 話者 numbers are per span.
+`watch_clip(start, end, question="")` (`watch_clip.py`, async: parallel calls
+overlap; `server.py` marks it `readOnlyHint`, without which Claude's CLI runs a
+turn's MCP calls one by one): cuts ≤ `max_span_s` anywhere in `video` into
+`<clips_dir>/<start>-<end>/clip.mp4` (`media.video.slice_preview`: 480p, 5 fps,
+mono AAC, ~1 MB per 20 s) and has role `watch_clip` watch it in one session
+(`session-<n>/`) of the tool server's own `AgentRunner` (≤8 at once, apart from
+the grill process's slots; CLI children stay in the calling agent's process
+tree). The schema answer `watch_report.ClipReport` (speech, captions, scene,
+answer) is refused with a time outside the clip, shifted to video seconds and
+rendered as sections:
+- 発話: a second hearing beside `ja.srt`'s MAI. The model sees the captions
+  too: names come out right, but a line a caption words may be the caption's.
 - テロップ（OCR）: with the manifest's `telops` (set when telops apply), the
-  cards overlapping the span, no request; without them Muse also reads the
-  captions (`watch_captions.md`; it misreads, see
-  `docs/reports/2026-12-12_watch-clip-gpt-63-astra.md`).
-- 場面: Meta's Muse (`meta.py`, `openai` SDK on use, Responses API, the clip
-  inline as a base64 `input_video`, `[watch_clip] model`/`effort`) through
-  `watch_clip.md`, cached as `watch.json`.
-- 回答, with `question`: its own Muse request (`watch_question.md`) outside
-  the span lock, asked anew each call, kept as `question-<n>.json`.
-A Muse request billed without an answer leaves a `failed-<n>.json` so its
-spend still counts.
-Each section stands alone: a failed request leaves its section naming the
-failure, the other still answers, and only the failed one is asked again.
-The tool shifts every time to video seconds. Keys come from the manifest's
-`env_file` alone (`core.env_file.read_env_values`; the `.env` path, never a key): gemini's CLI strips every
-`*KEY*` variable from MCP servers. `watch_record.py` holds the records
-and `cost_since` (apart so the grill process prices spans without the MCP
-stack); the archive move drops the media (`ProjectLayout.archive_discards`).
-Muse alone dropped most speech and copied captions; gemini agent sessions
-heard well but timed captions tens of seconds off (and took minutes per
-call); xAI STT dropped shouted speech (project-architecture
-`references/asr-provider-evaluation.md`).
+  cards overlapping the span; without them the model reads the captions
+  (`watch_captions.md`).
+- 場面; and 回答, with `question` (`watch_question.md`, which says where in the
+  show the clip starts, since questions count in video seconds).
+A plain call returns a report kept for the span; a question always runs a
+session. Each call that asked leaves `watch-<n>.json` (`watch_report.WatchRecord`,
+apart from the MCP stack): the report or the error, since only the calling agent
+sees a tool error; the proofread stage counts the failed ones. The archive move
+drops the clips (`ProjectLayout.archive_discards`).
+How Helium replaced Muse and Scribe:
+[report](../../../docs/reports/2026-12-23_watch-clip-helium.md).
 `agents/prompt.py` lists the tools (with the window); stages add guidance via
 `core.prompts.frames_guidance`. A new tool = config in `core/tool_session.py`
 (`ToolName` + sub-config) + handler module + registration in `server.py` +

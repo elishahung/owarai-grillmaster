@@ -82,21 +82,16 @@ fields equal the explained ones. Python then writes `answer.json`,
 `report.md` (fixes + Python-computed briefing diff), `proofread.srt`
 (checked + fixes) and `briefing.json` only when changed (both deleted at
 stage start). With `[features] proofread_watch_clip` the
-session also gets `watch_clip` (speech from Scribe unless `[watch_clip]
-speech = false`, + Meta Muse scene and an optional `question`, not
-`[agents.models]`; テロップ from the telop cards when telops apply, else
-from Muse; the preflight needs
-`META_API_KEY` and, with speech, `ELEVENLABS_API_KEY`; spans under
-`.work/13_proofread/watch_clip/`) plus `watch_clip_guidance`
-(`proofread_watch_clip.md`; its テロップ rule from
+session also gets `watch_clip` (role `watch_clip` watches and hears a span,
+optionally answering a `question`; テロップ from the telop cards when telops
+apply, else from the model; spans under `.work/13_proofread/watch_clip/`) plus
+`watch_clip_guidance` (`proofread_watch_clip.md`, its テロップ rule from
 `proofread_watch_clip_ocr.md` (a lead, like the OCR table) or
-`proofread_watch_clip_captions.md` (Muse: check the frame before a fix
-rests on it); its 発話 rules from `proofread_watch_clip_speech.md` only
-with speech: another recognizer's hearing, "about as accurate as `ja`,
-possibly less", spelling not trusted; agreeing with `zh` keeps it), for
-ASR-suspect lines. The stage adds the cost of the span records new since
-its start to `watch_clip_cost_usd` (also when the proofread fails; never
-cleared on reset) and appends it to its step result. Finalize reads
+`proofread_watch_clip_captions.md` (check the frame before a fix rests on it);
+発話 is weighed against `ja` and `zh`, agreeing with either keeps it), for
+ASR-suspect lines. The stage fails before the proofread when the model is gone
+or cannot watch video, and its result counts the calls, failed ones with a
+warning. Finalize reads
 `layout.effective_subtitles()` (proofread, else checked); a proofread reached after finalize ran is recorded as skipped (it
 would never be delivered) with a warning naming `grill reset --from proofread`.
 
@@ -249,8 +244,8 @@ not `video|cover|info|refine|glossary_check|proofread`.
 
 ## Settings and invariants
 
-- `grill.toml`: `[agents.models] refine|glossary|proofread|cover|date_research`; `[watch_clip]
-  speech|model|effort`; `[features]
+- `grill.toml`: `[agents.models] refine|glossary|proofread|watch_clip|cover|date_research`;
+  `[features]
   cover|date_research|proofread|proofread_watch_clip`; `[paths] package|archive`; `[package]
   remix_pool` (default `"default"`), `[[package.inserts]]`;
   `[programs.series|channel."X"]` `nickname`, `remix`, `inserts`, `instruction.{common,refine,glossary,proofread}`.

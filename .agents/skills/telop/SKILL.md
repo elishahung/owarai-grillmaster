@@ -94,7 +94,7 @@ and, without a flag, stays on while the feature or any program may ask;
    the reading stage (`TelopError`), never a pass completed without the
    table. Proofread takes the same cards through `_telop.offered_cards` and
    also hands them to `watch_clip` (`WatchClipTool.telops`), whose テロップ
-   then come from OCR instead of Muse.
+   then come from OCR instead of the video model.
    Measured on 有吉 (2026-10-27): used as cited evidence by both passes, no
    sign it misled them.
 3. **Select** — stage `telop` (15, after `chat_translate`, so no work dir

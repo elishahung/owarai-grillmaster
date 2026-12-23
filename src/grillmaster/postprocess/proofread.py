@@ -12,10 +12,9 @@ and cannot break the skeleton: fixes, each quoting the block's current text
 briefing patch, the replacement of each top-level field it corrects, every
 changed field explained in `briefing_changes`. A violation is a repair round.
 With a `watch_clip` tool in the session, the agent can also have a span of
-the video watched by a video model (its scene, an answer to a short
-question, and its captions unless the telop scan's cards supply them) and,
-with a speech provider, heard by the recognizer that did not write `ja`, for
-lines whose ASR is suspect.
+the video watched and heard by a video model (its speech, its scene, an
+answer to a short question, and its captions unless the telop scan's cards
+supply them), for lines whose ASR is suspect.
 
 Python then applies the accepted fixes to a copy of the checked SRT, writes
 the patched briefing as this stage's own copy when it changed
@@ -389,10 +388,7 @@ def build_proofread_task(
         telop_section(inputs.telop_reference),
         frames_guidance(load_prompt(PROMPTS, "proofread_frames.md")),
         (
-            watch_clip_guidance(
-                speech=tools.watch_clip.speech,
-                ocr=tools.watch_clip.telops is not None,
-            )
+            watch_clip_guidance(ocr=tools.watch_clip.telops is not None)
             if tools.watch_clip is not None
             else None
         ),
@@ -597,23 +593,15 @@ def _cell(text: str) -> str:
     return " ".join(text.split()).replace("|", "\\|")
 
 
-def watch_clip_guidance(*, speech: bool, ocr: bool) -> str:
-    """The proofread's `watch_clip` guidance, its 発話 rules only with
-    `speech`; its テロップ come from the on-screen text table's cards with
-    `ocr`, else from the video model."""
-    rules = [
-        "proofread_watch_clip_ocr.md" if ocr else "proofread_watch_clip_captions.md",
-        *(["proofread_watch_clip_speech.md"] if speech else []),
-    ]
+def watch_clip_guidance(*, ocr: bool) -> str:
+    """The proofread's `watch_clip` guidance; its テロップ come from the
+    on-screen text table's cards with `ocr`, else from the video model."""
+    captions = (
+        "proofread_watch_clip_ocr.md" if ocr else "proofread_watch_clip_captions.md"
+    )
     return render_template(
         PROMPTS,
         "proofread_watch_clip.md",
-        speech_lead=" and a second hearing" if speech else "",
-        speech_sections=(
-            "its speech (発話) from another speech recognizer, " if speech else ""
-        ),
-        # Each rule file is a list item, nested under the template's bullet.
-        rules="\n".join(
-            textwrap.indent(load_prompt(PROMPTS, name), "  ") for name in rules
-        ),
+        # A list item, nested under the template's bullet.
+        captions_rule=textwrap.indent(load_prompt(PROMPTS, captions), "  "),
     )

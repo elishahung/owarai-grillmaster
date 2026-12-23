@@ -12,27 +12,21 @@ from __future__ import annotations
 
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 from pydantic import model_validator
 
 from grillmaster.core.json_artifact import read_model, write_model
+from grillmaster.core.model_spec import ModelSpecField
 from grillmaster.core.models import FrozenModel
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
 SESSION_ENV_VAR = "GRILL_TOOL_SESSION"
-# Meta's Muse models `watch_clip` takes, each priced in `agent_tools.meta.PRICES`.
-MuseModel = Literal["muse-spark-1.3-contributor", "muse-spark-1.3"]
-# Muse's reasoning efforts besides `none` (refused); contributor models have no `max`.
-MuseEffort = Literal["minimal", "low", "medium", "high", "xhigh"]
-# A `watch_clip` span's clip in `<clips_dir>/<start>-<end>/` (`WatchClipTool`).
+# A `watch_clip` span's clip in `<clips_dir>/<start>-<end>/` (`WatchClipTool`);
+# nothing reads it once the project is archived.
 WATCH_CLIP_FILE = "clip.mp4"
-# Its audio, cut for the speech service beside the clip.
-WATCH_AUDIO_FILE = "audio.flac"
-# A span's media, which nothing reads once its records are kept.
-WATCH_MEDIA_FILES = (WATCH_CLIP_FILE, WATCH_AUDIO_FILE)
 
 
 class ToolName(StrEnum):
@@ -94,30 +88,23 @@ class TelopSpan(FrozenModel):
 
 
 class WatchClipTool(FrozenModel):
-    """`watch_clip`: a span of `video` heard by ElevenLabs Scribe v3 when
-    `speech` (a different recognizer from `ja.srt`'s; off for no 発話) and
-    watched by Meta's `model` at `effort`.
+    """`watch_clip`: a span of `video` watched and heard by `model`, in an
+    agent session of the tool server's own.
 
     With `telops` (the project's OCR'd cards) a span's captions are those
-    cards, and Muse describes only the scene; without them Muse reads the
-    captions too. The tool server calls the APIs itself (no agent session),
-    with the keys read from `env_file`, each request bounded by `timeout_s`; a
-    span's clip, audio and records go to `<clips_dir>/<start>-<end>/`, and
-    existing records are returned again without a new request (an answer to
-    a question is always asked anew)."""
+    cards; without them the model reads the captions too. A span's clip,
+    sessions and records go to `<clips_dir>/<start>-<end>/`, and a kept
+    report is returned again without a new session (a question is always
+    asked anew)."""
 
     video: Path
     clips_dir: Path
-    model: MuseModel
-    effort: MuseEffort
-    speech: bool
-    # The `.env` holding `META_API_KEY` and `ELEVENLABS_API_KEY`; no key
-    # ever enters a manifest.
-    env_file: Path
+    model: ModelSpecField
+    # One agent turn's limit.
     timeout_s: float
     # The longest span one call takes, anywhere in the video.
     max_span_s: float
-    # The project's OCR'd cards; `None` when it has none (Muse reads them).
+    # `None` when the project has no cards.
     telops: tuple[TelopSpan, ...] | None = None
 
     @model_validator(mode="after")

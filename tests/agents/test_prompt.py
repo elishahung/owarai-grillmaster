@@ -10,6 +10,7 @@ from grillmaster.agents.prompt import (
     tools_section,
     view_file_section,
 )
+from grillmaster.core.model_spec import ModelSpec
 from grillmaster.core.tool_session import (
     FramesTool,
     ToolSession,
@@ -69,10 +70,7 @@ def test_the_watch_clip_line_leaves_the_limits_to_the_tool(tmp_path: Path):
     watch_clip = WatchClipTool(
         video=tmp_path / "video.mp4",
         clips_dir=tmp_path / "watch_clip",
-        model="muse-spark-1.3-contributor",
-        effort="high",
-        speech=True,
-        env_file=tmp_path / ".env",
+        model=ModelSpec.parse("agy/gemini-helium/medium"),
         timeout_s=60.0,
         max_span_s=300.0,
     )
@@ -88,19 +86,22 @@ def test_the_watch_clip_line_leaves_the_limits_to_the_tool(tmp_path: Path):
 def test_view_file_section_lists_the_paths_by_kind(tmp_path: Path):
     clip, audio, image = tmp_path / "c.mp4", tmp_path / "a.ogg", tmp_path / "f.jpg"
     media = (
-        Media(MediaKind.VIDEO, clip),
+        Media(MediaKind.VIDEO, clip, duration_s=16.0004),
         Media(MediaKind.AUDIO, audio),
         Media(MediaKind.IMAGE, image),
     )
     # After the heading and the instruction line.
-    assert view_file_section(media).splitlines()[2:] == [
+    *listed, video, clip_line, end_line = view_file_section(media).splitlines()[2:]
+    assert listed == [
         "圖片：",
         f"- {image}",
         "音訊（直接聆聽；不要用 shell 指令、腳本、ffmpeg 或語音辨識工具轉寫或分析）：",
         f"- {audio}",
-        "影片（直接觀看並聆聽；不要用 shell 指令、腳本、ffmpeg 或語音辨識工具轉寫或分析）：",
-        f"- {clip}",
     ]
+    # A video is read in one go, to the end named below its path.
+    assert video.startswith("影片（直接觀看並聆聽；")
+    assert "StartTime 0、EndTime 照各檔案下方的毫秒數" in video
+    assert [clip_line, end_line] == [f"- {clip}", "  EndTime：16001"]
     assert view_file_section(()) == ""
 
 
@@ -113,23 +114,3 @@ def test_handoff_section_fences_the_output_beyond_its_backticks(
 ):
     text = handoff_section(output, "problem")
     assert text.endswith(f"\n{fence}\n{output}\n{fence}")
-
-
-def test_the_watch_clip_line_without_speech_promises_no_hearing(tmp_path: Path):
-    watch_clip = WatchClipTool(
-        video=tmp_path / "video.mp4",
-        clips_dir=tmp_path / "watch_clip",
-        model="muse-spark-1.3-contributor",
-        effort="high",
-        speech=False,
-        env_file=tmp_path / ".env",
-        timeout_s=60.0,
-        max_span_s=300.0,
-    )
-    session = ToolSession(
-        project_root=tmp_path, frames=None, check_srt=None, watch_clip=watch_clip
-    )
-    assert tools_section(session).endswith(
-        "- `watch_clip(start, end, question)`：另外看這段影片，回傳日文的"
-        "畫面字幕與場景描述；帶 `question` 時另回答這個關於畫面的問題。"
-    )

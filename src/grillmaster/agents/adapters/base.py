@@ -12,6 +12,7 @@ configuration errors leave `preflight`, before the runner takes a slot.
 
 from __future__ import annotations
 
+import math
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -83,6 +84,18 @@ class Media:
 
     kind: MediaKind
     path: Path
+    # A video's length, which it must have: a model that opens the file
+    # itself is told where it ends (`end_ms`), or it reads only the start.
+    duration_s: float | None = None
+
+    def __post_init__(self) -> None:
+        if self.kind is MediaKind.VIDEO and self.duration_s is None:
+            raise ValueError(f"a video needs its duration: {self.path}")
+
+    @property
+    def end_ms(self) -> int:
+        """Where a video ends; 0 for a file read as a whole."""
+        return 0 if self.duration_s is None else math.ceil(self.duration_s * 1000)
 
 
 class ToolAccess(StrEnum):
@@ -174,8 +187,9 @@ class TurnRequest:
 @dataclass(frozen=True, slots=True)
 class TurnDefect:
     """A flaw the adapter found in a finished turn (e.g. agy never opened an
-    audio file). The runner answers it with a repair round like a failed
-    validation: `message` is the repair text, and the media are resent."""
+    audio file, or stopped short of a video's end). The runner answers it with a repair round like a failed
+    validation: `message` is the repair text, and the media are resent (on a
+    `VIEW_FILE` backend listed again by the runner)."""
 
     message: str
     media: tuple[Media, ...] = ()

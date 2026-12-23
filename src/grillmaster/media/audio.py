@@ -45,7 +45,7 @@ _SPEECH_ENCODE = (
     "-f",
     "ogg",
 )
-# MAI (ASR and `watch_clip`) reads WAV, MP3 or FLAC only. 16-bit: ffmpeg
+# MAI reads WAV, MP3 or FLAC only. 16-bit: ffmpeg
 # would pick 24-bit for decoded Opus, 40 % larger for nothing.
 _FLAC_ENCODE = (
     "-vn",

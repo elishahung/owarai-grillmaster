@@ -98,11 +98,9 @@ def tools_section(
             "（區塊數、編號、時間碼、非空），回傳 VALID 或錯誤清單。"
         )
     if tools.watch_clip is not None:
-        heard = "發話、" if tools.watch_clip.speech else ""
         lines.append(
-            "- `watch_clip(start, end, question)`：另外"
-            f"{'聽寫並' if heard else ''}看這段影片，回傳日文的{heard}"
-            "畫面字幕與場景描述；帶 `question` 時另回答這個關於畫面的問題。"
+            "- `watch_clip(start, end, question)`：另外聽寫並看這段影片，回傳日文的"
+            "發話、畫面字幕與場景描述；帶 `question` 時另回答這個關於畫面的問題。"
         )
     if tools.preview_board is not None:
         lines.append(
@@ -121,7 +119,10 @@ _VIEW_FILE_HEADINGS = {
         "音訊（直接聆聽；不要用 shell 指令、腳本、ffmpeg 或語音辨識工具轉寫或分析）："
     ),
     MediaKind.VIDEO: (
-        "影片（直接觀看並聆聽；不要用 shell 指令、腳本、ffmpeg 或語音辨識工具轉寫或分析）："
+        "影片（直接觀看並聆聽；不要用 shell 指令、腳本、ffmpeg 或語音辨識工具轉寫或分析）。"
+        "每支只開一次，用 VideoOptions 從頭讀到尾：ContentLayers 為 frames 與 audio、"
+        "FPS 5、MediaResolution high、StartTime 0、EndTime 照各檔案下方的毫秒數。"
+        "不寫 EndTime 只會讀到開頭；從片尾之後再讀會讓整個工作中斷："
     ),
 }
 
@@ -139,8 +140,12 @@ def view_file_section(media: Sequence[Media]) -> str:
         ),
     ]
     for kind in MediaKind:
-        if paths := [item.path for item in media if item.kind is kind]:
-            lines += [_VIEW_FILE_HEADINGS[kind], *(f"- {path}" for path in paths)]
+        if files := [item for item in media if item.kind is kind]:
+            lines.append(_VIEW_FILE_HEADINGS[kind])
+            for item in files:
+                lines.append(f"- {item.path}")
+                if item.end_ms:
+                    lines.append(f"  EndTime：{item.end_ms}")
     return "\n".join(lines)
 
 

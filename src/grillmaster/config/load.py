@@ -43,11 +43,6 @@ class LoadedConfig:
         return self.root / CONFIG_FILE_NAME
 
     @property
-    def env_file(self) -> Path:
-        """The `.env` beside `grill.toml`, read by `secrets` (it may not exist)."""
-        return self.root / ENV_FILE_NAME
-
-    @property
     def projects_root(self) -> Path:
         """Where project directories live until they are archived."""
         return self.root / PROJECTS_DIR_NAME

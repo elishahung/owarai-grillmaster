@@ -49,6 +49,7 @@ from grillmaster.agents.adapters.base import (
     Capability,
     McpServer,
     Media,
+    MediaDelivery,
     MediaKind,
     SchemaDelivery,
     ToolAccess,
@@ -266,10 +267,15 @@ class AgentRunner:
 
     def capabilities(self, role: Role) -> frozenset[Capability]:
         """What the backend configured for `role` can do (e.g. hear audio)."""
-        spec = self._roles.get(role)
-        if spec is None:
-            raise AgentConfigError(f"no model configured for role {role}")
-        return self._adapters(spec.backend).capabilities
+        return self._resolve(role, "capabilities")[1].capabilities
+
+    def check(self, role: Role, *requires: Capability) -> None:
+        """Raise the `AgentConfigError` a task on `role` that needs `requires`
+        would (missing capability or model), for a role that only another
+        process runs, such as the tool server."""
+        spec, adapter = self._resolve(role, "tool server")
+        _check_capabilities(f"role {role}", spec, adapter, frozenset(requires))
+        adapter.preflight(spec, ())
 
     def run[T](self, task: AgentTask[T]) -> AgentResult[T]:
         """Run `task` to an accepted output or raise the classified `AgentError`."""
@@ -412,22 +418,23 @@ class AgentRunner:
 
     # -- preparation ---------------------------------------------------------
 
+    def _resolve(self, role: Role, wanted_by: str) -> tuple[ModelSpec, AgentAdapter]:
+        """The spec and adapter configured for `role`; `wanted_by` leads the
+        error."""
+        spec = self._roles.get(role)
+        if spec is None:
+            raise AgentConfigError(f"{wanted_by}: no model configured for role {role}")
+        return spec, self._adapters(spec.backend)
+
     def _prepare[T](self, task: AgentTask[T]) -> _Prepared[T]:
         """Every configuration check, before any slot or session file."""
-        spec = self._roles.get(task.role)
-        if spec is None:
-            raise AgentConfigError(
-                f"{task.name}: no model configured for role {task.role}"
-            )
-        adapter = self._adapters(spec.backend)
-        requires = _required_capabilities(task, adapter.tool_image_delivery)
-        requires |= _spec_capabilities(spec)
-        missing = sorted(requires - adapter.capabilities)
-        if missing:
-            raise AgentConfigError(
-                f"{task.name}: {spec.backend} cannot provide "
-                f"{', '.join(missing)} (role {task.role}, spec {spec})"
-            )
+        spec, adapter = self._resolve(task.role, task.name)
+        requires = _check_capabilities(
+            f"{task.name} (role {task.role})",
+            spec,
+            adapter,
+            _required_capabilities(task, adapter.tool_image_delivery),
+        )
         absent = [str(item.path) for item in task.media if not item.path.is_file()]
         if absent:
             raise AgentConfigError(
@@ -610,14 +617,11 @@ class AgentRunner:
             self._check_resumable(task.name, final.session_id, "a repair")
             state.repairs += 1
             self._activity(task.name, ActivityKind.REPAIR, first_line(defect.message))
-            handle = session.resume(
-                final.session_id,
-                _follow_up(
-                    request,
-                    prompt.repair_message(defect.message),
-                    media=defect.media,
-                ),
-            )
+            message = prompt.repair_message(defect.message)
+            if prepared.adapter.media_delivery is MediaDelivery.VIEW_FILE:
+                message = join_sections(message, prompt.view_file_section(defect.media))
+            turn = _follow_up(request, message, media=defect.media)
+            handle = session.resume(final.session_id, turn)
 
     def _refused_turn(
         self,
@@ -838,9 +842,22 @@ def _required_capabilities(
     return frozenset(required)
 
 
-def _spec_capabilities(spec: ModelSpec) -> frozenset[Capability]:
-    """What the model spec itself asks of the backend."""
-    return frozenset({Capability.FAST_MODE}) if spec.fast else frozenset()
+def _check_capabilities(
+    wanted_by: str,
+    spec: ModelSpec,
+    adapter: AgentAdapter,
+    requires: frozenset[Capability],
+) -> frozenset[Capability]:
+    """`requires` plus what `spec` itself asks of the backend; raises
+    `AgentConfigError` for one `adapter` lacks."""
+    if spec.fast:
+        requires |= {Capability.FAST_MODE}
+    if missing := sorted(requires - adapter.capabilities):
+        raise AgentConfigError(
+            f"{wanted_by}: {spec.backend} cannot provide {', '.join(missing)} "
+            f"(spec {spec})"
+        )
+    return requires
 
 
 def _tool_access(task: AgentTask[Any]) -> ToolAccess:

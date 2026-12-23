@@ -38,6 +38,8 @@ SAMPLE_CHUNK = (1234, 5678)
 SAMPLE_ATTEMPT = 9
 SAMPLE_CHAT_BATCH = 1234
 SAMPLE_FRAME = "frame_0001234.567_1024.jpg"
+# A `watch_clip` span past 9999 s, on its tenth call or later.
+SAMPLE_WATCH_SESSION = Path("12345.678-12456.789", "session-10")
 SAMPLE_STAMP = datetime(2026, 12, 31, 23, 59, 59).astimezone()
 
 # The longest file name in an agent session record (see `agents` session
@@ -78,6 +80,7 @@ def deepest_project_paths(layout: ProjectLayout) -> tuple[Path, ...]:
             workspace / ("x" * (AGENT_FILE_ALLOWANCE - 1))
             for workspace in layout.agent_workspaces
         ),
+        layout.proofread_watch_clip_dir / SAMPLE_WATCH_SESSION / _LONGEST_SESSION_FILE,
         layout.chunk_translation(*SAMPLE_CHUNK),
         layout.chunk_audio(*SAMPLE_CHUNK),
         layout.chat_batch(SAMPLE_CHAT_BATCH),

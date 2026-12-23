@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from grillmaster.agent_tools.watch_clip import span_name
 from grillmaster.core.fs import staging_dir
 from grillmaster.core.paths import (
     MAX_COMPONENT_UNITS,
@@ -16,6 +17,7 @@ from grillmaster.core.paths import (
     measure,
 )
 from grillmaster.core.stage_key import SideTaskKey, StageKey
+from grillmaster.core.timecode import TimeRange
 from grillmaster.project.layout import ProjectLayout, session_dir
 from grillmaster.project.naming import (
     PROJECT_INNER_PATH_RESERVE,
@@ -59,6 +61,8 @@ def _every_layout_path() -> list[Path]:
             for label in ("", "polish", batch_label)
             for name in ("prompt.md", "tools.json", "raw.jsonl", "result.json")
         ),
+        LAYOUT.proofread_watch_clip_dir
+        / f"{span_name(TimeRange(12345.678, 12465.678))}/session-10/result.json",
         LAYOUT.chunk_audio(*SAMPLE_CHUNK),
         LAYOUT.chunk_translation(*SAMPLE_CHUNK),
         LAYOUT.chat_batch(SAMPLE_CHAT_BATCH),

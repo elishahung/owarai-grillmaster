@@ -33,7 +33,6 @@ def _isolated_environment(
     are the developer's agent logins."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("GRILL_HOME", raising=False)
-    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
     monkeypatch.delenv("AZURE_SPEECH_KEY", raising=False)
     monkeypatch.delenv("AZURE_SPEECH_ENDPOINT", raising=False)
     if request.node.get_closest_marker("live") is None:
@@ -126,6 +125,7 @@ def models() -> dict[str, str]:
         "refine": "codex/gpt-5.6-sol/medium",
         "glossary": "codex/gpt-5.6-sol/medium",
         "proofread": "claude/claude-opus-5-5/high",
+        "watch_clip": "agy/gemini-helium/medium",
         "telop": "codex/gpt-5.5/medium",
         "notes": "claude/claude-opus-5-5/high",
         "date_research": "codex/gpt-5.5/medium",

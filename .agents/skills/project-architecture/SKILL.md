@@ -68,7 +68,7 @@ members is a layout change. `pipeline/registry.py` holds the only lists:
 | 7 | `reveals` | `[features] reveals` only: `.work/07_reveals/reveals.json`, the reveals agent's cuts (see `asr/` below) |
 | 8 | `transcript` | `.subs/ja.srt` + `ja.voiced.srt` (same blocks, diarized `[V<n>] ` tags for the agents), a block opened at each reveal cut |
 | 9–12 | `prepass`, `chunks`, `refine`, `glossary` | work dirs only (translate-pipeline, postprocess-and-packaging) |
-| 13 | `proofread` | `--proofread` / `[features] proofread` only: work dir only; adds `watch_clip_cost_usd` (postprocess-and-packaging) |
+| 13 | `proofread` | `--proofread` / `[features] proofread` only: work dir only (postprocess-and-packaging) |
 | 14 | `finalize` | `video.cht.srt` (root, `video.mp4`'s stem: players auto-load it; under `.subs/` they did not) |
 | 15 | `chat_translate` | `--chat` only: `.subs/chat.cht.json` |
 | 16 | `telop` | telops on only (`applies` per program): `.subs/telop.cht.json` (see telop) |
@@ -225,7 +225,7 @@ from the player's requests (`performance` entries), `yt-dlp` it with `Origin`/`R
   (`ja.srt`, `ja.voiced.srt`, `ja.official.srt`, `chat.cht.json`, `telop.cht.json`, `notes.cht.json`), `.logs/{run,events}-<ts>`.
   Work: `.work/NN_<key>/`, unnumbered `.work/side/<task>/` and `.work/package/`.
   Non-deliverables live in dot dirs so Plex/Infuse skip their videos;
-  `archive_discards()` (`watch_clip` clips and audio) are deleted by `archive_project`.
+  `archive_discards()` (`watch_clip` clips) are deleted by `archive_project`.
   Agent sessions: `session/`, `session_<label>/`, retries `session.2/`,
   handoff `session_fix/` (`core.paths.handoff_path`).
   `effective_briefing()` = proofread's, else glossary's, else pre-pass's briefing; a correcting stage reads `briefing_before(itself)`;
@@ -233,7 +233,7 @@ from the player's requests (`performance` entries), `yt-dlp` it with `Origin`/`R
   glossary's.
   Add a path here, never inline.
 - `state.py` `ProjectState`: identity (`id`, persisted `platform`), `source`,
-  `section`, `asr_cost_usd` / `watch_clip_cost_usd` (MAI; Scribe + Meta: the metered services), the
+  `section`, `asr_cost_usd` (MAI, the metered service), the
   `stages` ledger `dict[StageKey, StageRecord]` (unknown key = validation
   error), `side_tasks` (`cover: TaskRecord`, `date_research:
   DateResearchRecord`). Readers use `effective_broadcast_date`. Every state model (`StateModel`) ignores unknown fields, so a removed feature's key never blocks loading a project.
@@ -268,19 +268,15 @@ from the player's requests (`performance` entries), `yt-dlp` it with `Origin`/`R
   `$GRILL_HOME/grill.toml`; its directory is the root for `projects/`, `.env`
   and relative paths. `AppConfig` (`model.py`) forbids unknown keys
   everywhere. Sections: `paths`, `agents` (+ `models`: one required
-  `backend/model[/effort][/fast]` per agent step, the `Role` values), `watch_clip`, `translate`, `telop`, `features`,
+  `backend/model[/effort][/fast]` per agent step, the `Role` values), `translate`, `telop`, `features`,
   `package` (+ `inserts`), `programs.{series,channel}`.
 - Only `cli/`, `pipeline/` and `stages/` see the whole `AppConfig`; stages
   pass domain code only the sections or values it needs. No global settings object.
 - New setting: add a `Field(description=…)` in `model.py`, document it in
   `grill.example.toml`, regenerate `grill.schema.json` with `uv run poe
   schema` (a test asserts it is current).
-- `.env` holds secrets only (`Secrets`: `ELEVENLABS_API_KEY`, `META_API_KEY`,
-  `AZURE_SPEECH_KEY`, `AZURE_SPEECH_ENDPOINT`); a missing Azure key fails
-  the ASR preflight, a missing Meta or (with `[watch_clip] speech`)
-  ElevenLabs key the proofread's (`watch_clip`). The tool server reads the
-  `watch_clip` keys again itself (`agent_tools.meta`, `asr.scribe` via
-  `core/env_file.py`), from the `.env` path in its manifest.
+- `.env` holds secrets only (`Secrets`: `AZURE_SPEECH_KEY`,
+  `AZURE_SPEECH_ENDPOINT`); a missing one fails the ASR preflight.
 - `programs.py` `ProgramRules`: channel then series entries merged (`common`
   text before stage text; stage keys `prepass`, `chunks`, `refine`,
   `glossary`, `proofread`, `telop`, `notes`; `remix`, `telop` and
@@ -342,8 +338,7 @@ from the player's requests (`performance` entries), `yt-dlp` it with `Origin`/`R
   block — it relies on MAI writing `、` at the held pause, re-measure on an
   ASR change: `docs/reports/2026-12-06_reveal-pause-split.md`; a cut, a
   token start from `reveals.json`, opens a block: nothing before it joins,
-  what follows joins as usual); `scribe.py` (Scribe v3) only hears
-  `watch_clip` spans.
+  what follows joins as usual).
   `reveals/` (`stages/reveals.py`): the reveals agent reads the draft
   blocks (built without cuts, pauses marked) with `get_frames` and quotes
   where a result, decision or story payoff begins; Python anchors each
@@ -392,9 +387,8 @@ within 10 days) in the searchable `tui.picker` before the run starts. On a TTY t
 - Agent-written stages (refine, glossary) discard old output on re-entry.
 - Side tasks join in `finally`; `--break-after` skips side tasks, archive and
   delivery.
-- Every agent call goes through `AgentRunner`; only ASR (MAI) and
-  `watch_clip` (Scribe + Meta) are metered, each with its cumulative state
-  field.
+- Every agent call goes through `AgentRunner`; only ASR (MAI) is metered, with
+  its cumulative `asr_cost_usd`.
 - Windows MAX_PATH 260 (ffmpeg and yt-dlp are not long-path aware): generated
   directory names go through the path budget.
 - Agent-written SRTs may carry a BOM; read them with `core.srt.read_srt_file`.

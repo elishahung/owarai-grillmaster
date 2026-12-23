@@ -47,6 +47,12 @@
           "title": "Proofread",
           "type": "string"
         },
+        "watch_clip": {
+          "description": "Watches and hears a span of the video for the proofread's watch_clip tool ([features] proofread_watch_clip); the backend must take video (agy, gemini).",
+          "pattern": "^(agy|gemini|codex|claude)/[^/\\s]+(/(low|medium|high|extra|max|ultra))?(/fast)?$",
+          "title": "Watch Clip",
+          "type": "string"
+        },
         "telop": {
           "description": "Telop selection and translation (--telop).",
           "pattern": "^(agy|gemini|codex|claude)/[^/\\s]+(/(low|medium|high|extra|max|ultra))?(/fast)?$",
@@ -86,6 +92,7 @@
         "refine",
         "glossary",
         "proofread",
+        "watch_clip",
         "telop",
         "notes",
         "date_research",
@@ -160,7 +167,7 @@
         },
         "proofread_watch_clip": {
           "default": false,
-          "description": "Give the proofread a watch_clip tool: ElevenLabs Scribe v3 hears a span of the video and Meta's Muse ([watch_clip]) watches it (captions from the telop cards when telops apply).",
+          "description": "Give the proofread a watch_clip tool: the watch_clip model watches and hears a span of the video (captions from the telop cards when telops apply).",
           "title": "Proofread Watch Clip",
           "type": "boolean"
         },
@@ -587,43 +594,6 @@
       },
       "title": "TranslateConfig",
       "type": "object"
-    },
-    "WatchClipConfig": {
-      "additionalProperties": false,
-      "description": "The proofread's `watch_clip` tool: per span, ElevenLabs Scribe v3 for\nthe speech (`ELEVENLABS_API_KEY`) and a Meta Muse call for the captions\nand scene (`META_API_KEY`), not `[agents.models]`.",
-      "properties": {
-        "speech": {
-          "default": true,
-          "description": "Hear each span's 発話 with ElevenLabs Scribe v3, a second recognizer beside ja.srt's MAI-Transcribe-2 (ELEVENLABS_API_KEY); false for no 発話.",
-          "title": "Speech",
-          "type": "boolean"
-        },
-        "model": {
-          "default": "muse-spark-1.3-contributor",
-          "description": "Meta Muse model that describes each span's scene and answers the proofread's question (and reads the captions when the project has no telop cards); the contributor tier is the cheap one (Meta may train on the clips).",
-          "enum": [
-            "muse-spark-1.3-contributor",
-            "muse-spark-1.3"
-          ],
-          "title": "Model",
-          "type": "string"
-        },
-        "effort": {
-          "default": "high",
-          "description": "Muse reasoning effort.",
-          "enum": [
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "xhigh"
-          ],
-          "title": "Effort",
-          "type": "string"
-        }
-      },
-      "title": "WatchClipConfig",
-      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -634,9 +604,6 @@
     },
     "agents": {
       "$ref": "#/$defs/AgentsConfig"
-    },
-    "watch_clip": {
-      "$ref": "#/$defs/WatchClipConfig"
     },
     "translate": {
       "$ref": "#/$defs/TranslateConfig"

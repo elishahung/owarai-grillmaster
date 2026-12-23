@@ -61,15 +61,15 @@ def test_load_returns_root_config_and_secrets(
 ):
     root = tmp_path / "home"
     write_toml(root, f'[paths]\ncookies = "cookies.txt"\n[agents]\n{models_toml}')
-    (root / ".env").write_text("ELEVENLABS_API_KEY=k\n", encoding="utf-8")
+    (root / ".env").write_text("AZURE_SPEECH_KEY=k\n", encoding="utf-8")
 
     loaded = load_config(root, env={})
 
     assert loaded.root == root.resolve()
     assert loaded.path == root.resolve() / "grill.toml"
     assert loaded.config.paths.cookies == root.resolve() / "cookies.txt"
-    assert loaded.secrets.elevenlabs_api_key is not None
-    assert loaded.secrets.elevenlabs_api_key.get_secret_value() == "k"
+    assert loaded.secrets.azure_speech_key is not None
+    assert loaded.secrets.azure_speech_key.get_secret_value() == "k"
 
 
 def test_byte_order_mark_is_accepted(

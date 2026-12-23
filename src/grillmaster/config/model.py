@@ -24,7 +24,6 @@ from pydantic import (
 
 from grillmaster.core.model_spec import ModelSpec, ModelSpecField, Role
 from grillmaster.core.stage_key import StageKey
-from grillmaster.core.tool_session import MuseEffort, MuseModel
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -86,6 +85,9 @@ class AgentModels(BaseModel):
     glossary: ModelSpecField = Field(description="Glossary check after the refine.")
     proofread: ModelSpecField = Field(
         description="Final proofread after the glossary check (--proofread)."
+    )
+    watch_clip: ModelSpecField = Field(
+        description="Watches and hears a span of the video for the proofread's watch_clip tool ([features] proofread_watch_clip); the backend must take video (agy, gemini)."
     )
     telop: ModelSpecField = Field(
         description="Telop selection and translation (--telop)."
@@ -163,28 +165,6 @@ class AgentsConfig(BaseModel):
         return self.timeout_minutes * 60.0
 
 
-class WatchClipConfig(BaseModel):
-    """The proofread's `watch_clip` tool: per span, ElevenLabs Scribe v3 for
-    the speech (`ELEVENLABS_API_KEY`) and a Meta Muse call for the captions
-    and scene (`META_API_KEY`), not `[agents.models]`."""
-
-    model_config = _STRICT
-
-    speech: bool = Field(
-        default=True,
-        description="Hear each span's 発話 with ElevenLabs Scribe v3, a second recognizer beside ja.srt's MAI-Transcribe-2 (ELEVENLABS_API_KEY); false for no 発話.",
-    )
-
-    model: MuseModel = Field(
-        default="muse-spark-1.3-contributor",
-        description="Meta Muse model that describes each span's scene and answers the proofread's question (and reads the captions when the project has no telop cards); the contributor tier is the cheap one (Meta may train on the clips).",
-    )
-    effort: MuseEffort = Field(
-        default="high",
-        description="Muse reasoning effort.",
-    )
-
-
 class TranslateConfig(BaseModel):
     model_config = _STRICT
 
@@ -240,7 +220,7 @@ class FeaturesConfig(BaseModel):
     )
     proofread_watch_clip: bool = Field(
         default=False,
-        description="Give the proofread a watch_clip tool: ElevenLabs Scribe v3 hears a span of the video and Meta's Muse ([watch_clip]) watches it (captions from the telop cards when telops apply).",
+        description="Give the proofread a watch_clip tool: the watch_clip model watches and hears a span of the video (captions from the telop cards when telops apply).",
     )
     telop: bool = Field(
         default=False,
@@ -439,7 +419,6 @@ class AppConfig(BaseModel):
 
     paths: PathsConfig = Field(default_factory=PathsConfig)
     agents: AgentsConfig
-    watch_clip: WatchClipConfig = Field(default_factory=WatchClipConfig)
     translate: TranslateConfig = Field(default_factory=TranslateConfig)
     telop: TelopConfig = Field(default_factory=TelopConfig)
     features: FeaturesConfig = Field(default_factory=FeaturesConfig)

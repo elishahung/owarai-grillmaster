@@ -1,4 +1,5 @@
-"""Antigravity CLI (`agy`): a subscription Gemini backend that hears audio.
+"""Antigravity CLI (`agy`): a subscription Gemini backend that hears audio and
+watches video.
 
 One turn is `agy … -p= --input-format stream-json --output-format
 stream-json` with the user message as one stdin JSON line. Facts this
@@ -10,6 +11,10 @@ module is built on (agy 1.5.3):
   parameter (the model-facing name stays `view_file`). Audio counts as
   heard only when a finished `read_file` step names its path; unheard audio
   becomes a `TurnDefect` that resends it.
+* A video opened without an `EndTime` is read only at its start (12 s at the
+  options the runner asks for, agy 1.6.2), and a read that starts past the
+  end fails the whole turn (`INVALID_ARGUMENT`), so the runner names the end
+  and a video counts as watched once one read took it from start to end.
 * In stream-json input mode an error is reported and agy keeps waiting for
   the next message, so stdin closes as soon as the `result` record arrives.
   An agy still running `RESULT_EXIT_GRACE_S` after the `result` is killed.
@@ -39,11 +44,11 @@ from grillmaster.agents import process
 from grillmaster.agents.adapters._google import mcp_servers, subscription_env
 from grillmaster.agents.adapters._jsonl import JsonlTurn, resolve_cli
 from grillmaster.agents.adapters.base import (
+    MEDIA_KINDS,
     Capability,
     FinalOutput,
     Media,
     MediaDelivery,
-    MediaKind,
     PerTurnAdapter,
     SchemaDelivery,
     ToolImageDelivery,
@@ -91,6 +96,11 @@ _FINISH_TOOL = "finish"
 _MCP_TOOL = "call_mcp_tool"
 # The stream's name for the model's `view_file` steps.
 _FILE_READ_STEP = "read_file"
+# The runner lists the files below it.
+_UNHEARD = (
+    "你沒有用 view_file 完整開啟下列檔案（影片要一次從頭讀到 EndTime），"
+    "所以沒有真正聽完它們。請先開啟，再依聽到、看到的內容完成任務。"
+)
 # How long agy may keep running after its `result`: 1.4.1 at times never
 # exits (its log stops before "Language server shutting down"), which held
 # a finished turn until the timeout. A clean exit takes under a second.
@@ -108,6 +118,7 @@ class AgyAdapter(PerTurnAdapter):
     capabilities = frozenset(
         {
             Capability.AUDIO_INPUT,
+            Capability.VIDEO_INPUT,
             Capability.IMAGE_INPUT,
             Capability.SCHEMA_OUTPUT,
             Capability.RESUME,
@@ -195,8 +206,8 @@ class AgyAdapter(PerTurnAdapter):
             stdin=stdin + "\n",
             keep_stdin_open=True,
         )
-        audio = [item.path for item in request.media if item.kind is MediaKind.AUDIO]
-        parser = AgyTurnParser(audio, schema=request.schema is not None)
+        heard = [item for item in request.media if MEDIA_KINDS[item.kind].sound]
+        parser = AgyTurnParser(heard, schema=request.schema is not None)
         return JsonlTurn(
             self._spawn(spec), parser, request, exit_grace_s=RESULT_EXIT_GRACE_S
         )
@@ -244,17 +255,20 @@ def parse_model_list(text: str) -> list[str]:
 
 
 class AgyTurnParser:
-    """Reads one turn's `init` / `step_update` / `result` records; `schema`
-    says the turn was asked for structured output."""
+    """Reads one turn's `init` / `step_update` / `result` records; `heard`
+    are the audio and videos the turn must open, `schema` says it was asked
+    for structured output."""
 
-    def __init__(self, audio: Sequence[Path], *, schema: bool = False) -> None:
-        self._audio = tuple(audio)
+    def __init__(self, heard: Sequence[Media], *, schema: bool = False) -> None:
+        self._heard = tuple(heard)
         self._schema = schema
         self._session_id = ""
         self._texts: dict[int, list[str]] = {}
         self._thoughts: dict[int, list[str]] = {}
         self._announced: set[int] = set()
-        self._viewed: set[str] = set()
+        # Each file opened, with how far a read from its start got (0 without
+        # an `EndTime`).
+        self._viewed: dict[str, int] = {}
         self._finished = False
         # This turn's last finished agent message.
         self._last_text = ""
@@ -285,14 +299,16 @@ class AgyTurnParser:
             message = str(result.get("error") or f"agy turn failed: {result}")
             raise classify_failure(message, login_hint=_LOGIN_HINT)
         unheard = tuple(
-            path for path in self._audio if path_key(str(path)) not in self._viewed
+            item
+            for item in self._heard
+            if self._viewed.get(path_key(str(item.path)), -1) < item.end_ms
         )
         return FinalOutput(
             session_id=str(result.get("conversation_id") or self._session_id),
             text=str(result.get("response") or ""),
             structured=self._structured(result),
             usage=normalize_usage(result.get("usage"), _USAGE_NAMES),
-            defects=(unheard_audio_defect(unheard),) if unheard else (),
+            defects=(TurnDefect(_UNHEARD, unheard),) if unheard else (),
         )
 
     def _structured(self, result: dict[str, Any]) -> object | None:
@@ -340,24 +356,15 @@ class AgyTurnParser:
             name = str(params.get("ToolName") or name)
             params = params.get("Arguments") or {}
         elif name == _FILE_READ_STEP and done and "Path" in params:
-            self._viewed.add(path_key(str(params["Path"])))
+            key = path_key(str(params["Path"]))
+            options: dict[str, Any] = params.get("VideoOptions") or {}
+            end = 0 if options.get("StartTime") else int(options.get("EndTime") or 0)
+            self._viewed[key] = max(end, self._viewed.get(key, 0))
         if index not in self._announced:
             self._announced.add(index)
             yield ToolCall(name, params)
         if done:
             yield ToolResult(name)
-
-
-def unheard_audio_defect(paths: Sequence[Path]) -> TurnDefect:
-    """A repair round that resends `paths` with the order to open them."""
-    listed = "\n".join(f"- {path}" for path in paths)
-    return TurnDefect(
-        message=(
-            "你沒有用 view_file 開啟下列音訊檔，所以沒有真正聽到它們：\n"
-            f"{listed}\n請先在同一輪同時開啟聆聽，再依聽到的內容完成任務。"
-        ),
-        media=tuple(Media(MediaKind.AUDIO, path) for path in paths),
-    )
 
 
 def _write_mcp_config(request: TurnRequest) -> None:

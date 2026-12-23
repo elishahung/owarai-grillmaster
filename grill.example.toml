@@ -5,7 +5,7 @@
 # directory, `grill` falls back to $GRILL_HOME/grill.toml.
 # API keys go in .env, never here: AZURE_SPEECH_KEY and AZURE_SPEECH_ENDPOINT
 # for the ASR (Azure MAI-Transcribe-2, $0.10 per audio hour, promo through
-# 2026-12-31), META_API_KEY and ELEVENLABS_API_KEY for [watch_clip].
+# 2026-12-31).
 # Unknown keys are errors, so a typo fails loudly at startup.
 
 [paths]
@@ -40,7 +40,8 @@ claude = 1280
 # effort: low | medium | high | extra | max | ultra (default high).
 # fast: codex only; a faster service tier that spends more quota,
 # e.g. codex/gpt-6.1-sol/low/fast.
-# agy and gemini hear audio; codex and claude work from frames and subtitles.
+# agy and gemini hear audio and watch video; codex and claude work from frames
+# and subtitles.
 # gemini attaches media with @ (fewer turns than agy's view_file) and needs
 # GOOGLE_CLOUD_PROJECT for its Code Assist login, e.g. gemini/gemini-3.8-flash/high.
 prepass = "agy/gemini-4-neon/high"          # whole-film analysis
@@ -50,24 +51,12 @@ reveals = "codex/gpt-6.2-sol/ultra"         # reveal finding ([features] reveals
 refine = "codex/gpt-6.2-sol/ultra"          # whole-film refine
 glossary = "codex/gpt-6.2-sol/ultra"        # glossary check
 proofread = "claude/claude-opus-5-5/high"   # final proofread (--proofread)
+watch_clip = "agy/gemini-helium/medium"     # watches and hears spans for the proofread ([features] proofread_watch_clip); needs video (agy, gemini)
 telop = "codex/gpt-6.2-sol/high"            # telop selection and translation (--telop)
 notes = "claude/claude-opus-5-5/high"       # translator's notes (--notes)
 date_research = "codex/gpt-6.2-sol/high"    # broadcast-date research; needs web search
 chat_translate = "codex/gpt-6.2-sol/high"   # live-chat replay (--chat)
 cover = "codex/gpt-6.2-sol/high"            # cover; needs image generation (codex)
-
-[watch_clip]
-# The proofread's watch_clip tool ([features] proofread_watch_clip), both
-# metered: per span, ElevenLabs Scribe v3 hears the 発話 as a second
-# hearing beside the ASR (ELEVENLABS_API_KEY; $0.20 per audio hour; false
-# for none) and Meta's Muse describes the scene and answers the proofread's
-# question (META_API_KEY); the captions come from the telop cards when
-# telops apply, else Muse reads them too. The contributor model is the cheap tier (Meta may train on the clips);
-# muse-spark-1.3 is the standard one. Effort: minimal | low | medium | high |
-# xhigh.
-speech = true
-model = "muse-spark-1.3-contributor"
-effort = "high"
 
 [translate]
 # Target source characters per translation chunk (~5 min of a variety show).

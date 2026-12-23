@@ -1,10 +1,9 @@
 """`python -m grillmaster.agent_tools --session <tools.json>`: serve over stdio.
 
 Without `--session`, the manifest path comes from `GRILL_TOOL_SESSION`. A
-missing or invalid manifest (an unreadable reference SRT, or `watch_clip`
-without its Meta key, or its ElevenLabs key with speech on) exits non-zero with the reason on stderr before
-any MCP traffic, so the agent CLI reports a failed server instead of an
-empty tool list.
+missing or invalid manifest (an unreadable reference SRT) exits non-zero with
+the reason on stderr before any MCP traffic, so the agent CLI reports a failed
+server instead of an empty tool list.
 """
 
 from __future__ import annotations
@@ -14,9 +13,7 @@ import os
 import sys
 from pathlib import Path
 
-from grillmaster.agent_tools.meta import MetaError
 from grillmaster.agent_tools.server import build_server
-from grillmaster.asr.errors import AsrError
 from grillmaster.core.tool_session import SESSION_ENV_VAR, ToolSession
 from grillmaster.telop.errors import TelopError
 
@@ -38,10 +35,10 @@ def main(argv: list[str] | None = None) -> int:
             return _fail(f"no tool session: pass --session or set {SESSION_ENV_VAR}")
         path = Path(env_value)
     try:
-        # Building the server reads the session's reference files and keys.
+        # Building the server reads the session's reference files.
         server = build_server(ToolSession.load(path))
     # pydantic errors are ValueErrors
-    except (OSError, ValueError, MetaError, AsrError, TelopError) as error:
+    except (OSError, ValueError, TelopError) as error:
         return _fail(f"invalid tool session {path}: {error}")
     server.run("stdio")
     return 0

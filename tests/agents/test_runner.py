@@ -299,7 +299,7 @@ def test_missing_capability_fails_before_any_session(
         kind, name = overrides["media"]
         path = tmp_path / name
         path.write_bytes(b"x")
-        overrides["media"] = (Media(kind, path),)
+        overrides["media"] = (Media(kind, path, 1.0),)
     if overrides.get("tools") == "frames":
         overrides["tools"] = _frames_tools(tmp_path)
     overrides.setdefault("output", TextOutput())
@@ -466,12 +466,12 @@ def test_a_repair_turn_does_not_resend_the_video(
     clip = tmp_path / "clip.mp4"
     clip.write_bytes(b"mp4")
     adapter = FakeAdapter([Turn(final=final("")), Turn(final=final("transcript"))])
-    task = make_task(tmp_path, TextOutput(), media=(Media(MediaKind.VIDEO, clip),))
+    task = make_task(tmp_path, TextOutput(), media=(Media(MediaKind.VIDEO, clip, 1.0),))
 
     make_runner(adapter).run(task)
 
     start, repair = (call.request for call in adapter.calls)
-    assert start.media == (Media(MediaKind.VIDEO, clip.resolve()),)
+    assert start.media == (Media(MediaKind.VIDEO, clip.resolve(), 1.0),)
     assert repair.media == ()
 
 
@@ -600,6 +600,7 @@ def test_adapter_defects_are_repaired_resending_their_media(
     assert str(resolved) in start.request.message  # view_file instructions
     assert repair.request.media == (heard,)
     assert "open the audio first" in repair.request.message
+    assert f"- {resolved}" in repair.request.message
     assert (ActivityKind.REPAIR, "open the audio first") in activities(recording_sink)
 
 
@@ -784,7 +785,7 @@ def test_a_failed_output_goes_to_the_handoff_role_without_sound(
         media=(
             Media(MediaKind.IMAGE, image),
             Media(MediaKind.AUDIO, audio),
-            Media(MediaKind.VIDEO, clip),
+            Media(MediaKind.VIDEO, clip, 1.0),
         ),
         add_dirs=(tmp_path / "audio",),
         validate=_not_red,
@@ -1365,6 +1366,19 @@ def test_capabilities_of_a_role_come_from_its_backend(
     assert runner.capabilities(Role.CHUNK) == adapter.capabilities
     with pytest.raises(AgentConfigError, match="no model configured"):
         runner.capabilities(Role.PREPASS)
+
+
+def test_a_role_another_process_runs_is_checked_like_a_task(
+    make_runner: Callable[..., AgentRunner],
+):
+    adapter = FakeAdapter([], capabilities=frozenset({Capability.VIDEO_INPUT}))
+    runner = make_runner(adapter, roles={Role.WATCH_CLIP: SPEC})
+    runner.check(Role.WATCH_CLIP, Capability.VIDEO_INPUT)
+    assert adapter.preflights == [(SPEC, ())]
+    with pytest.raises(AgentConfigError, match="cannot provide audio_input"):
+        runner.check(Role.WATCH_CLIP, Capability.AUDIO_INPUT)
+    with pytest.raises(AgentConfigError, match="no model configured"):
+        runner.check(Role.PREPASS)
 
 
 # --- abort and quota ----------------------------------------------------------------

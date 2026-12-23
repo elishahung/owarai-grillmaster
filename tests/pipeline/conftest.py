@@ -31,10 +31,7 @@ def _log_context() -> None:
 
 
 @pytest.fixture
-def loaded(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, models: dict[str, str]
-) -> LoadedConfig:
-    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
+def loaded(tmp_path: Path, models: dict[str, str]) -> LoadedConfig:
     config = validate_config({"agents": {"models": models}}, root=tmp_path)
     return LoadedConfig(root=tmp_path, config=config, secrets=Secrets())
 

@@ -1,20 +1,9 @@
-"""What the speech recognizers hand back.
-
-MAI-Transcribe-2's episode response becomes `WordToken`s for the SRT
-builder; Scribe's clip becomes a `Hearing` of diarized `Phrase`s for
-`watch_clip`. Prices are per audio length, so each request reports a
-`TranscriptionCost`.
-"""
+"""What the speech recognizer hands back: `WordToken`s for the SRT builder
+and, priced per audio length, a `TranscriptionCost`."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol
-
-from grillmaster.core.models import FrozenModel
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 _SECONDS_PER_HOUR = 3600
 
@@ -52,27 +41,3 @@ def split_leading_mark(token: WordToken, marks: str) -> list[WordToken]:
         WordToken(token.text[0], token.start, token.start, token.speaker_id),
         WordToken(token.text[1:], token.start, token.end, token.speaker_id),
     ]
-
-
-class Phrase(FrozenModel):
-    """One diarized phrase; `start_s` counts from the clip's start until the
-    `watch_clip` tool moves it to the video's time for its record."""
-
-    start_s: float
-    speaker: int | None
-    text: str
-
-
-@dataclass(frozen=True)
-class Hearing:
-    """A clip's speech as the recognizer heard it."""
-
-    model: str
-    phrases: tuple[Phrase, ...]
-    cost: TranscriptionCost
-
-
-class ClipHearing(Protocol):
-    """A clip transcription, as `watch_clip` uses it."""
-
-    def hear(self, audio: Path) -> Hearing: ...

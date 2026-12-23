@@ -298,3 +298,32 @@ def test_closing_the_events_early_stops_the_cli(
     process = spawn.processes[0]
     assert process.stopped_early
     assert process.lines_read == 2
+
+
+@pytest.mark.parametrize(
+    ("options", "watched"),
+    [
+        ({"StartTime": 0, "EndTime": 16000}, True),
+        ({"EndTime": 20000}, True),
+        # Only the start, only up to a point, and only the end.
+        ({}, False),
+        ({"StartTime": 0, "EndTime": 12000}, False),
+        ({"StartTime": 12000, "EndTime": 16000}, False),
+    ],
+)
+def test_a_video_counts_as_watched_when_one_read_took_all_of_it(
+    options: dict[str, int], watched: bool, tmp_path: Path
+):
+    clip = Media(MediaKind.VIDEO, tmp_path / "clip.mp4", 16.0)
+    parser = AgyTurnParser([clip])
+    parameters = {"Path": str(clip.path), "VideoOptions": options}
+    step = {
+        "step_index": 1,
+        "state": "DONE",
+        "step_type": "tool",
+        "tool_info": {"name": "read_file", "parameters": parameters},
+    }
+    list(parser.feed({"event": "step_update", "step_update": step}))
+    list(parser.feed({"event": "result", "result": {"status": "SUCCESS"}}))
+    defects = parser.finish(0, "").defects
+    assert [defect.media for defect in defects] == ([] if watched else [(clip,)])

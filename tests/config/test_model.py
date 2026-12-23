@@ -237,12 +237,3 @@ def _merge(base: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
         else:
             merged[key] = value
     return merged
-
-
-def test_watch_clip_hears_speech_unless_turned_off(
-    tmp_path: Path, models: dict[str, str]
-):
-    base = {"agents": {"models": models}}
-    assert validate_config(base, root=tmp_path).watch_clip.speech
-    off = validate_config({**base, "watch_clip": {"speech": False}}, root=tmp_path)
-    assert not off.watch_clip.speech

@@ -10,7 +10,7 @@
 ## 說明
 
 - 目標是 one shot 即可直接觀看，不想校準 (避免被暴雷)
-- 只有 ASR 計費：Azure MAI-Transcribe-2 $0.10 美元／小時（開了 `proofread_watch_clip` 另有 ElevenLabs Scribe v3 與 Meta Muse，一次最終校對約 $0.02）。一集 20 多分鐘節目從下載到輸出字幕約 35 分鐘
+- 只有 ASR 計費：Azure MAI-Transcribe-2 $0.10 美元／小時。一集 20 多分鐘節目從下載到輸出字幕約 35 分鐘
 - 設定偏好都是個人主觀，如需修改請自行 fork
 - 更詳細說明請查看以下或直接把這個 repo 丟給你的 agent
   - [心得1](https://www.bilibili.com/video/BV1ZwRQB5ETf)
@@ -21,7 +21,7 @@
 
 經過各種嘗試，覺得以下方式最合適
 
-- **ASR**：`Azure MAI-Transcribe-2`（時間軸不會在吵雜段落被拉長或疊在一起、說話者分得出附和與快速對答）；`ElevenLabs Scribe v3` 只在最終校對的 `watch_clip` 當第二次聽寫
+- **ASR**：`Azure MAI-Transcribe-2`（時間軸不會在吵雜段落被拉長或疊在一起、說話者分得出附和與快速對答）
 - **翻譯**：`Gemini` 系列最能抓住日本綜藝的韻味，且是全模態可讀音檔
 - **潤飾**：交給 `GPT` / `Claude`，修飾 `Gemini` 輸出，並且會更願意調用工具去上網查詢、截圖驗證字句
 
@@ -107,23 +107,19 @@ archive = 'NAS:\video\ai'          # stage 完成後的歸檔位置（打包前�
 package = 'NAS:\video\package'     # 燒錄字幕後的成品位置
 
 [agents.models]                     # 每個 agent 步驟各自的模型，全部必填，格式為 backend/model[/effort][/fast]（fast 僅 codex，較快但耗更多額度）
-prepass = "agy/gemini-4-neon/high"  # backend：gemini、agy、claude、codex（agy 與 gemini 能聽音檔）
+prepass = "agy/gemini-4-neon/high"  # backend：gemini、agy、claude、codex（agy 與 gemini 能聽音檔、看影片）
 chunk = "agy/gemini-4-neon/high"
 repair = "codex/gpt-6.2-sol/high"   # prepass／chunk 驗證失敗時的無音檔修補
 reveals = "codex/gpt-6.2-sol/ultra"
 refine = "codex/gpt-6.2-sol/ultra"
 glossary = "codex/gpt-6.2-sol/ultra"
 proofread = "claude/claude-opus-5-5/high"  # 最終校對（--proofread）
+watch_clip = "agy/gemini-helium/medium"    # 替最終校對看片、聽寫可疑段落，需要能看影片的 agy 或 gemini
 telop = "codex/gpt-6.2-sol/high"    # 字卡（--telop）
 notes = "claude/claude-opus-5-5/high"      # 譯者註（--notes）
 date_research = "codex/gpt-6.2-sol/high"   # 播出日期查證，需要能搜尋網路
 chat_translate = "codex/gpt-6.2-sol/high"  # 聊天室（--chat）
 cover = "codex/gpt-6.2-sol/high"    # 封面，需要能生圖的 codex
-
-[watch_clip]                        # 最終校對的看片工具：發話由 ElevenLabs Scribe v3 聽寫（按音訊時長計費），字卡與場景由 Meta Muse 讀（按 token 計費）
-speech = true                       # false 為不聽寫發話
-model = "muse-spark-1.3-contributor"
-effort = "high"
 
 [features]
 cover = true                        # 產生風格化封面
@@ -156,8 +152,6 @@ notes = false                       # 譯者註：在畫面頂部補充台灣觀
 只放金鑰：
 
 ```env
-ELEVENLABS_API_KEY=xxx              # Scribe：watch_clip 的發話聽寫
-META_API_KEY=xxx                    # 只有開 proofread_watch_clip 才需要
 AZURE_SPEECH_KEY=xxx                # Azure Speech 資源（MAI，ASR；需在支援 MAI-Transcribe 的地區，例如 westus）
 AZURE_SPEECH_ENDPOINT=https://<資源名稱>.cognitiveservices.azure.com
 ```
@@ -174,4 +168,4 @@ AZURE_SPEECH_ENDPOINT=https://<資源名稱>.cognitiveservices.azure.com
 - `.work/NN_<stage>/`：各 stage 的中間產物與 agent session 紀錄
 - `.logs/`：每次執行的 log 與事件紀錄
 
-中間產物都放在點開頭的資料夾，Plex、Infuse 等媒體伺服器不會把其中的影片切片當成節目掃進去。歸檔時會刪掉 proofread `watch_clip` 工具的影片與音訊切片（回傳紀錄保留）。
+中間產物都放在點開頭的資料夾，Plex、Infuse 等媒體伺服器不會把其中的影片切片當成節目掃進去。歸檔時會刪掉 proofread `watch_clip` 工具的影片切片（回傳紀錄保留）。

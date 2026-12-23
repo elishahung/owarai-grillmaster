@@ -121,7 +121,7 @@ def test_a_video_goes_inline_as_its_own_media_type(
     clip.write_bytes(b"mp4")
     session, spawn = _session()
     session.start(
-        make_request(spec=FLASH_LOW, media=(Media(MediaKind.VIDEO, clip),))
+        make_request(spec=FLASH_LOW, media=(Media(MediaKind.VIDEO, clip, 1.0),))
     ).result()
 
     _, _, prompt = _sent(spawn)
@@ -130,11 +130,11 @@ def test_a_video_goes_inline_as_its_own_media_type(
         {"type": "audio", "mimeType": "video/mp4", "data": _b64(b"mp4")}
     ]
     GeminiAdapter(executable="gemini").preflight(
-        FLASH_LOW, (Media(MediaKind.VIDEO, clip),)
+        FLASH_LOW, (Media(MediaKind.VIDEO, clip, 1.0),)
     )
     with pytest.raises(AgentConfigError, match=r"\.mp4"):
         GeminiAdapter(executable="gemini").preflight(
-            FLASH_LOW, (Media(MediaKind.VIDEO, tmp_path / "clip.mkv"),)
+            FLASH_LOW, (Media(MediaKind.VIDEO, tmp_path / "clip.mkv", 1.0),)
         )
 
 

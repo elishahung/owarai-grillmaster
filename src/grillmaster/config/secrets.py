@@ -3,8 +3,7 @@
 `.env` holds secrets only; everything else lives in `grill.toml`. Other
 variables in the file are ignored because a dotenv file is commonly shared
 with unrelated tools. A missing key surfaces where it is needed (the ASR
-and proofread preflights), so commands that never call ElevenLabs, Meta or
-Azure run without them.
+preflight), so commands that never call Azure run without one.
 """
 
 from __future__ import annotations
@@ -26,14 +25,9 @@ class Secrets(BaseSettings):
         env_file_encoding="utf-8", extra="ignore", frozen=True
     )
 
-    # ElevenLabs for `watch_clip`'s speech, Azure for the ASR stage. The
-    # Azure endpoint is no secret but is tied to the key's Azure resource.
-    elevenlabs_api_key: SecretStr | None = None
+    # The endpoint is no secret but is tied to the key's Azure resource.
     azure_speech_key: SecretStr | None = None
     azure_speech_endpoint: SecretStr | None = None
-    # `watch_clip`'s Muse key. The tool server reads its keys again from
-    # `.env` alone; required here so a missing key fails before the run.
-    meta_api_key: SecretStr | None = None
 
     def require_azure_speech(self) -> tuple[str, str]:
         """The Azure Speech endpoint and key; `ConfigError` when one is not set."""
@@ -41,13 +35,6 @@ class Secrets(BaseSettings):
             _require(self.azure_speech_endpoint, "AZURE_SPEECH_ENDPOINT"),
             _require(self.azure_speech_key, "AZURE_SPEECH_KEY"),
         )
-
-    def require_watch_clip_keys(self, *, speech: bool) -> None:
-        """`watch_clip`'s Meta key, and the ElevenLabs key when it hears
-        speech; `ConfigError` when one is not set."""
-        _require(self.meta_api_key, "META_API_KEY")
-        if speech:
-            _require(self.elevenlabs_api_key, "ELEVENLABS_API_KEY")
 
 
 def _require(key: SecretStr | None, name: str) -> str:

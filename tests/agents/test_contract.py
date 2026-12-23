@@ -403,7 +403,6 @@ def test_agy_audio_opened_with_view_file_counts_as_heard(
     assert run.final is not None
     (defect,) = run.final.defects
     assert defect.media == (Media(MediaKind.AUDIO, other),)
-    assert str(other) in defect.message
     assert "view_file" in defect.message
     assert run.final.text == "Beep\n"
 
@@ -415,6 +414,19 @@ def test_agy_audio_all_heard_has_no_defects(make_request: Callable[..., TurnRequ
     run = replay(Backend.AGY, request, fixture="audio_view_file")
     assert run.final is not None
     assert run.final.defects == ()
+
+
+def test_agy_video_read_in_pieces_is_sent_back(
+    make_request: Callable[..., TurnRequest],
+):
+    # Recorded: a read without an end (the first 12 s), then one from there.
+    media = Media(MediaKind.VIDEO, Path(r"C:\clips\clip.mp4"), 16.0)
+    request = make_request(spec=SPECS[Backend.AGY], media=(media,))
+    run = replay(Backend.AGY, request, fixture="video_view_file")
+    assert run.final is not None
+    (defect,) = run.final.defects
+    assert defect.media == (media,)
+    assert run.final.text == "Watched\n"
 
 
 # --- the live recordings (scripts/record_agent_fixture.py) ------------------------

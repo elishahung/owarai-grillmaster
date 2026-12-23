@@ -13,7 +13,7 @@ from grillmaster.agents.schema import strict_json_schema
 from grillmaster.agents.task import SchemaOutput
 from grillmaster.core.briefing import Briefing, SegmentSummary, TermMapping
 from grillmaster.core.json_artifact import read_model, write_model
-from grillmaster.core.model_spec import Role
+from grillmaster.core.model_spec import ModelSpec, Role
 from grillmaster.core.prompts import name_span_rules
 from grillmaster.core.srt import SrtBlock, read_srt_file, write_srt_file
 from grillmaster.core.tool_session import ToolSession, WatchClipTool
@@ -423,23 +423,20 @@ def test_the_watch_clip_tool_brings_its_guidance(
     watch_clip = WatchClipTool(
         video=tmp_path / "video.mp4",
         clips_dir=tmp_path / "watch_clip",
-        model="muse-spark-1.3-contributor",
-        effort="high",
-        speech=True,
-        env_file=tmp_path / ".env",
+        model=ModelSpec.parse("agy/gemini-helium/medium"),
         timeout_s=60.0,
         max_span_s=300.0,
     )
     assert "`watch_clip(start, end, question)`" not in build(tools)
-    muse = build(tools.model_copy(update={"watch_clip": watch_clip}))
-    assert "`watch_clip(start, end, question)`" in muse
+    watched = build(tools.model_copy(update={"watch_clip": watch_clip}))
+    assert "`watch_clip(start, end, question)`" in watched
     # Each rule is its own item nested under the trust bullet.
-    assert "  - テロップ is read off the picture" in muse
-    assert "reports a card that is not\n    there" in muse
+    assert "  - テロップ is read off the picture" in watched
+    assert "reports a card that is not\n    there" in watched
     assert (
-        "there: when a fix rests on a caption, check the frame first.\n  - 発話" in muse
+        "there: when a fix rests on a caption, check the frame first.\n  - 発話"
+        in watched
     )
-    assert "line and name it in `summary`.\n  - 場面 and 回答" in muse
     ocr = build(
         tools.model_copy(
             update={"watch_clip": watch_clip.model_copy(update={"telops": ()})}

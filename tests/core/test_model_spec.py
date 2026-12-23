@@ -82,6 +82,7 @@ def test_role_values_match_grill_toml_keys():
         "refine",
         "glossary",
         "proofread",
+        "watch_clip",
         "telop",
         "notes",
         "date_research",

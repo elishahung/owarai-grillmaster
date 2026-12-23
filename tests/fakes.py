@@ -8,11 +8,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast, override
 
-from pydantic import BaseModel, ConfigDict
-
 from grillmaster.agents.adapters import load_adapter
 from grillmaster.agents.adapters.base import Capability
-from grillmaster.agents.errors import AgentOutputError, ValidationFailure
+from grillmaster.agents.errors import (
+    AgentConfigError,
+    AgentOutputError,
+    ValidationFailure,
+)
 from grillmaster.agents.runner import AgentRunner
 from grillmaster.agents.task import AgentResult, FilesOutput
 from grillmaster.core.briefing import (
@@ -31,7 +33,6 @@ from grillmaster.telop.colours import Letter, Reading
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
-    from typing import BinaryIO
 
     import pytest
 
@@ -214,56 +215,6 @@ class RecordingSink(Recorder["Event"]):
         return self.items
 
 
-class SttResponse(BaseModel):
-    """Stands in for the SDK's pydantic response model: any fields, dumped
-    back as given (`None` fields dropped, like the SDK's)."""
-
-    model_config = ConfigDict(extra="allow")
-
-
-class FakeSpeechToText:
-    """An ElevenLabs `SpeechToText` returning `response`.
-
-    `fake.connect` stands in for building the client: it records each API
-    key it is handed. Each `convert` records its keyword arguments, with the
-    uploaded file's bytes under `file`. A mapping response is wrapped in an
-    `SttResponse`.
-    """
-
-    def __init__(self, response: BaseModel | Mapping[str, object]) -> None:
-        self.response = (
-            response
-            if isinstance(response, BaseModel)
-            else SttResponse.model_validate(response)
-        )
-        self.api_keys: list[str] = []
-        self.calls: list[dict[str, object]] = []
-
-    def connect(self, api_key: str) -> FakeSpeechToText:
-        self.api_keys.append(api_key)
-        return self
-
-    def convert(
-        self,
-        *,
-        model_id: str,
-        file: BinaryIO,
-        language_code: str,
-        timestamps_granularity: str,
-        diarize: bool,
-    ) -> BaseModel:
-        self.calls.append(
-            {
-                "model_id": model_id,
-                "file": file.read(),
-                "language_code": language_code,
-                "timestamps_granularity": timestamps_granularity,
-                "diarize": diarize,
-            }
-        )
-        return self.response
-
-
 # The spec `FakeAgentRunner` reports for a role it was given no spec for.
 FAKE_SPEC = ModelSpec(Backend.AGY, "fake-model", Effort.HIGH)
 
@@ -328,6 +279,12 @@ class FakeAgentRunner(AgentRunner):
         if spec is None:
             return frozenset(Capability)
         return load_adapter(spec.backend).capabilities
+
+    @override
+    def check(self, role: Role, *requires: Capability) -> None:
+        """Refuses what `capabilities` lacks; every model exists."""
+        if missing := sorted(frozenset(requires) - self.capabilities(role)):
+            raise AgentConfigError(f"{role}: cannot provide {', '.join(missing)}")
 
     def task(self, name: str) -> AgentTask[Any]:
         """The recorded task called `name`."""

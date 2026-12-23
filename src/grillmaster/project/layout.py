@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING
 
 from grillmaster.core.srt import chunk_range_name
 from grillmaster.core.stage_key import SideTaskKey, StageKey
-from grillmaster.core.tool_session import WATCH_MEDIA_FILES
+from grillmaster.core.tool_session import WATCH_CLIP_FILE
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -374,17 +374,16 @@ class ProjectLayout:
 
     @property
     def proofread_watch_clip_dir(self) -> Path:
-        """The `watch_clip` tool's clips and records, one dir per span."""
+        """The `watch_clip` tool's clips, sessions and records, one dir per span."""
         return self.work_dir(StageKey.PROOFREAD) / "watch_clip"
 
     def archive_discards(self) -> tuple[Path, ...]:
         """Existing files the archive move drops: the `watch_clip` tool's
-        clips and audio, which nothing reads once their span's records are
-        kept, and an ASR upload a killed run left behind."""
-        spans = self.proofread_watch_clip_dir
-        media = (path for name in WATCH_MEDIA_FILES for path in spans.glob(f"*/{name}"))
+        clips, which nothing reads once their span's report is kept, and an
+        ASR upload a killed run left behind."""
+        clips = self.proofread_watch_clip_dir.glob(f"*/{WATCH_CLIP_FILE}")
         upload = (self.asr_upload,) if self.asr_upload.is_file() else ()
-        return tuple(sorted((*media, *upload)))
+        return tuple(sorted((*clips, *upload)))
 
     @property
     def chat_batches_dir(self) -> Path:

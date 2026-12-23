@@ -37,6 +37,7 @@ class Role(StrEnum):
     REFINE = "refine"
     GLOSSARY = "glossary"
     PROOFREAD = "proofread"
+    WATCH_CLIP = "watch_clip"  # the proofread's `watch_clip` tool; watches video
     TELOP = "telop"
     NOTES = "notes"  # translator's notes and their dry-run probe
     DATE_RESEARCH = "date_research"

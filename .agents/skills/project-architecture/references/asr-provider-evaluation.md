@@ -1,8 +1,7 @@
 # ASR provider evaluation
 
-MAI-Transcribe-2 is the ASR. ElevenLabs Scribe v3 hears `watch_clip`
-spans (Scribe v2, the ASR until 2026-11-09, did until 2026-12-09). This file records
-the evaluations, so a later candidate is checked against the same
+MAI-Transcribe-2 is the ASR. `watch_clip` spans are heard by the video model
+that watches them (Scribe did until 2026-12-23). This file records the evaluations, so a later candidate is checked against the same
 failures first instead of re-running a whole comparison:
 
 - **2026-10-10:** Grok Voice Transcribe 2.0 was rejected for dropping speech.
@@ -13,13 +12,15 @@ failures first instead of re-running a whole comparison:
 - **2026-12-09:** on real `watch_clip` spans, Scribe v3 beat v2 and replaced
   it there; Cohere Transcribe 2 (self-hosted) was rejected for dropping
   speech.
+- **2026-12-23:** `gemini-helium`, watching the clip, replaced Scribe v3 for
+  `watch_clip` ([report](../../../../docs/reports/2026-12-23_watch-clip-helium.md)).
 
 ## Candidates and outcome
 
 | Candidate | Price (batch) | Outcome |
 |---|---|---|
 | ElevenLabs Scribe v2 | $0.20/h, keyterms +$0.05/h | ASR until 2026-11-09; `watch_clip`'s second hearing until 2026-12-09 |
-| ElevenLabs Scribe v3 | $0.20/h, keyterms +$0.05/h | junk on a 50 min noisy file (2026-11-11); `watch_clip`'s second hearing since 2026-12-09 |
+| ElevenLabs Scribe v3 | $0.20/h, keyterms +$0.05/h | junk on a 50 min noisy file (2026-11-11); `watch_clip`'s second hearing 2026-12-09 to 12-23 |
 | Cohere Transcribe 2 (2B, Apache-2.0, local GPU) | free, ~4.5 GB VRAM | rejected 2026-12-09: drops speech, one repetition loop, no diarization or keyterms |
 | xAI Grok Voice Transcribe 2.0 | $0.10/h, keyterms/diarization included | rejected: drops speech |
 | Microsoft MAI-Transcribe-2 (Azure Speech) | $0.10/h promo until 2026-12-31 | the ASR since 2026-11-09 |
@@ -284,9 +285,7 @@ All six questions went MAI's way, or were acceptable for MAI:
   The agents' Opus `audio.ogg` stays.
 - A 408/429/5xx response, or a connection failure, is tried once more. Then
   the stage fails.
-- `watch_clip` hears with Scribe (v3 since Round 5; `[watch_clip] speech =
-  true`, `false` for none), a different recognizer from `ja`'s. The prompt calls 発話
-  "about as accurate as `ja`, possibly less".
+- `watch_clip` heard with Scribe (v3 since Round 5) until 2026-12-23.
 
 ## Round 3 (2026-11-11): Scribe v3 for `watch_clip`
 

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -23,7 +22,6 @@ from grillmaster.package.assemble import (
     build_burn_plan,
     copy_reports,
     deliverable_dir,
-    deliverable_titles,
     require_inputs,
     with_telops,
     write_info,
@@ -37,6 +35,7 @@ from grillmaster.package.render import (
     BurnPlan,
     FrameCrop,
 )
+from grillmaster.package.titles import deliverable_titles
 from grillmaster.subtitles.ass import PictureBox
 from grillmaster.telop.screen import Screen, TelopLayer
 from grillmaster.telop.select import TelopSubtitle, TelopSubtitles
@@ -67,33 +66,6 @@ def test_info_puts_titles_then_the_episode_then_the_briefing_view(tmp_path: Path
         "episode": EPISODE.model_dump(),
         **BRIEFING.prompt_dict(),
     }
-
-
-def test_titles_are_the_full_translation_then_the_project():
-    titles = deliverable_titles(EPISODE, nickname=None, aired=date(2026, 12, 1))
-
-    assert titles == [
-        {
-            "kind": "完整翻譯",
-            "title": "節目全名:官方集名的完整翻譯 261201",
-            "content": "官方集名的完整翻譯",
-        },
-        {"kind": "企劃", "title": "節目全名:企劃名 261201", "content": "企劃名"},
-    ]
-
-
-def test_titles_lead_with_the_nickname_and_skip_a_missing_project():
-    episode = EPISODE.model_copy(update={"project": None})
-
-    titles = deliverable_titles(episode, nickname="暱稱", aired=None)
-
-    assert titles == [
-        {
-            "kind": "完整翻譯",
-            "title": "暱稱:官方集名的完整翻譯",
-            "content": "官方集名的完整翻譯",
-        }
-    ]
 
 
 def test_reports_copy_only_what_exists(tmp_path: Path):

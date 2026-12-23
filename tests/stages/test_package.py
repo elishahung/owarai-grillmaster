@@ -18,7 +18,6 @@ from grillmaster.live_chat.layout import ChatLayout
 from grillmaster.live_chat.schema import TranslatedChatLog, TranslatedChatMessage
 from grillmaster.media.errors import MediaError
 from grillmaster.notes.annotate import Note, Notes
-from grillmaster.package.assemble import deliverable_titles
 from grillmaster.package.errors import PackageError, PoolError
 from grillmaster.package.pools import CURSOR_FILE_NAME
 from grillmaster.package.remix import select_remix_segments
@@ -28,6 +27,7 @@ from grillmaster.package.render import (
     package_audio_graph,
     package_output_duration,
 )
+from grillmaster.package.titles import deliverable_titles
 from grillmaster.pipeline.state_store import StateStore
 from grillmaster.project.state import Section
 from grillmaster.stages import package

@@ -5,7 +5,7 @@ Runs after the last stage of every complete run, and alone via `grill
 package`; in a run it reads the project where it lives after the archive
 move (the archived copy when `[paths] archive` is set). `info.json`
 carries the briefing and the title candidates composed from its `episode`
-as `<nickname or program>:<content> <YYMMDD>`, the
+as `<nickname or program>:<content> <YYMMDD>` (`package.titles`), the
 dialogue (`video.cht.srt`) is rendered to `.work/package/dialogue.ass`, the
 chat panel to `.work/package/chat.ass`, the translated telops
 (`.subs/telop.cht.json`, when present and not `--no-telop`) to

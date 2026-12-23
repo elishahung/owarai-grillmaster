@@ -19,7 +19,6 @@ from typing import TYPE_CHECKING
 from loguru import logger
 from pydantic import ValidationError
 
-from grillmaster.core.air_date import AIR_DATE_FORMAT
 from grillmaster.core.fs import staged_dir
 from grillmaster.core.json_artifact import read_model
 from grillmaster.live_chat.layout import ChatLayout
@@ -35,6 +34,7 @@ from grillmaster.package.inserts import (
     INSERT_SUFFIX_ALLOWANCE,
 )
 from grillmaster.package.render import BurnPlan, SubtitleLayer
+from grillmaster.package.titles import deliverable_titles
 from grillmaster.telop.render import write_telop_ass
 
 if TYPE_CHECKING:
@@ -42,7 +42,7 @@ if TYPE_CHECKING:
     from datetime import date
     from pathlib import Path
 
-    from grillmaster.core.briefing import Briefing, EpisodeInfo
+    from grillmaster.core.briefing import Briefing
     from grillmaster.core.srt import SrtBlock
     from grillmaster.media.ffmpeg import FfmpegRunner
     from grillmaster.package.render import FrameCrop
@@ -93,24 +93,6 @@ def deliverable_dir(destination: Path) -> Iterator[Path]:
     previous one."""
     with staged_dir(destination) as staging:
         yield staging
-
-
-def deliverable_titles(
-    episode: EpisodeInfo, *, nickname: str | None, aired: date | None
-) -> list[dict[str, str]]:
-    """The title candidates, the full translation then the project (none
-    without one): each kind, content and full deliverable title
-    `<program>:<content> <YYMMDD>`, led by `nickname` when the program has
-    one (so a nickname edit needs no agent run); an undated deliverable
-    drops the date."""
-    program = nickname or episode.program
-    date_part = "" if aired is None else f" {aired:{AIR_DATE_FORMAT}}"
-    candidates = [("完整翻譯", episode.title), ("企劃", episode.project)]
-    return [
-        {"kind": kind, "title": f"{program}:{content}{date_part}", "content": content}
-        for kind, content in candidates
-        if content is not None
-    ]
 
 
 def write_info(

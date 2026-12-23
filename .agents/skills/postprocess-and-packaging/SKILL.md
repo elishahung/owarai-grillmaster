@@ -182,9 +182,12 @@ locked old deliverable fails now, not after the render) + `plan_remix`
 left out with a warning when the project has no briefing, `refine.md`/`glossary_check.md`/`proofread.md`
 if present, inserts), then the render. Titles have no agent: the pre-pass
 writes the briefing's `episode` (translate-pipeline), glossary check and
-proofread correct it, and `deliverable_titles` composes
+proofread correct it, and `titles.deliverable_titles` composes
 (完整翻譯 = `title`, 企劃 = `project` unless null) as `<nickname or
-program>:<content> <YYMMDD>`, so a nickname edit needs no agent run. Destination
+program>:<content> <YYMMDD>`, so a nickname edit needs no agent run. The whole
+line takes at most `TITLE_MAX_LENGTH` (80) characters: code drops trailing
+hashtags, then cuts the end between phrases with `…`; `content` and `episode`
+keep the full title, so the prompts ask for no length. Destination
 `naming.package_destination` (computed in `stages/package.py`): flat
 `YYMMDD_<id>_<name>` (`<id>_<name>` undated), only the name tail MAX_PATH-trimmed.
 

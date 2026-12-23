@@ -1,10 +1,12 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from grillmaster.telop import ocr
+from grillmaster.telop.errors import TelopError
 from grillmaster.telop.ocr import read_frames
 from grillmaster.telop.scan import SAMPLE_FPS, TelopScan, TextRead
 
@@ -107,3 +109,18 @@ def test_an_unreadable_batch_is_read_again(tmp_path: Path):
 
     assert engine.seen == ["00004", "00005", "00006", "00007", "00008", "00009"]
     assert scan.frames == [read_of(f) for f in sampled]
+
+
+def test_a_session_cuda_refuses_is_an_error_and_not_one_on_the_cpu(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    def session(*_: Any, enable_fallback: bool = True, **__: Any) -> str:
+        if enable_fallback:
+            return "on the CPU"
+        raise RuntimeError("CUDA failure 2: out of memory")
+
+    runtime = SimpleNamespace(SessionOptions=SimpleNamespace, InferenceSession=session)
+    monkeypatch.setattr(ocr, "load_onnxruntime", lambda: runtime)
+
+    with pytest.raises(TelopError, match=r"model\.onnx: CUDA failure 2"):
+        ocr.cuda_session(tmp_path / "model.onnx")

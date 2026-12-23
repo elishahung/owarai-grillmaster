@@ -68,8 +68,6 @@ if TYPE_CHECKING:
 
     from grillmaster.config.model import AppConfig
     from grillmaster.config.programs import ProgramRules
-    from grillmaster.core.srt import SrtBlock
-    from grillmaster.package.render import BurnPlan
     from grillmaster.project.layout import ProjectLayout
     from grillmaster.project.state import ProjectState
     from grillmaster.stages.base import RunOptions, StageContext
@@ -118,7 +116,8 @@ def _run(ctx: StageContext) -> str:
         layout=ctx.options.chat_layout,
         crop=ctx.options.crop,
     )
-    burn = _with_telops(ctx, burn, dialogue)
+    if telops := _telop.layer(ctx):
+        burn = with_telops(burn, telops, layout.telop_ass, dialogue)
     if ctx.options.notes is not False:
         burn = with_notes(burn, layout.notes_cht_json, layout.notes_ass)
     with deliverable_dir(destination) as target:
@@ -161,17 +160,6 @@ def _run(ctx: StageContext) -> str:
             )
     logger.success(f"Project packaged to {destination}")
     return str(destination)
-
-
-def _with_telops(
-    ctx: StageContext, burn: BurnPlan, dialogue: Sequence[SrtBlock]
-) -> BurnPlan:
-    """`burn` with the project's translated telops. A call of its own: the model that
-    reads their colours is off the GPU before the render."""
-    telops = _telop.layer(ctx)
-    if telops is None:
-        return burn
-    return with_telops(burn, telops, ctx.layout.telop_ass, dialogue)
 
 
 def _preflight(

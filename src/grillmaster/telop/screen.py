@@ -9,7 +9,7 @@ recurring names, labels).
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from grillmaster.core.timecode import TimeRange
@@ -83,12 +83,13 @@ _READERS = 8
 @dataclass(slots=True)
 class Screen:
     """The picture a telop layer is drawn over: its `texts`, and the colours of
-    `video`, told by a `reader`."""
+    `video`, told by a `reader` once for each line."""
 
     texts: Sequence[ScreenText]
     runner: FfmpegRunner
     video: Path
     reader: ColourReader
+    _told: dict[LookedLine, LineColours] = field(default_factory=dict, init=False)
 
     @classmethod
     def of(cls, scan: TelopScan, runner: FfmpegRunner, video: Path) -> Screen:
@@ -97,7 +98,12 @@ class Screen:
 
     def colours(self, cards: Sequence[Sequence[LookedLine]]) -> list[list[LineColours]]:
         """The colours of the lines of each of the `cards`."""
-        lines = [line for card in cards for line in card]
+        self._look([line for card in cards for line in card])
+        return [[self._told[line] for line in card] for card in cards]
+
+    def _look(self, asked: Sequence[LookedLine]) -> None:
+        """Have the colours of the lines `asked` for told, but for those that were."""
+        lines = [line for line in dict.fromkeys(asked) if line not in self._told]
         at_once: dict[float, list[int]] = {}
         for n, (time, _, _) in enumerate(lines):
             at_once.setdefault(round(time, 1), []).append(n)
@@ -108,12 +114,10 @@ class Screen:
 
         with ThreadPoolExecutor(_READERS) as pool:
             strips = dict(strip for cuts in pool.map(cut, at_once) for strip in cuts)
-        read = iter(
-            self.reader.read(
-                [(strips[n], text) for n, (_, _, text) in enumerate(lines)]
-            )
+        read = self.reader.read(
+            [(strips[n], text) for n, (_, _, text) in enumerate(lines)]
         )
-        return [[colours_of(next(read)) for _ in card] for card in cards]
+        self._told.update(zip(lines, map(colours_of, read), strict=True))
 
 
 @dataclass(frozen=True, slots=True)

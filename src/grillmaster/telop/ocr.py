@@ -137,9 +137,16 @@ def cuda_session(model: Path) -> Any:
     onnxruntime = load_onnxruntime()
     options = onnxruntime.SessionOptions()
     options.log_severity_level = 3  # Not the operators it leaves on the CPU.
-    return onnxruntime.InferenceSession(
-        str(model), options, providers=[(_CUDA, _CUDA_OPTIONS)]
-    )
+    try:
+        # Its fallback is the CPU, with a notice on stdout: a tool server's channel.
+        return onnxruntime.InferenceSession(
+            str(model),
+            options,
+            providers=[(_CUDA, _CUDA_OPTIONS)],
+            enable_fallback=False,
+        )
+    except RuntimeError as error:
+        raise TelopError(f"CUDA did not take {model.name}: {error}") from error
 
 
 def gpu_engine() -> OcrEngine:

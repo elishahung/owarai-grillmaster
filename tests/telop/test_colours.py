@@ -3,6 +3,8 @@ asked (`colour_model.py`), on readings of real cards."""
 
 from __future__ import annotations
 
+import json
+import weakref
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
@@ -175,25 +177,37 @@ def test_a_text_of_marks_alone_is_plain():
     assert colours_of(Reading((), None)).look == PLAIN
 
 
-@pytest.fixture
-def model() -> ColourModel:
-    """The model with a session that says each token's number as a colour."""
-    np = pytest.importorskip("numpy")
-    pytest.importorskip("cv2")
-    asked: list[dict[str, Any]] = []
+class FakeSession:
+    """An onnxruntime session that says each token's number as a colour, and keeps what
+    it was `asked`."""
 
-    def run(_names: None, given: dict[str, Any]) -> tuple[Any, Any]:
-        asked.append(given)
+    def __init__(self, asked: list[dict[str, Any]]) -> None:
+        self.asked = asked
+
+    def get_modelmeta(self) -> Any:
+        known = {1: "<S>", 2: "<UNK>", 3: "<SP>", 200: "あ", 210: "5"}
+        alphabet = [known.get(n, "") for n in range(211)]
+        return SimpleNamespace(custom_metadata_map={"alphabet": json.dumps(alphabet)})
+
+    def run(self, _names: None, given: dict[str, Any]) -> tuple[Any, Any]:
+        np = pytest.importorskip("numpy")
+        self.asked.append(given)
         tokens = given["tokens"]
         colours = np.zeros((*tokens.shape, 6), np.float32)
         # Each place tells of the letter after it: the start token of the first.
         colours[:, :-1, 0] = tokens[:, 1:] / 255
         return colours, np.full(tokens.shape, -1.0)
 
-    made = ColourModel()
-    vars(made)["_session"] = SimpleNamespace(run=run, asked=asked)
-    vars(made)["_alphabet"] = {"<S>": 1, "<UNK>": 4, "<SP>": 5, "あ": 200, "5": 210}
-    return made
+
+@pytest.fixture
+def asked(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """What the sessions the model opens are asked."""
+    pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    asked: list[dict[str, Any]] = []
+    monkeypatch.setattr(colour_model, "require_model", lambda: None)
+    monkeypatch.setattr(colour_model, "cuda_session", lambda _: FakeSession(asked))
+    return asked
 
 
 def frame(np: Any, ground: Colour) -> bytes:
@@ -201,8 +215,9 @@ def frame(np: Any, ground: Colour) -> bytes:
     return np.full((height, width, 3), ground, np.uint8).tobytes()
 
 
-def test_the_model_is_asked_about_the_known_text(model: ColourModel):
+def test_the_model_is_asked_about_the_known_text(asked: list[dict[str, Any]]):
     np = pytest.importorskip("numpy")
+    model = ColourModel()
     still = frame(np, (10, 200, 90))
     row = model.strip(still, (0.1, 0.1, 0.3, 0.15))
     column = model.strip(still, (0.1, 0.1, 0.12, 0.6))
@@ -215,14 +230,50 @@ def test_the_model_is_asked_about_the_known_text(model: ColourModel):
     assert row.shape[0] == column.shape[0] == 48
     assert column.shape[1] > 48
     # A form the model has no letter for is asked by its plain one.
-    (asked,) = vars(model)["_session"].asked
-    assert asked["image"].shape[1:3] == (3, 48)
-    assert asked["widths"].tolist() == [strip.shape[1] for strip in (column, row)]
-    assert sorted(map(tuple, asked["tokens"].tolist())) == [(1, 200, 0), (1, 200, 210)]
+    (batch,) = asked
+    assert batch["image"].shape[1:3] == (3, 48)
+    assert batch["widths"].tolist() == [strip.shape[1] for strip in (column, row)]
+    assert sorted(map(tuple, batch["tokens"].tolist())) == [(1, 200, 0), (1, 200, 210)]
     # Red letters on the green plate they were cut from.
     assert first.look == Look((205, 0, 0), (10, 200, 90))
     assert second.text == "あ"
     assert nothing.look == PLAIN
+
+
+def test_wide_lines_are_read_fewer_at_once(asked: list[dict[str, Any]]):
+    np = pytest.importorskip("numpy")
+    widths = [100] * 40 + [3000] * 5 + [9000]
+    lines = [(np.zeros((48, width, 3), np.uint8), "あ") for width in widths]
+
+    found = ColourModel().read(lines)
+
+    # The widest first, one past the limit by itself.
+    batches = [batch["widths"].tolist() for batch in asked]
+    assert batches[:4] == [[9000], [3000] * 2, [3000] * 2, [3000, 100]]
+    assert [len(batch) for batch in batches[4:]] == [16, 16, 7]
+    assert all(len(reading.letters) == 1 for reading in found)
+
+
+def test_the_model_is_on_the_gpu_only_while_it_reads(
+    asked: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+):
+    np = pytest.importorskip("numpy")
+    opened: list[weakref.ref[FakeSession]] = []
+
+    def session(_: Path) -> FakeSession:
+        made = FakeSession(asked)
+        opened.append(weakref.ref(made))
+        return made
+
+    monkeypatch.setattr(colour_model, "cuda_session", session)
+    model = ColourModel()
+
+    model.read([(None, "あ"), (np.zeros((48, 90, 3), np.uint8), "")])
+    assert not opened  # nothing to read
+
+    model.read([(np.zeros((48, 90, 3), np.uint8), "あ")])
+    (held,) = opened
+    assert held() is None
 
 
 def test_without_the_model_the_script_that_makes_it_is_named(

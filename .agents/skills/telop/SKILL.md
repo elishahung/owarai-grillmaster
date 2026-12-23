@@ -404,10 +404,15 @@ stills side by side: better than pale yellow for all beside their cards). A mode
 the colour of every letter of a line and of its outline, given the text the scan read
 there: the recognizer of manga-image-translator, built once per machine by
 `scripts/build_telop_colours.py` into `~/.cache/grillmaster/` (its code and weights are
-GPL-3.0 and never enter this repository). It runs on CUDA like the OCR, outside the scan
-slots, in the telop stage, compose, package and the `preview_board` server; the preflight
-asks for the file. Letters and outline were right on 97-100 % of 392 labelled lines,
-against 43-67 % for counting the colours of the box, which took a glow for the letters
+GPL-3.0 and never enter this repository). It runs on CUDA like the OCR, in the telop
+stage, compose, package and the `preview_board` server; the preflight asks for the file.
+A reading takes no scan slot: it lasts seconds, a scan minutes. What slows every scan to a
+crawl is running over the GPU's memory: hence batches limited by their width
+(`_BATCH_WIDTH`), and a model loaded for each reading and gone after it; `Screen` keeps
+what was read, for the next drafts of a board
+([report](../../../docs/reports/2026-12-23_telop-colour-gpu-load.md)). Letters and outline
+were right on 97-100 % of 392 labelled lines, against 43-67 % for counting the colours of
+the box, which took a glow for the letters
 ([report](../../../docs/reports/2026-12-23_telop-letter-colours.md)). It says nothing of a
 plate, so `ColourModel._ground` measures that.
 `colours_of` makes of it the `look` most of a line has and the words that stand out: the

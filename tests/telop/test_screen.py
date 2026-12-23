@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from tests.fakes import FakeColours
@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 
     from tests.fakes import FakeFfmpeg
 
+    from grillmaster.telop.colours import Reading
     from grillmaster.telop.margin import Note
     from grillmaster.telop.placement import Placed
     from grillmaster.telop.scan import Box
@@ -767,3 +768,26 @@ def test_a_translation_with_another_text_between_it_and_its_card_moves(
 
     box = placed.notes[0].box if placed.notes else placed.rect
     assert box.y0 < canvas(row[0]).y0
+
+
+def test_a_line_looked_at_again_is_not_read_again(fake_ffmpeg: FakeFfmpeg):
+    class Counted(FakeColours):
+        def read(self, lines: Sequence[tuple[Any, str]]) -> list[Reading]:
+            asked.append([text for _, text in lines])
+            return super().read(lines)
+
+    asked: list[list[str]] = []
+    screen = Screen([], fake_ffmpeg, Path("video.mp4"), Counted())
+    first, second = (
+        (12.0, (0.1, top, 0.5, top + 0.1), text)
+        for top, text in ((0.1, "いち"), (0.3, "に"))
+    )
+
+    # A label copied into two cards, then a second draft with a line more.
+    one, two = screen.colours([[first], [first]])
+    ((again, new),) = screen.colours([[first, second]])
+
+    assert one == two == [again]
+    assert (again.text, new.text) == ("いち", "に")
+    assert asked == [["いち"], ["に"]]
+    assert len(fake_ffmpeg.calls) == 2

@@ -28,7 +28,11 @@ channel), then `[features] notes`. Model `[agents.models] notes` (the probe too)
    the on-screen text table, evidence only; no OCR runs for notes), the
    broadcast date (date research's verdict too; it dates current events),
    the effective briefing and the glossary-check / proofread `report.md`
-   (their web findings, reused). Everything goes inline in the prompt.
+   (their web findings, reused). A part of a split video also gets the notes
+   of every part before it (`_earlier_parts`, `prompts/earlier_parts.md`),
+   never another `--parent` episode's (owner's call); the agent judges what
+   repeats, not code, since a repeat may come under another term. Everything
+   goes inline in the prompt.
 2. **Answer** `NotesAnswer`: `{block, term, text, evidence}` per note.
    Validation (repair round): the block exists, once; `term` is written in
    that block's ja or zh (whitespace ignored); `text` one line that the

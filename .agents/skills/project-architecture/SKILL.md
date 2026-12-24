@@ -185,7 +185,8 @@ archived (`ArchivedProjectError`): its archived dir seeds the next item); emits 
 combine in the ledger, `section` on the source timeline, `part_of` naming the source, hint plus
 a part note), the source project is removed, then `SerialRun` chains the parts. Re-running
 resumes (a part's `project.json` is written last); asking for another split than the one in
-`part_of` is refused. `grill reset` refuses a part's seeded stages, since nothing can rebuild them. Anything reaching the platform uses `state.origin_source`, never
+`part_of` is refused. `part_of` is equal on every part and `section.start` orders them (none on the
+first): the notes stage finds the earlier parts up `parent` by both (**notes**). `grill reset` refuses a part's seeded stages, since nothing can rebuild them. Anything reaching the platform uses `state.origin_source`, never
 `state.id`.
 
 **Compilation (`sources/compilation.py`, `pipeline/compilation.py`, `grill <manifest.json>`):**

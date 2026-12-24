@@ -4,12 +4,13 @@ writes a short note for each.
 It runs once the dialogue subtitles and the translated cards are final,
 and gets every block as Japanese beside the final Chinese, the translated
 cards (what the viewer already reads on screen), the on-screen text table
-(evidence), the effective briefing and the earlier passes' reports, whose
-web findings it may reuse; it searches the web itself and may look at
-frames. Each note is anchored to a block and quotes the term it explains
-from that block; Python checks the anchors, that it fits the layer's two
-rows and the evidence, then times the notes one after another: `Notes`,
-the deliverable, readable and editable by hand.
+(evidence), the effective briefing, the earlier passes' reports, whose
+web findings it may reuse, and, for a part of a split video, the notes of
+the parts before it, which it must not repeat; it searches the web itself
+and may look at frames. Each note is anchored to a block and quotes the
+term it explains from that block; Python checks the anchors, that it fits
+the layer's two rows and the evidence, then times the notes one after
+another: `Notes`, the deliverable, readable and editable by hand.
 
 A probe runs the same rules without any research and answers which
 candidates it would note and why: a cheap way to tune the rules against
@@ -34,6 +35,7 @@ from grillmaster.core.prompts import (
     join_sections,
     load_prompt,
     render_program_instruction,
+    render_template,
 )
 from grillmaster.notes.render import MAX_ROWS, rows
 from grillmaster.telop.select import flat
@@ -48,6 +50,7 @@ if TYPE_CHECKING:
     from grillmaster.core.tool_session import ToolSession
     from grillmaster.telop.select import TelopSubtitles
 
+PROMPTS = "grillmaster.notes"
 TASK_NAME = "notes"
 PROBE_TASK_NAME = "notes_probe"
 
@@ -118,7 +121,9 @@ class NotesInputs:
     subtitles of the same blocks (`video.cht.srt`); `on_screen` the
     on-screen text table (`telop.reference`), `None` without a scan;
     `reports` the earlier passes' reports, `(pass, text)`;
-    `broadcast_date`, when known, dates the current events the talk means."""
+    `earlier_parts` the notes of each part before this one of a split video,
+    in order; `broadcast_date`, when known, dates the current events the talk
+    means."""
 
     broadcast_date: date | None
     transcript: Sequence[SrtBlock]
@@ -127,6 +132,7 @@ class NotesInputs:
     on_screen: str | None
     briefing: Briefing
     reports: Sequence[tuple[str, str]]
+    earlier_parts: Sequence[Notes]
     program_instruction: str
 
 
@@ -153,6 +159,21 @@ def render_telops(telops: TelopSubtitles) -> str:
     return "seconds\tja\tzh\n" + "\n".join(rows)
 
 
+def _earlier_parts_section(parts: Sequence[Notes]) -> str | None:
+    """The notes the viewer read in the parts before this one, with the rule
+    against repeating them; `None` when there are none."""
+    rows = [
+        f"{number}\t{flat(note.term)}\t{flat(note.text)}"
+        for number, notes in enumerate(parts, 1)
+        for note in notes.items
+    ]
+    if not rows:
+        return None
+    return render_template(
+        PROMPTS, "earlier_parts.md", notes="part\tterm\ttext\n" + "\n".join(rows)
+    )
+
+
 def _prompt(inputs: NotesInputs) -> str:
     return join_sections(
         (
@@ -173,6 +194,7 @@ def _prompt(inputs: NotesInputs) -> str:
             if inputs.on_screen is not None
             else None
         ),
+        _earlier_parts_section(inputs.earlier_parts),
         f"## Briefing\n\n```json\n{inputs.briefing.render_for_prompt()}\n```",
         *(
             f"## Earlier pass: {name}\n\n{text.strip()}"
@@ -198,8 +220,8 @@ def _task[T: StrictModel](
         name=name,
         role=Role.NOTES,
         instructions=join_sections(
-            load_prompt(__package__, "notes.md"),
-            load_prompt(__package__, closing),
+            load_prompt(PROMPTS, "notes.md"),
+            load_prompt(PROMPTS, closing),
             render_program_instruction(inputs.program_instruction),
         ),
         prompt=_prompt(inputs),

@@ -8,8 +8,9 @@ Whether it runs is the most specific explicit choice: `--notes` /
 `--no-notes`, then the program's `notes`, then `[features] notes`. It reads
 `video.cht.srt` beside `ja.srt`, the translated telops when there are
 any, the kept telop scan (its cards as evidence; no OCR runs for the
-notes), the broadcast date (date research's verdict too), the effective briefing
-and the glossary-check and proofread reports. `.work/17_notes/` keeps the
+notes), the broadcast date (date research's verdict too), the effective briefing,
+the glossary-check and proofread reports and, for a part of a split video,
+the notes of the parts before it. `.work/17_notes/` keeps the
 session and the fetched frames. The deliverable is hand-editable; `grill
 reset <id> --only notes` writes the notes again. `grill notes` runs this
 stage on a finished or archived project whatever its ledger says, and
@@ -31,6 +32,7 @@ from grillmaster.core.srt import read_srt_file
 from grillmaster.core.stage_key import SideTaskKey, StageKey
 from grillmaster.core.tool_session import ToolSession
 from grillmaster.notes.annotate import (
+    Notes,
     NotesInputs,
     build_notes_task,
     build_probe_task,
@@ -38,6 +40,8 @@ from grillmaster.notes.annotate import (
     to_notes,
 )
 from grillmaster.notes.errors import NotesError
+from grillmaster.project.layout import ProjectLayout
+from grillmaster.project.store import load_state
 from grillmaster.stages import _telop
 from grillmaster.stages._common import (
     frames_tool,
@@ -55,8 +59,29 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-    from grillmaster.project.layout import ProjectLayout
+    from grillmaster.project.state import ProjectState
     from grillmaster.stages.base import StageContext
+
+
+def _earlier_parts(state: ProjectState) -> tuple[Notes, ...]:
+    """The notes of each part before this one of a split video, in order,
+    empty for a part without any: up the parents while they are parts of the
+    same split that lie before it. `--parent` takes any project, so another
+    episode or a later part never counts."""
+    origin = state.part_of
+    parts: list[Notes] = []
+    # The first part has no start: nothing comes before it, whatever its parent.
+    while (
+        origin is not None
+        and state.parent is not None
+        and (start := state.section.start) is not None
+    ):
+        layout = ProjectLayout(state.parent)
+        state = load_state(layout)
+        if state.part_of != origin or (state.section.start or 0.0) >= start:
+            break
+        parts.append(load_model(layout.notes_cht_json, Notes) or Notes())
+    return tuple(reversed(parts))
 
 
 def _inputs(ctx: StageContext) -> NotesInputs:
@@ -91,6 +116,7 @@ def _inputs(ctx: StageContext) -> NotesInputs:
             require(layout.effective_briefing(), StageKey.PREPASS), Briefing
         ),
         reports=reports,
+        earlier_parts=_earlier_parts(ctx.state),
         program_instruction=program_rules(
             ctx.config, ctx.state.source
         ).instruction_text(StageKey.NOTES),

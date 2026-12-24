@@ -15,8 +15,10 @@ from grillmaster.core.tool_session import ToolSession
 from grillmaster.notes.annotate import (
     MAX_SHOWN_S,
     MIN_SHOWN_S,
+    Note,
     NoteCandidate,
     NoteDraft,
+    Notes,
     NotesAnswer,
     NotesInputs,
     NotesProbe,
@@ -182,6 +184,9 @@ def test_a_note_due_later_cuts_the_one_before_short_rather_than_drift():
 
 
 def test_the_prompt_carries_every_input(tmp_path: Path):
+    read = Note(
+        block=7, start=1.0, end=4.0, term="文春", text="文春：說明。", evidence="url"
+    )
     inputs = NotesInputs(
         broadcast_date=date(2026, 10, 28),
         transcript=TRANSCRIPT,
@@ -190,6 +195,7 @@ def test_the_prompt_carries_every_input(tmp_path: Path):
         on_screen="seconds\ttext\n1.0-2.0\tロス疑惑",
         briefing=make_briefing(),
         reports=(("proofread", "found online"),),
+        earlier_parts=(Notes(), Notes(items=[read])),
         program_instruction="Keep it short.",
     )
     tools = ToolSession(
@@ -205,6 +211,7 @@ def test_the_prompt_carries_every_input(tmp_path: Path):
     assert "None: the viewer reads only the subtitles." in task.prompt
     assert "1.0-2.0\tロス疑惑" in task.prompt
     assert "## Earlier pass: proofread\n\nfound online" in task.prompt
+    assert "```tsv\npart\tterm\ttext\n2\t文春\t文春：說明。\n```" in task.prompt
     assert "## When a note is needed" in task.instructions
     assert "## Research and writing" in task.instructions
     assert "Keep it short." in task.instructions

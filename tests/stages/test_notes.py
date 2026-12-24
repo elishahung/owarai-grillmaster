@@ -8,12 +8,14 @@ from tests.fakes import make_blocks, make_briefing
 
 from grillmaster.core.json_artifact import read_model, write_model
 from grillmaster.core.model_spec import Role
+from grillmaster.core.source_id import Platform, SourceId
 from grillmaster.core.srt import SrtBlock, write_srt_file
 from grillmaster.core.stage_key import SideTaskKey, StageKey
 from grillmaster.core.timecode import format_timecode_line
 from grillmaster.notes.annotate import (
     PROBE_TASK_NAME,
     TASK_NAME,
+    Note,
     NoteCandidate,
     NoteDraft,
     Notes,
@@ -22,20 +24,21 @@ from grillmaster.notes.annotate import (
 )
 from grillmaster.notes.errors import NotesError
 from grillmaster.pipeline.registry import NOTES_ONLY, NOTES_PROBE, STAGES
-from grillmaster.project.state import SourceInfo
-from grillmaster.project.store import load_state
+from grillmaster.project.layout import ProjectLayout
+from grillmaster.project.state import PartOrigin, ProjectState, Section, SourceInfo
+from grillmaster.project.store import load_state, save_state
 from grillmaster.stages import notes
 from grillmaster.stages.base import RunOptions
 from grillmaster.telop.scan import TelopScan, TextRead
 from grillmaster.telop.select import TelopSubtitle, TelopSubtitles
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from tests.fakes import FakeAgentRunner
     from tests.stages.conftest import MakeContext
 
     from grillmaster.config.load import LoadedConfig
-    from grillmaster.project.layout import ProjectLayout
-    from grillmaster.project.state import ProjectState
 
 CORNER = (0.02, 0.02, 0.3, 0.1)
 CORNER_TEXT = "番組のロゴ"
@@ -205,6 +208,102 @@ def test_without_a_scan_or_telops_the_notes_go_on_the_subtitles_alone(
     assert "None: the viewer reads only the subtitles." in prompt
     assert "On-screen text" not in prompt
     assert "The air date is unknown." in prompt
+
+
+def _finished(
+    root: Path,
+    term: str | None = None,
+    *,
+    parent: Path | None = None,
+    part_of: PartOrigin | None = None,
+    start: float | None = None,
+) -> Path:
+    """A finished project at `root` with a note on `term`, or without a notes
+    file."""
+    layout = ProjectLayout(root)
+    state = ProjectState.create(SourceId(Platform.YOUTUBE, root.name), parent=parent)
+    state.part_of, state.section = part_of, Section(start=start)
+    save_state(layout, state)
+    if term is not None:
+        note = Note(
+            block=1, start=1.0, end=4.0, term=term, text=f"{term}：說明。", evidence="u"
+        )
+        write_model(layout.notes_cht_json, Notes(items=[note]))
+    return root
+
+
+def test_a_part_reads_the_notes_of_every_part_before_it(
+    make_context: MakeContext,
+    project: ProjectLayout,
+    state: ProjectState,
+    agents: FakeAgentRunner,
+    tmp_path: Path,
+) -> None:
+    split = PartOrigin(id="long", parts=4)
+    last_week = _finished(
+        tmp_path / "weekp2", "上週", part_of=PartOrigin(id="week", parts=2)
+    )
+    first = _finished(tmp_path / "longp1", "文春", parent=last_week, part_of=split)
+    without_notes = _finished(
+        tmp_path / "longp2", parent=first, part_of=split, start=100.0
+    )
+    third = _finished(
+        tmp_path / "longp3", "大喜利", parent=without_notes, part_of=split, start=200.0
+    )
+    state.part_of, state.section, state.parent = split, Section(start=300.0), third
+
+    notes.STAGE.run(make_context(StageKey.NOTES))
+
+    prompt = agents.task(TASK_NAME).prompt
+    assert "text\n1\t文春\t文春：說明。\n3\t大喜利\t大喜利：說明。\n" in prompt
+    assert "上週" not in prompt
+
+
+def test_a_later_part_as_the_parent_adds_no_notes(
+    make_context: MakeContext,
+    project: ProjectLayout,
+    state: ProjectState,
+    agents: FakeAgentRunner,
+    tmp_path: Path,
+) -> None:
+    split = PartOrigin(id="long", parts=3)
+    third = _finished(tmp_path / "longp3", "後段", part_of=split, start=200.0)
+    state.part_of, state.section, state.parent = split, Section(start=100.0), third
+
+    notes.STAGE.run(make_context(StageKey.NOTES))
+
+    assert "後段" not in agents.task(TASK_NAME).prompt
+
+
+def test_the_first_part_never_opens_its_parent(
+    make_context: MakeContext,
+    project: ProjectLayout,
+    state: ProjectState,
+    agents: FakeAgentRunner,
+    tmp_path: Path,
+) -> None:
+    state.part_of = PartOrigin(id="long", parts=2)
+    state.parent = tmp_path / "moved_away"
+
+    assert notes.STAGE.run(make_context(StageKey.NOTES)) == "1 notes"
+
+    assert "Notes of the earlier parts" not in agents.task(TASK_NAME).prompt
+
+
+def test_another_episode_as_the_parent_adds_no_notes(
+    make_context: MakeContext,
+    project: ProjectLayout,
+    state: ProjectState,
+    agents: FakeAgentRunner,
+    tmp_path: Path,
+) -> None:
+    state.parent = _finished(tmp_path / "week", "上週")
+
+    notes.STAGE.run(make_context(StageKey.NOTES))
+
+    prompt = agents.task(TASK_NAME).prompt
+    assert "Notes of the earlier parts" not in prompt
+    assert "上週" not in prompt
 
 
 def test_final_subtitles_that_do_not_pair_with_the_transcript_fail(
